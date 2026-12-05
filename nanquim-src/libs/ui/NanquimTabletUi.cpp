@@ -428,7 +428,7 @@ QPointer<NanquimOverlay> s_navOverlay;
 QPointer<NanquimOverlay> s_screenOverlay;
 
 void runOverlay(QPointer<NanquimOverlay> &slot, NanquimOverlay *overlay, int durationMs,
-                QEasingCurve::Type easing, std::function<void()> onDone = {})
+                const QEasingCurve &easing, std::function<void()> onDone = {})
 {
     if (slot) {
         slot->deleteLater();
