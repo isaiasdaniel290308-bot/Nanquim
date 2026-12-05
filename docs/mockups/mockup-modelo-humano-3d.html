@@ -1,0 +1,996 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nanquim · Modelo 3D de pessoa (mockup)</title>
+<script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+<style>
+.nq{--bg:#1f1e1b;--s1:#2b2a26;--s2:#34332e;--s3:#3e3c37;--bd:#4a4842;--bd2:#5a5750;--tx:#eeeae0;--mu:#a8a398;--ac:#2f7568;--ac2:#6fbfad;
+  background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:14px;
+  height:780px;display:flex;flex-direction:column;overflow:hidden;user-select:none;-webkit-user-select:none}
+.hdr{height:60px;flex:none;display:flex;align-items:center;gap:14px;padding:0 14px;background:var(--s1);border-bottom:1px solid var(--bd)}
+.ttl{display:flex;align-items:center;gap:10px;min-width:0;flex:1}
+.t1{font-weight:700;font-size:15px;white-space:nowrap}
+.t2{font-size:12px;color:var(--mu);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.iconbtn{width:44px;height:44px;border-radius:10px;background:transparent;color:var(--tx);font-size:24px;border:none}
+.iconbtn:active{background:var(--s3)}
+.seg{display:flex;background:var(--bg);border:1px solid var(--bd);border-radius:12px;padding:3px;gap:2px}
+.seg button{min-height:38px;padding:0 12px;border-radius:9px;border:none;background:transparent;color:var(--mu);font-weight:600;font-size:13px;white-space:nowrap}
+.seg button.on{background:var(--s3);color:var(--tx);box-shadow:inset 0 0 0 1px var(--bd2)}
+.acts{display:flex;gap:8px}
+.btn{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--bd);background:var(--s2);color:var(--tx);font-weight:600;font-size:13px;white-space:nowrap}
+.btn:active{transform:scale(.97)}
+.btn.ghost{background:transparent;border-color:transparent;color:var(--mu)}
+.btn.primary{background:var(--ac);border-color:var(--ac2);color:#fff}
+.main{flex:1;display:flex;min-height:0}
+.vp{position:relative;flex:1;min-width:0;background:#d9d6ce;touch-action:none;overflow:hidden}
+.vp canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.badge{position:absolute;left:14px;top:12px;background:rgba(43,42,38,.88);border:1px solid var(--bd);border-radius:10px;padding:7px 11px;font-size:12px;font-weight:600;pointer-events:none}
+.vpbar{position:absolute;left:12px;right:12px;bottom:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;pointer-events:none}
+.vpbar > *{pointer-events:auto}
+.vpbar .seg{background:rgba(31,30,27,.92)}
+.views{display:flex;gap:4px;background:rgba(31,30,27,.92);border:1px solid var(--bd);border-radius:12px;padding:3px;overflow-x:auto}
+.views button{min-height:38px;padding:0 10px;border-radius:9px;border:none;background:transparent;color:var(--tx);font-size:12px;font-weight:600;white-space:nowrap}
+.views button:active{background:var(--s3)}
+.hint{position:absolute;right:14px;top:12px;max-width:240px;font-size:12px;color:#3b3934;background:rgba(245,242,235,.85);border-radius:10px;padding:7px 10px;pointer-events:none;line-height:1.35}
+.toast{position:absolute;left:50%;top:18px;transform:translate(-50%,-8px);opacity:0;background:var(--s1);border:1px solid var(--ac2);color:var(--tx);border-radius:12px;padding:10px 14px;font-size:13px;font-weight:600;transition:opacity .18s ease-out,transform .18s ease-out;pointer-events:none;max-width:80%;text-align:center}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.panel{width:372px;flex:none;background:var(--s1);border-left:1px solid var(--bd);display:flex;flex-direction:column;min-height:0}
+.tabs{display:flex;gap:4px;padding:10px 12px 0;border-bottom:1px solid var(--bd)}
+.tabs button{flex:1;min-height:44px;border:none;background:transparent;color:var(--mu);font-weight:700;font-size:13px;border-bottom:2px solid transparent}
+.tabs button.on{color:var(--tx);border-bottom-color:var(--ac2)}
+.tabc{flex:1;overflow-y:auto;padding:14px 14px 22px;display:none}
+.tabc.on{display:block}
+.sec{margin-bottom:18px}
+.sh{font-size:13px;font-weight:700;margin:0 0 8px;display:flex;justify-content:space-between;align-items:baseline}
+.sh small{font-weight:500;color:var(--mu);font-size:12px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{min-height:38px;padding:0 12px;border-radius:10px;border:1px solid var(--bd);background:var(--s2);color:var(--tx);font-size:12.5px;font-weight:600}
+.chip.on{background:var(--ac);border-color:var(--ac2);color:#fff}
+.chip.add{border-style:dashed;color:var(--mu);background:transparent}
+.row{display:grid;grid-template-columns:118px 1fr 52px;align-items:center;gap:8px;min-height:36px}
+.row label{font-size:12.5px;color:var(--mu)}
+.row output{font-size:12px;text-align:right;font-variant-numeric:tabular-nums}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:28px;background:transparent}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(to right,var(--ac2) var(--p,50%),var(--s3) var(--p,50%))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:#f4f1e8;border:2px solid var(--ac);margin-top:-8px}
+input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:var(--s3)}
+input[type=range]::-moz-range-progress{height:6px;border-radius:3px;background:var(--ac2)}
+input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;background:#f4f1e8;border:2px solid var(--ac)}
+.bodybox{display:grid;grid-template-columns:150px 1fr;gap:12px;align-items:start}
+.pad{position:relative;width:150px;height:150px;border-radius:12px;background:var(--bg);border:1px solid var(--bd);touch-action:none}
+.pad canvas{width:100%;height:100%;display:block;border-radius:12px}
+.padl{font-size:11.5px;color:var(--mu);line-height:1.4}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.grid4 .chip{padding:0 6px}
+.jcard{background:var(--s2);border:1px solid var(--bd);border-radius:12px;padding:10px 12px}
+.jname{font-weight:700;font-size:13px;margin-bottom:4px}
+.tg{display:flex;align-items:center;justify-content:space-between;min-height:44px;border-bottom:1px solid #3a3833;font-size:13px}
+.tg:last-child{border-bottom:none}
+.sw{width:46px;height:28px;border-radius:14px;background:var(--s3);position:relative;border:1px solid var(--bd);flex:none}
+.sw::after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#d8d4ca;transition:transform .16s ease-out}
+.tg.on .sw{background:var(--ac);border-color:var(--ac2)}
+.tg.on .sw::after{transform:translateX(18px);background:#fff}
+.lightbox{display:grid;grid-template-columns:132px 1fr;gap:12px;align-items:center}
+.lightbox canvas{width:132px;height:132px;border-radius:12px;background:var(--bg);border:1px solid var(--bd);touch-action:none}
+.note{font-size:12px;color:var(--mu);line-height:1.45}
+@media (max-width:820px){
+  .nq{height:auto}
+  .main{flex-direction:column}
+  .vp{height:470px;flex:none}
+  .panel{width:100%;border-left:none;border-top:1px solid var(--bd)}
+  .tabc{max-height:none;overflow:visible}
+  .hdr{flex-wrap:wrap;height:auto;padding:8px 10px}
+  .acts .ghost{display:none}
+  .hint{display:none}
+}
+@media (prefers-reduced-motion:reduce){.toast,.sw::after{transition:none}}
+</style>
+</head>
+<body class="m-0 p-0">
+<div class="nq" id="app">
+  <header class="hdr">
+    <div class="ttl">
+      <button class="iconbtn" aria-label="Voltar">‹</button>
+      <div class="min-w-0"><div class="t1">Modelo 3D de pessoa</div><div class="t2">Mockup · edite o corpo, arraste as juntas, gire a luz</div></div>
+    </div>
+    <div class="seg" id="styleSeg">
+      <button data-style="0" class="on">Sólido</button><button data-style="1">3 tons</button><button data-style="2">Linha azul</button>
+    </div>
+    <div class="acts">
+      <button class="btn ghost">Cancelar</button>
+      <button class="btn" id="btnContour">Só contorno</button>
+      <button class="btn primary" id="btnApply">Aplicar rascunho azul</button>
+    </div>
+  </header>
+  <div class="main">
+    <section class="vp" id="vp">
+      <canvas id="gl"></canvas>
+      <canvas id="ov"></canvas>
+      <div class="badge" id="badge"></div>
+      <div class="hint" id="hint">Arraste um ponto: o cotovelo mira o braço, o pulso dobra o cotovelo, o joelho mira a coxa. Fora dos pontos você gira a câmera. Pinça ou roda = zoom.</div>
+      <div class="vpbar">
+        <div class="seg" id="modeSeg"><button data-mode="pose" class="on">Posar</button><button data-mode="orbit">Girar</button><button data-mode="light">Luz</button></div>
+        <div class="views" id="views">
+          <button data-v="front">Frente</button><button data-v="q">3/4</button><button data-v="side">Perfil</button><button data-v="back">Costas</button><button data-v="top">De cima</button><button data-v="hero">Herói</button>
+        </div>
+      </div>
+      <div class="toast" id="toast"></div>
+    </section>
+    <aside class="panel">
+      <nav class="tabs" id="tabs"><button data-tab="body" class="on">Corpo</button><button data-tab="pose">Pose</button><button data-tab="light">Luz e guias</button></nav>
+
+      <div class="tabc on" id="tab-body">
+        <div class="sec">
+          <div class="sh">Modelo base</div>
+          <div class="chips" id="baseChips"></div>
+        </div>
+        <div class="sec">
+          <div class="sh">Meus modelos <small>salvos neste aparelho</small></div>
+          <div class="chips" id="myChips"></div>
+        </div>
+        <div class="sec">
+          <div class="sh">Tipo de corpo</div>
+          <div class="bodybox">
+            <div class="pad" id="pad"><canvas id="padc" width="300" height="300"></canvas></div>
+            <div class="padl">Arraste o ponto.<br><b style="color:var(--tx)">→</b> mais cheio<br><b style="color:var(--tx)">↑</b> mais definido<br><br>Combine com o controle Masculino ↔ Feminino logo abaixo.</div>
+          </div>
+        </div>
+        <div class="sec" id="mainSliders"></div>
+        <div class="sec">
+          <div class="sh">Proporção rápida</div>
+          <div class="chips" id="headChips"></div>
+        </div>
+        <div class="sec">
+          <div class="sh">Partes do corpo <small>100% = padrão</small></div>
+          <div id="partSliders"></div>
+        </div>
+      </div>
+
+      <div class="tabc" id="tab-pose">
+        <div class="sec">
+          <div class="sh">Poses prontas</div>
+          <div class="grid4" id="poseGrid"></div>
+        </div>
+        <div class="sec chips">
+          <button class="chip" id="btnMirror">Espelhar pose ⇄</button>
+          <button class="chip" id="btnReset">Zerar pose</button>
+          <button class="chip" id="btnAir">No ar: não</button>
+        </div>
+        <div class="sec jcard">
+          <div class="jname" id="jointName">Junta: Ombro direito</div>
+          <div id="jointSliders"></div>
+          <div class="note" style="margin-top:6px">Toque num ponto do boneco para escolher a junta. Os controles fazem o ajuste fino.</div>
+        </div>
+      </div>
+
+      <div class="tabc" id="tab-light">
+        <div class="sec">
+          <div class="sh">Luz principal</div>
+          <div class="lightbox">
+            <canvas id="lightc" width="264" height="264"></canvas>
+            <div>
+              <div class="note" style="margin-bottom:8px">Arraste na esfera. Fora do círculo a luz vai para trás do boneco (contraluz).</div>
+              <div id="lightSliders"></div>
+            </div>
+          </div>
+        </div>
+        <div class="sec">
+          <div class="sh">Guias no boneco</div>
+          <div id="toggles"></div>
+        </div>
+        <div class="sec">
+          <div class="sh">Câmera</div>
+          <div id="camSliders"></div>
+        </div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<script id="fs" type="x-shader/x-fragment">
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+uniform vec2 uRes;
+uniform vec3 uCamPos, uCamR, uCamU, uCamF;
+uniform float uFocal;
+uniform vec3 uBP[17];
+uniform mat3 uBR[17];
+uniform float uRY[17];
+uniform vec4 uBound;
+uniform vec3 uLight;
+uniform float uLightI, uStyle, uGrid, uCenter, uHeads, uShadow, uFloor, uOutline, uHH, uH;
+uniform vec4 uS0; // g, fat, mus, hs
+uniform vec4 uS1; // shW, waW, hiW, bust
+uniform vec4 uS2; // uA, fA, tL, sL
+uniform vec4 uS3; // nL, cT, aL, hh
+uniform vec4 uS4; // hsc, fsc, at, lt
+
+float gBest; float gId; vec3 gLp; float gRest;
+void upd(float d, float id, vec3 lp, float ry){ if(d<gBest){gBest=d; gId=id; gLp=lp; gRest=ry+lp.y;} }
+
+float smin(float a, float b, float k){ float h=clamp(0.5+0.5*(b-a)/k,0.0,1.0); return mix(b,a,h)-k*h*(1.0-h); }
+float smax(float a, float b, float k){ return -smin(-a,-b,k); }
+float sdEll(vec3 p, vec3 r){ float k0=length(p/r); float k1=length(p/(r*r)); return k0*(k0-1.0)/max(k1,1e-6); }
+float sdCap(vec3 p, vec3 a, vec3 b, float r){ vec3 pa=p-a, ba=b-a; float h=clamp(dot(pa,ba)/dot(ba,ba),0.0,1.0); return length(pa-ba*h)-r; }
+float sdRBox(vec3 p, vec3 b, float r){ vec3 q=abs(p)-b+r; return length(max(q,0.0))+min(max(q.x,max(q.y,q.z)),0.0)-r; }
+float sdRC(vec3 p, vec3 a, vec3 b, float r1, float r2){
+  vec3 ba=b-a; float l2=dot(ba,ba); float rr=r1-r2; float a2=l2-rr*rr; float il2=1.0/l2;
+  vec3 pa=p-a; float y=dot(pa,ba); float z=y-l2; vec3 xv=pa*l2-ba*y; float x2=dot(xv,xv);
+  float y2=y*y*l2; float z2=z*z*l2; float k=sign(rr)*rr*rr*x2;
+  if(sign(z)*a2*z2>k) return sqrt(x2+z2)*il2-r2;
+  if(sign(y)*a2*y2<k) return sqrt(x2+y2)*il2-r1;
+  return (sqrt(x2*a2*il2)+y*rr)*il2-r1;
+}
+
+float headSDF(vec3 u, float g){
+  float fw=1.0-0.08*g;
+  vec3 a=vec3(abs(u.x),u.y,u.z);
+  // Crânio + mandíbula suave estilo boneco Ver.2
+  float d=sdEll(u-vec3(0.0,0.50,-0.03), vec3(0.36,0.42,0.44));
+  d=smin(d, sdEll(u-vec3(0.0,0.22,0.09), vec3(0.275*fw,0.30,0.29)), 0.11);
+  // Queixo e linha da mandíbula
+  d=smin(d, sdEll(u-vec3(0.0,-0.04,0.21), vec3((0.105-0.025*g)*fw,0.08,0.09)), 0.09);
+  d=smin(d, sdEll(a-vec3(0.185*fw,0.09,0.02), vec3(0.085,0.11,0.12)*(1.0-0.12*g)), 0.09);
+  // Maçãs do rosto e arco da sobrancelha suaves
+  d=smin(d, sdEll(a-vec3(0.175,0.27,0.21), vec3(0.085,0.068,0.08)), 0.07);
+  d=smin(d, sdEll(u-vec3(0.0,0.385,0.305), vec3(0.26,0.055,0.08)*(1.0-0.22*g)), 0.06);
+  // Cavidade ocular serena (sem globo saltado) + pálpebra suave
+  d=smax(d, -sdEll(a-vec3(0.135,0.305,0.39), vec3(0.082,0.048,0.055)), 0.045);
+  d=smin(d, sdEll(a-vec3(0.135,0.302,0.335), vec3(0.058,0.036,0.035)), 0.025);
+  // Ponte do nariz + lábios discretos + orelhas
+  d=smin(d, sdRC(u, vec3(0.0,0.34,0.345), vec3(0.0,0.19,0.415), 0.024, 0.034), 0.035);
+  d=smin(d, sdEll(u-vec3(0.0,0.095,0.355), vec3(0.075,0.030,0.032)), 0.035);
+  d=smin(d, sdEll(a-vec3(0.355,0.29,-0.03), vec3(0.042,0.115,0.072)), 0.028);
+  return d;
+}
+
+float armSDF(vec3 p, vec3 P0, mat3 R0, vec3 P1, mat3 R1, vec3 P2, mat3 R2, float s, float i0, float r0, float r1, float r2){
+  float uA=uS2.x, fA=uS2.y, at=uS4.z, hsc=uS4.x;
+  float fp=1.0+uS0.y*0.28, mm=0.84+0.34*uS0.z;
+  vec3 a=(p-P0)*R0;
+  float d0=sdRC(a, vec3(0.0,0.015,0.0), vec3(0.0,-uA,0.0), 0.048*at*fp, 0.036*at*fp);
+  // Deltoide cobrindo a cabeça do ombro sem degrau
+  d0=smin(d0, sdEll(a-vec3(s*0.012*at,-0.032*at,0.0), vec3(0.058,0.088,0.058)*at*mm*fp), 0.028*at);
+  d0=smin(d0, sdEll(a-vec3(0.0,-uA*0.50,0.014*at), vec3(0.037*at*mm*fp, uA*0.30, 0.035*at*mm*fp)), 0.022*at);
+  d0=smin(d0, sdEll(a-vec3(0.0,-uA*0.42,-0.016*at), vec3(0.039*at*mm*fp, uA*0.32, 0.037*at*mm*fp)), 0.022*at);
+  upd(d0,i0,a,r0);
+  vec3 b=(p-P1)*R1;
+  float d1=sdRC(b, vec3(0.0), vec3(0.0,-fA,0.0), 0.038*at*fp, 0.024*at);
+  d1=smin(d1, sdEll(b-vec3(0.0,-fA*0.28,0.003), vec3(0.043*at*mm*fp, fA*0.30, 0.037*at*mm*fp)), 0.022*at);
+  upd(d1,i0+1.0,b,r1);
+  vec3 h=((p-P2)*R2)/hsc;
+  float dh=sdRBox(h-vec3(0.0,-0.045,0.0), vec3(0.013,0.042,0.036), 0.012);
+  float f1=sdCap(h, vec3(0.0,-0.085,0.026), vec3(-s*0.008,-0.163,0.03), 0.0095);
+  float f2=sdCap(h, vec3(0.0,-0.085,0.009), vec3(-s*0.009,-0.175,0.01), 0.0098);
+  float f3=sdCap(h, vec3(0.0,-0.085,-0.009), vec3(-s*0.009,-0.168,-0.011), 0.0094);
+  float f4=sdCap(h, vec3(0.0,-0.082,-0.025), vec3(-s*0.007,-0.150,-0.03), 0.0085);
+  dh=smin(dh, min(min(f1,f2),min(f3,f4)), 0.008);
+  dh=smin(dh, sdCap(h, vec3(-s*0.004,-0.012,0.028), vec3(-s*0.022,-0.07,0.052), 0.0115), 0.012);
+  dh*=hsc;
+  upd(dh,i0+2.0,h*hsc,r2);
+  float d=smin(d0,d1,0.022*at);
+  return smin(d,dh,0.012*hsc);
+}
+
+float legSDF(vec3 p, vec3 P0, mat3 R0, vec3 P1, mat3 R1, vec3 P2, mat3 R2, float s, float i0, float r0, float r1, float r2){
+  float tL=uS2.z, sL=uS2.w, lt=uS4.w, fsc=uS4.y, g=uS0.x;
+  float fp=1.0+uS0.y*0.32, mm=0.84+0.34*uS0.z;
+  vec3 a=(p-P0)*R0;
+  float topR=(0.078+0.010*g)*lt*fp;
+  float d0=sdRC(a, vec3(0.0,0.025*lt,0.0), vec3(0.0,-tL,0.0), topR, 0.049*lt*fp);
+  // Quadríceps frontal e posterior da coxa sem alargar o quadril masculino
+  d0=smin(d0, sdEll(a-vec3(0.0,-tL*0.42,0.018*lt), vec3(0.064*lt*mm*fp, tL*0.36, 0.058*lt*mm*fp)), 0.03*lt);
+  d0=smin(d0, sdEll(a-vec3(0.0,-tL*0.45,-0.026*lt), vec3(0.058*lt*fp, tL*0.33, 0.050*lt*mm*fp)), 0.03*lt);
+  if(g>0.05){
+    d0=smin(d0, sdEll(a-vec3(s*0.018*lt*g,-tL*0.14,0.0), vec3(0.070,0.11,0.070)*lt*fp*(0.85+0.25*g)), 0.035*lt);
+  }
+  upd(d0,i0,a,r0);
+  vec3 b=(p-P1)*R1;
+  float d1=sdRC(b, vec3(0.0), vec3(0.0,-sL,0.0), 0.049*lt*fp, 0.029*lt);
+  d1=smin(d1, sdEll(b-vec3(0.0,-sL*0.30,-0.024*lt), vec3(0.046*lt*mm*fp, sL*0.25, 0.043*lt*mm*fp)), 0.028*lt);
+  d1=smin(d1, sdEll(b-vec3(0.0,0.0,0.034*lt), vec3(0.035,0.038,0.022)*lt), 0.02*lt);
+  upd(d1,i0+1.0,b,r1);
+  vec3 c=((p-P2)*R2)/fsc;
+  float df=sdEll(c-vec3(0.0,-0.034,-0.016), vec3(0.033,0.036,0.04));
+  df=smin(df, sdRC(c, vec3(0.0,-0.035,0.0), vec3(-s*0.005,-0.05,0.15), 0.033,0.022), 0.03);
+  df=smin(df, sdEll(c-vec3(-s*0.004,-0.045,0.075), vec3(0.043,0.026,0.085)), 0.03);
+  df=smin(df, sdEll(c-vec3(-s*0.006,-0.056,0.158), vec3(0.042,0.016,0.03)), 0.02);
+  df=smax(df, -(c.y+0.068), 0.008);
+  df*=fsc;
+  upd(df,i0+2.0,c*fsc,r2);
+  float d=smin(d0,d1,0.028*lt);
+  return smin(d,df,0.024*lt);
+}
+
+float body(vec3 p){
+  gBest=1e9;
+  float g=uS0.x, fat=uS0.y, mus=uS0.z, hs=uS0.w;
+  float shW=uS1.x, waW=uS1.y, hiW=uS1.z, bust=uS1.w;
+  float nL=uS3.x, cT=uS3.y, aL=uS3.z, hh=uS3.w;
+  float fp=1.0+fat*0.28, mm=0.84+0.34*mus;
+  // Pelve + glúteos atrás (-Z!)
+  vec3 q=(p-uBP[0])*uBR[0];
+  float dP=sdEll(q-vec3(0.0,0.02*hs,0.0), vec3(hiW*0.95, 0.115*hs, 0.095*hs*fp));
+  vec3 gq=vec3(abs(q.x)-hiW*0.40, q.y+0.025*hs, q.z+0.050*hs);
+  dP=smin(dP, sdEll(gq, vec3(0.074,0.088,0.064)*hs*(0.92+0.22*g)*fp), 0.035*hs);
+  upd(dP,0.0,q,uRY[0]);
+  // Abdômen contínuo ligando pelve (uBP[0]) -> cintura (uBP[1]) -> costelas (uBP[2])
+  q=(p-uBP[1])*uBR[1];
+  float dLow=sdRC(p, uBP[0], uBP[1]+uBR[1]*vec3(0.0,aL*0.4,0.0), hiW*0.86, waW*0.96);
+  dLow=smax(dLow, abs(q.z)-0.094*hs*fp, 0.04*hs);
+  float dA=smin(dLow, sdEll(q-vec3(0.0,aL*0.45,0.006*hs), vec3(waW, max(aL*1.05,0.10*hs), 0.092*hs*fp)), 0.045*hs);
+  dA=smin(dA, sdEll(q-vec3(0.0,aL*0.15,0.024*hs), vec3(waW*0.84, aL*0.75+0.03*hs, 0.066*hs)*(0.55+0.85*fat)), 0.045*hs);
+  upd(dA,1.0,q,uRY[1]);
+  float d=smin(dP,dA,0.065*hs);
+  // Caixa torácica em V + trapézio + peitoral plano masculino / busto feminino
+  q=(p-uBP[2])*uBR[2];
+  vec3 sq=vec3(abs(q.x),q.y,q.z);
+  float dC=sdRC(q, vec3(0.0,0.02*hs,0.0), vec3(0.0,cT*0.82,0.006*hs), waW*0.92, shW*0.76);
+  // Achata levemente frente/costas da caixa torácica (mais larga que funda)
+  dC=smax(dC, abs(q.z)-0.106*hs*fp, 0.045*hs);
+  // Trapézio e linha clavicular
+  dC=smin(dC, sdRC(sq, vec3(0.0,cT+0.032*hs,-0.022*hs), vec3(shW*0.86,cT-0.012*hs,-0.008*hs), 0.046*hs*mm, 0.034*hs*mm), 0.035*hs);
+  // Grande dorsal (V nas costas)
+  dC=smin(dC, sdEll(sq-vec3(shW*0.46,cT*0.56,-0.048*hs), vec3(0.068,0.095,0.042)*hs*mm), 0.035*hs);
+  // Peitoral masculino largo e plano
+  float pk=clamp(1.0-0.85*g,0.0,1.0)*(0.75+0.45*mus);
+  if(pk>0.05){
+    dC=smin(dC, sdRBox(sq-vec3(shW*0.33,cT*0.66,0.078*hs*fp), vec3(shW*0.28,0.048*hs,0.026*hs*pk), 0.022*hs), 0.028*hs);
+  }
+  // Busto feminino suave
+  float bb=g*bust;
+  if(bb>0.02){
+    dC=smin(dC, sdEll(sq-vec3(0.076*hs,cT*0.50,0.076*hs*fp), vec3(0.066,0.062,0.064)*hs*bb), 0.034*hs);
+  }
+  upd(dC,2.0,q,uRY[2]);
+  d=smin(d,dC,0.055*hs);
+  q=(p-uBP[3])*uBR[3];
+  float dN=sdRC(q, vec3(0.0,-0.03*hs,0.0), vec3(0.0,nL,0.008*hs), 0.058*hs*(1.0-0.16*g)*mm, 0.045*hs*(1.0-0.14*g));
+  upd(dN,3.0,q,uRY[3]);
+  d=smin(d,dN,0.032*hs);
+  q=(p-uBP[4])*uBR[4];
+  float dH=headSDF(q/hh, g)*hh;
+  upd(dH,4.0,q,uRY[4]);
+  d=smin(d,dH,0.028*hs);
+  float aL_=armSDF(p, uBP[5],uBR[5], uBP[6],uBR[6], uBP[7],uBR[7], 1.0, 5.0, uRY[5],uRY[6],uRY[7]);
+  float aR_=armSDF(p, uBP[8],uBR[8], uBP[9],uBR[9], uBP[10],uBR[10], -1.0, 8.0, uRY[8],uRY[9],uRY[10]);
+  float lL_=legSDF(p, uBP[11],uBR[11], uBP[12],uBR[12], uBP[13],uBR[13], 1.0, 11.0, uRY[11],uRY[12],uRY[13]);
+  float lR_=legSDF(p, uBP[14],uBR[14], uBP[15],uBR[15], uBP[16],uBR[16], -1.0, 14.0, uRY[14],uRY[15],uRY[16]);
+  float ka=0.032*hs, kl=0.038*hs;
+  return min(min(smin(d,aL_,ka), smin(d,aR_,ka)), min(smin(d,lL_,kl), smin(d,lR_,kl)));
+}
+
+vec3 calcN(vec3 p, float t){
+  float e=0.0006*max(1.0,t*0.4); vec2 k=vec2(1.0,-1.0);
+  return normalize(k.xyy*body(p+k.xyy*e)+k.yyx*body(p+k.yyx*e)+k.yxy*body(p+k.yxy*e)+k.xxx*body(p+k.xxx*e));
+}
+float shadow(vec3 ro, vec3 rd){
+  vec3 oc=ro-uBound.xyz; float b=dot(oc,rd); float c=dot(oc,oc)-uBound.w*uBound.w; float h=b*b-c;
+  if(h<0.0) return 1.0;
+  float sq=sqrt(h); float tmax=-b+sq; if(tmax<0.0) return 1.0;
+  float t=max(0.012,-b-sq); float res=1.0;
+  for(int i=0;i<20;i++){
+    float d=body(ro+rd*t); res=min(res, 9.0*d/t);
+    if(res<0.02) break;
+    t+=clamp(d,0.015,0.3); if(t>tmax) break;
+  }
+  return clamp(res,0.0,1.0);
+}
+float aoF(vec3 p, vec3 n){
+  float o=0.0, s=1.0;
+  for(int i=1;i<=3;i++){ float h=0.012+0.014*float(i*i); float d=body(p+n*h); o+=(h-d)*s; s*=0.72; }
+  return clamp(1.0-2.4*o,0.0,1.0);
+}
+
+void main(){
+  vec2 uv=(gl_FragCoord.xy-0.5*uRes)/(0.5*uRes.y);
+  vec3 ro=uCamPos; vec3 rd=normalize(uCamF*uFocal+uCamR*uv.x+uCamU*uv.y);
+  float pix=1.0/(0.5*uRes.y*uFocal);
+  bool blue=uStyle>1.5; bool tones=(uStyle>0.5 && uStyle<1.5);
+  vec3 paper=vec3(0.985,0.98,0.965);
+  vec3 lineCol = blue ? vec3(0.13,0.45,0.85) : vec3(0.22,0.22,0.24);
+  vec3 col = blue ? paper : mix(vec3(0.80,0.79,0.76), vec3(0.93,0.925,0.91), clamp(uv.y*0.45+0.62,0.0,1.0));
+  vec3 L=normalize(uLight);
+
+  float tHit=-1.0, minR=1e9;
+  vec3 oc=ro-uBound.xyz; float bq=dot(oc,rd); float cq=dot(oc,oc)-uBound.w*uBound.w; float hq=bq*bq-cq;
+  if(hq>0.0){
+    float sq=sqrt(hq); float t=max(-bq-sq,0.01); float t1=-bq+sq;
+    for(int i=0;i<64;i++){
+      vec3 p=ro+rd*t; float d=body(p);
+      minR=min(minR, d/t);
+      if(d<0.0007*t){ tHit=t; break; }
+      t+=d*0.95; if(t>t1) break;
+    }
+  }
+  float tF = rd.y<0.0 ? -ro.y/rd.y : -1.0;
+  bool hitB = tHit>0.0;
+
+  if(tF>0.0 && (!hitB || tF<tHit)){
+    vec3 fpt=ro+rd*tF;
+    float rr=length(fpt.xz-uBound.xz);
+    float fade=1.0-smoothstep(2.0,4.6,rr);
+    vec3 fc = blue ? paper : vec3(0.955,0.95,0.935);
+    if(uFloor>0.5){
+      vec2 gq2=abs(fract(fpt.xz/0.5+0.5)-0.5)*0.5;
+      float gw=pix*tF*1.2/max(0.25,-rd.y);
+      float gl=1.0-smoothstep(gw*0.4,gw*1.2,min(gq2.x,gq2.y));
+      fc=mix(fc, blue?vec3(0.62,0.77,0.96):vec3(0.76,0.74,0.69), gl*0.7);
+    }
+    if(uShadow>0.5 && !blue){
+      float sh = L.y>0.02 ? shadow(fpt+vec3(0.0,0.002,0.0), L) : 1.0;
+      float occ=clamp(body(fpt)/(0.10*uS0.w),0.0,1.0);
+      if(tones) sh = sh>0.5?1.0:0.0;
+      fc*=mix(0.6,1.0,sh)*mix(0.72,1.0,occ);
+    }
+    col=mix(col, fc, fade);
+  }
+
+  if(hitB){
+    vec3 p=ro+rd*tHit;
+    vec3 n=calcN(p,tHit);
+    float fac=clamp(dot(n,-rd),0.0,1.0);
+    vec3 c=paper;
+    if(!blue){
+      float dif=clamp(dot(n,L),0.0,1.0);
+      float sh=(uShadow>0.5 && dif>0.0) ? shadow(p+n*0.006, L) : 1.0;
+      float o=aoF(p,n);
+      float sky=0.55+0.45*n.y;
+      vec3 lin=vec3(0.30)*sky*o + vec3(1.0)*uLightI*dif*sh + vec3(0.08)*clamp(-dot(n,L),0.0,1.0)*o;
+      c=pow(vec3(0.60,0.60,0.59)*lin, vec3(0.4545));
+      if(tones){ float v=dif*sh; c = v>0.5 ? vec3(0.93) : (v>0.12 ? vec3(0.67) : vec3(0.43)); c*=mix(0.86,1.0,o); }
+    }
+    body(p);
+    float lw=0.0018+pix*tHit*1.1;
+    bool isHand=(gId==7.0||gId==10.0); bool isFoot=(gId==13.0||gId==16.0);
+    vec3 orange = blue ? vec3(0.35,0.62,0.95) : vec3(0.93,0.47,0.12);
+    vec3 gridC = blue ? vec3(0.55,0.73,0.97) : vec3(0.36,0.36,0.40);
+    vec3 red = blue ? vec3(0.13,0.45,0.85) : vec3(0.84,0.20,0.25);
+    if(uGrid>0.5 && !isHand && !isFoot && gId!=4.0){
+      float r=length(gLp.xz);
+      float ang=atan(gLp.x,gLp.z);
+      float seg=6.2831853/8.0;
+      float a=abs(fract(ang/seg+0.5)-0.5)*seg*r;
+      float gl=1.0-smoothstep(lw*0.45,lw*0.95,a);
+      float sp=uHH*0.5;
+      float ry=abs(fract(gRest/sp+0.5)-0.5)*sp;
+      float rl=1.0-smoothstep(lw*0.45,lw*0.95,ry);
+      c=mix(c, gridC, max(gl,rl)*(blue?0.6:0.5));
+    }
+    if(uCenter>0.5 && !isHand && !isFoot){
+      float cl=1.0-smoothstep(lw*0.55,lw*1.1,abs(gLp.x));
+      c=mix(c, orange, cl*0.95);
+    }
+    if(uHeads>0.5){
+      float k=(uH-gRest)/uHH;
+      float dd=abs(fract(k+0.5)-0.5)*uHH;
+      float hl=1.0-smoothstep(lw*0.7,lw*1.5,dd);
+      if(k>0.5 && k<uH/uHH-0.3) c=mix(c, red, hl*0.9);
+    }
+    float edge=1.0-smoothstep(0.10,0.26,fac);
+    c=mix(c, lineCol, edge*(blue?1.0:uOutline*0.55));
+    col=c;
+  } else if(minR<1e8){
+    float sl=1.0-smoothstep(pix*0.5,pix*1.7,minR);
+    col=mix(col, lineCol, sl*(blue?1.0:uOutline*0.7));
+  }
+  gl_FragColor=vec4(col,1.0);
+}
+</script>
+
+<script>
+(() => {
+'use strict';
+// ---------- matemática ----------
+const D2R = Math.PI/180;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const v3={add:(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]],sub:(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],sc:(a,s)=>[a[0]*s,a[1]*s,a[2]*s],
+  dot:(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],cross:(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],
+  len:a=>Math.hypot(a[0],a[1],a[2]),norm:a=>{const l=Math.hypot(a[0],a[1],a[2])||1;return [a[0]/l,a[1]/l,a[2]/l];}};
+// matrizes 3x3 row-major
+const mI=()=>[1,0,0,0,1,0,0,0,1];
+function mMul(a,b){const r=new Array(9);for(let i=0;i<3;i++)for(let j=0;j<3;j++)r[i*3+j]=a[i*3]*b[j]+a[i*3+1]*b[3+j]+a[i*3+2]*b[6+j];return r;}
+function mAp(m,v){return [m[0]*v[0]+m[1]*v[1]+m[2]*v[2],m[3]*v[0]+m[4]*v[1]+m[5]*v[2],m[6]*v[0]+m[7]*v[1]+m[8]*v[2]];}
+function mApT(m,v){return [m[0]*v[0]+m[3]*v[1]+m[6]*v[2],m[1]*v[0]+m[4]*v[1]+m[7]*v[2],m[2]*v[0]+m[5]*v[1]+m[8]*v[2]];}
+function rx(d){const a=d*D2R,c=Math.cos(a),s=Math.sin(a);return [1,0,0,0,c,-s,0,s,c];}
+function ry(d){const a=d*D2R,c=Math.cos(a),s=Math.sin(a);return [c,0,s,0,1,0,-s,0,c];}
+function rz(d){const a=d*D2R,c=Math.cos(a),s=Math.sin(a);return [c,-s,0,s,c,0,0,0,1];}
+
+// ---------- estado ----------
+const PARTS0={neck:1,shoulders:1,chest:1,waist:1,hips:1,arms:1,armT:1,hands:1,legs:1,legT:1,feet:1};
+const BASES=[
+  {name:'Masculino', g:0, height:178, heads:7.5, fat:0.28, mus:0.55, parts:{}},
+  {name:'Feminino', g:1, height:166, heads:7.3, fat:0.38, mus:0.35, parts:{}},
+  {name:'Jovem (mangá)', g:0.35, height:158, heads:6.5, fat:0.22, mus:0.3, parts:{legs:1.06,neck:1.05}},
+  {name:'Heroico', g:0, height:190, heads:8.3, fat:0.15, mus:0.95, parts:{shoulders:1.14,waist:0.92,chest:1.1}},
+  {name:'Robusto', g:0.1, height:176, heads:7.2, fat:0.95, mus:0.5, parts:{waist:1.12}},
+];
+const S={g:0,height:178,heads:7.5,fat:0.28,mus:0.55,parts:{...PARTS0},base:0};
+const V={style:0,mode:'pose',grid:true,center:true,heads:false,shadow:true,floor:true,outline:true,
+  light:[-0.45,0.62,0.64],lightI:1.05,yaw:24,pitch:6,dist:4.3,focal:40,target:[0,0.9,0],air:false,sel:8};
+const NB=17;
+const PARENT=[-1,0,1,2,3,2,5,6,2,8,9,0,11,12,0,14,15];
+const BONE_NAMES=['Quadril','Coluna','Peito','Pescoço','Cabeça','Braço esquerdo','Cotovelo esquerdo','Mão esquerda','Braço direito','Cotovelo direito','Mão direita','Coxa esquerda','Joelho esquerdo','Pé esquerdo','Coxa direita','Joelho direito','Pé direito'];
+const SIDE={5:1,6:1,7:1,8:-1,9:-1,10:-1,11:1,12:1,13:1,14:-1,15:-1,16:-1};
+const HINGE={6:1,9:1,12:1,15:1};
+let pose=[]; for(let i=0;i<NB;i++) pose.push({sw:0,sd:0,tw:0});
+
+function J(sw=0,sd=0,tw=0){return {sw,sd,tw};}
+const POSES=[
+  {name:'Em pé', p:{0:J(0,-3,-6),2:J(-2,4,8),4:J(-3,-3,-8),5:J(-4,9,0),6:J(14),7:J(10),8:J(6,7,0),9:J(22),10:J(10),11:J(2,-3,0),12:J(3),14:J(10,4,-8),15:J(16),16:J(-4)}},
+  {name:'A-pose', p:{5:J(0,38,0),6:J(8),8:J(0,38,0),9:J(8),11:J(0,5,0),14:J(0,5,0),7:J(5),10:J(5)}},
+  {name:'Andando', p:{0:J(2,0,6),2:J(4,0,-12),4:J(-4,0,6),5:J(-22,6,0),6:J(18),8:J(24,6,0),9:J(26),11:J(24,2,0),12:J(8),14:J(-16,2,0),15:J(22),16:J(-10),13:J(6)}},
+  {name:'Correndo', p:{0:J(10,0,10),1:J(6),2:J(10,0,-16),4:J(-14,0,8),5:J(-48,10,0),6:J(95),8:J(55,10,0),9:J(88),11:J(62,4,0),12:J(85),14:J(-30,4,0),15:J(70),16:J(-25),13:J(10)}},
+  {name:'Soco', p:{0:J(6,0,-26),2:J(8,-4,40),4:J(-8,4,-22),8:J(88,-4,0),9:J(4),10:J(-10),5:J(40,24,0),6:J(125),11:J(26,10,0),12:J(24),14:J(-22,10,0),15:J(14),16:J(-10)}, cam:{yaw:-28,pitch:4,focal:24,dist:2.6}},
+  {name:'Sentado', p:{0:J(-4),2:J(8,0,4),4:J(-4,-4,-6),5:J(26,8,0),6:J(62),8:J(22,8,0),9:J(68),11:J(88,8,0),12:J(88),14:J(88,6,0),15:J(94)}},
+  {name:'Pouso herói', p:{0:J(18,0,-10),1:J(10),2:J(22,0,14),4:J(-34,0,-8),8:J(60,4,0),9:J(8),5:J(-36,40,0),6:J(20),11:J(100,16,0),12:J(115),13:J(-20),14:J(-6,8,0),15:J(112),16:J(40)}},
+  {name:'Pulo', air:true, p:{0:J(-8,4,10),2:J(14,-4,-14),4:J(-10,0,8),5:J(150,30,0),6:J(20),8:J(40,36,0),9:J(80),11:J(84,8,0),12:J(100),14:J(28,8,0),15:J(70),16:J(30)}},
+];
+let curPose=0;
+
+// ---------- proporções derivadas ----------
+let DIM=null;
+function derive(){
+  const P={...PARTS0,...S.parts};
+  const H=S.height/100, N=S.heads, g=S.g, fat=S.fat, mus=S.mus;
+  const hs=H/1.75, hh=H/N;
+  const chinY=H-hh;
+  const shoulderY=chinY-0.40*hh*P.neck;
+  const legFrac=clamp(0.655+(P.legs-1)*0.3,0.55,0.74);
+  const hipY=shoulderY*legFrac;
+  const ankleY=0.068*hs*P.feet;
+  const tL=(hipY-ankleY)*0.515, sL=(hipY-ankleY)*0.485;
+  const torso=shoulderY-hipY;
+  const pelO=hipY+0.035*hs, spO=hipY+0.30*torso, chO=hipY+0.52*torso;
+  const aL=chO-spO, cT=shoulderY-chO;
+  const headO=chinY+0.12*hh;
+  const nL=headO-(shoulderY+0.01*hs);
+  const shW=(0.205-0.039*g)*hs*P.shoulders*(1+0.08*mus);
+  const waW=(0.132-0.024*g)*hs*P.waist*(1+0.28*fat);
+  const hiW=(0.136+0.032*g)*hs*P.hips*(1+0.16*fat);
+  const bust=P.chest*(1+0.35*fat);
+  const uA=0.172*H*P.arms, fA=0.146*H*P.arms;
+  const at=hs*P.armT*(1-0.12*g), lt=hs*P.legT*(1-0.02*g);
+  const hsc=hs*P.hands*(1-0.08*g), fsc=hs*P.feet*1.08*(1-0.08*g);
+  const hipJx=hiW*0.55;
+  const off=[
+    [0,pelO,0],[0,spO-pelO,0],[0,chO-spO,0],[0,cT+0.01*hs,-0.012*hs],[0,nL,0.012*hs],
+    [shW,cT-0.025*hs,-0.005],[0,-uA,0],[0,-fA,0],
+    [-shW,cT-0.025*hs,-0.005],[0,-uA,0],[0,-fA,0],
+    [hipJx,hipY-pelO,0],[0,-tL,0],[0,-sL,0],
+    [-hipJx,hipY-pelO,0],[0,-tL,0],[0,-sL,0]];
+  const restY=new Array(NB);
+  for(let i=0;i<NB;i++) restY[i]=(PARENT[i]<0?0:restY[PARENT[i]])+off[i][1];
+  DIM={H,N,g,hs,hh,shW,waW,hiW,bust,uA,fA,tL,sL,nL,cT,aL,at,lt,hsc,fsc,off,restY,fat,mus};
+}
+
+function localRot(b){
+  const j=pose[b];
+  if(b<=4) return mMul(mMul(ry(j.tw),rx(j.sw)),rz(-j.sd));
+  const s=SIDE[b];
+  if(b===5||b===8||b===11||b===14) return mMul(mMul(ry(j.tw*s),rx(-j.sw)),rz(j.sd*s));
+  if(b===6||b===9) return mMul(rx(-j.sw),ry(j.tw*s));
+  if(b===12||b===15) return rx(j.sw);
+  if(b===7||b===10) return mMul(rx(-j.sd),rz(-j.sw*s));
+  return rx(j.sw); // pés
+}
+
+const W={P:[],R:[]};
+let BOUND=[0,1,0,1.2];
+function fk(rootY){
+  for(let i=0;i<NB;i++){
+    const Rl=localRot(i), off=DIM.off[i], p=PARENT[i];
+    if(p<0){W.P[i]=[off[0],off[1]+rootY,off[2]];W.R[i]=Rl;}
+    else{W.P[i]=v3.add(W.P[p],mAp(W.R[p],off));W.R[i]=mMul(W.R[p],Rl);}
+  }
+}
+function wpt(b,l){return v3.add(W.P[b],mAp(W.R[b],l));}
+function solve(){
+  fk(0);
+  const d=DIM, f=d.fsc, h=d.hsc, hs=d.hs;
+  const pts=[];
+  for(const [b,s] of [[13,1],[16,-1]]){
+    pts.push(wpt(b,[0,-0.07*f,-0.02*f]),wpt(b,[0,-0.068*f,0.17*f]),wpt(b,[-s*0.04*f,-0.065*f,0.08*f]),wpt(b,[s*0.03*f,-0.065*f,0.08*f]));
+  }
+  for(const b of [12,15]) pts.push(wpt(b,[0,0,0.06*d.lt]),wpt(b,[0,-d.sL*0.5,0.05*d.lt]));
+  for(const b of [7,10]) pts.push(wpt(b,[0,-0.17*h,0]));
+  for(const b of [6,9]) pts.push(wpt(b,[0,0,-0.04*d.at]));
+  pts.push(wpt(0,[0.07*hs,-0.15*hs,-0.06*hs]),wpt(0,[-0.07*hs,-0.15*hs,-0.06*hs]));
+  pts.push(wpt(4,[0,0.9*d.hh,0]));
+  let minY=1e9; for(const p of pts) minY=Math.min(minY,p[1]);
+  const lift=V.air?0.32*hs:0;
+  fk(lift-minY);
+  let c=[0,0,0]; for(let i=0;i<NB;i++) c=v3.add(c,W.P[i]); c=v3.sc(c,1/NB);
+  c=v3.add(c,v3.sc(v3.sub(wpt(4,[0,0.5*d.hh,0]),c),0.1));
+  let R=0; for(let i=0;i<NB;i++) R=Math.max(R,v3.len(v3.sub(W.P[i],c)));
+  for(const p of pts) R=Math.max(R,v3.len(v3.sub(p,c)));
+  R=Math.max(R, v3.len(v3.sub(wpt(4,[0,0.95*d.hh,0]),c)));
+  BOUND=[c[0],c[1],c[2],R+0.16*hs];
+}
+
+// ---------- câmera ----------
+function cam(){
+  const y=V.yaw*D2R,p=V.pitch*D2R;
+  const pos=v3.add(V.target,[V.dist*Math.sin(y)*Math.cos(p),V.dist*Math.sin(p),V.dist*Math.cos(y)*Math.cos(p)]);
+  const f=v3.norm(v3.sub(V.target,pos)); const r=v3.norm(v3.cross(f,[0,1,0])); const u=v3.cross(r,f);
+  return {pos,f,r,u,focal:V.focal/12};
+}
+
+// ---------- WebGL ----------
+const vp=document.getElementById('vp'), cv=document.getElementById('gl'), ov=document.getElementById('ov');
+const gl=cv.getContext('webgl',{antialias:false,preserveDrawingBuffer:false,powerPreference:'default'});
+cv.addEventListener('webglcontextlost',e=>{e.preventDefault();toast('A GPU reiniciou. Toque no visor para tentar de novo.');});
+cv.addEventListener('webglcontextrestored',()=>{if(initGL()){dirty=true;}});
+let prog=null, U={};
+function initGL(){
+  if(!gl){toast('WebGL indisponível neste navegador');return false;}
+  const vs=gl.createShader(gl.VERTEX_SHADER);
+  gl.shaderSource(vs,'attribute vec2 a;void main(){gl_Position=vec4(a,0.0,1.0);}');gl.compileShader(vs);
+  const fs=gl.createShader(gl.FRAGMENT_SHADER);
+  gl.shaderSource(fs,document.getElementById('fs').textContent);gl.compileShader(fs);
+  if(!gl.getShaderParameter(fs,gl.COMPILE_STATUS)){console.error(gl.getShaderInfoLog(fs));toast('Erro no shader');return false;}
+  prog=gl.createProgram();gl.attachShader(prog,vs);gl.attachShader(prog,fs);gl.linkProgram(prog);
+  if(!gl.getProgramParameter(prog,gl.LINK_STATUS)){console.error(gl.getProgramInfoLog(prog));return false;}
+  gl.useProgram(prog);
+  const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+  const loc=gl.getAttribLocation(prog,'a');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
+  for(const n of ['uRes','uCamPos','uCamR','uCamU','uCamF','uFocal','uBP[0]','uBR[0]','uRY[0]','uBound','uLight','uLightI','uStyle','uGrid','uCenter','uHeads','uShadow','uFloor','uOutline','uHH','uH','uS0','uS1','uS2','uS3','uS4'])
+    U[n]=gl.getUniformLocation(prog,n);
+  return true;
+}
+let lowRes=false, dirty=true, hiTimer=0, lastInteract=0;
+function size(){
+  const r=vp.getBoundingClientRect(); const dpr=Math.min(window.devicePixelRatio||1,1.25);
+  const maxPx=lowRes?60000:230000; let sc=Math.sqrt(maxPx/Math.max(1,r.width*r.height*dpr*dpr)); sc=Math.min(1,sc);
+  const w=Math.max(2,Math.round(r.width*dpr*sc)), h=Math.max(2,Math.round(r.height*dpr*sc));
+  if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;}
+  const ow=Math.round(r.width*dpr), oh=Math.round(r.height*dpr);
+  if(ov.width!==ow||ov.height!==oh){ov.width=ow;ov.height=oh;}
+  return {cw:r.width,ch:r.height,dpr};
+}
+function render(){
+  if(!prog) return;
+  size();
+  const c=cam(), d=DIM;
+  gl.viewport(0,0,cv.width,cv.height);
+  gl.uniform2f(U.uRes,cv.width,cv.height);
+  gl.uniform3fv(U.uCamPos,c.pos);gl.uniform3fv(U.uCamR,c.r);gl.uniform3fv(U.uCamU,c.u);gl.uniform3fv(U.uCamF,c.f);gl.uniform1f(U.uFocal,c.focal);
+  const bp=new Float32Array(NB*3), br=new Float32Array(NB*9), ryA=new Float32Array(NB);
+  for(let i=0;i<NB;i++){
+    bp.set(W.P[i],i*3);
+    const m=W.R[i]; for(let col=0;col<3;col++)for(let row=0;row<3;row++) br[i*9+col*3+row]=m[row*3+col];
+    ryA[i]=d.restY[i];
+  }
+  gl.uniform3fv(U['uBP[0]'],bp);gl.uniformMatrix3fv(U['uBR[0]'],false,br);gl.uniform1fv(U['uRY[0]'],ryA);
+  gl.uniform4fv(U.uBound,BOUND);
+  const l=V.light; const Lw=v3.norm(v3.add(v3.add(v3.sc(c.r,l[0]),v3.sc(c.u,l[1])),v3.sc(c.f,-l[2])));
+  gl.uniform3fv(U.uLight,Lw);gl.uniform1f(U.uLightI,V.lightI);
+  gl.uniform1f(U.uStyle,V.style);gl.uniform1f(U.uGrid,V.grid?1:0);gl.uniform1f(U.uCenter,V.center?1:0);gl.uniform1f(U.uHeads,V.heads?1:0);
+  gl.uniform1f(U.uShadow,V.shadow?1:0);gl.uniform1f(U.uFloor,V.floor?1:0);gl.uniform1f(U.uOutline,V.outline?1:0);
+  gl.uniform1f(U.uHH,d.hh);gl.uniform1f(U.uH,d.H);
+  gl.uniform4f(U.uS0,d.g,d.fat,d.mus,d.hs);gl.uniform4f(U.uS1,d.shW,d.waW,d.hiW,d.bust);
+  gl.uniform4f(U.uS2,d.uA,d.fA,d.tL,d.sL);gl.uniform4f(U.uS3,d.nL,d.cT,d.aL,d.hh);gl.uniform4f(U.uS4,d.hsc,d.fsc,d.at,d.lt);
+  gl.drawArrays(gl.TRIANGLES,0,3);
+}
+function loop(){
+  if(dirty){dirty=false;render();drawOverlay();}
+  requestAnimationFrame(loop);
+}
+function req(interactive){
+  if(interactive){lowRes=true;lastInteract=performance.now();clearTimeout(hiTimer);hiTimer=setTimeout(()=>{lowRes=false;dirty=true;},170);}
+  dirty=true;
+}
+function update(interactive){solve();updateBadge();req(interactive);}
+
+// ---------- overlay: juntas + régua ----------
+const octx=ov.getContext('2d');
+function project(P){
+  const c=cam(); const r=vp.getBoundingClientRect();
+  const v=v3.sub(P,c.pos); const z=v3.dot(v,c.f); if(z<0.05) return null;
+  const k=c.focal*(r.height/2)/z;
+  return {x:r.width/2+v3.dot(v,c.r)*k, y:r.height/2-v3.dot(v,c.u)*k, z};
+}
+function rayAt(x,y){
+  const c=cam(); const r=vp.getBoundingClientRect();
+  const nx=(x-r.width/2)/(r.height/2), ny=(r.height/2-y)/(r.height/2);
+  return {o:c.pos, d:v3.norm(v3.add(v3.add(v3.sc(c.f,c.focal),v3.sc(c.r,nx)),v3.sc(c.u,ny))), f:c.f};
+}
+function handles(){
+  const d=DIM;
+  return [
+    {key:'pelvis',bone:0,pos:W.P[0],type:'rot'},
+    {key:'chest',bone:2,pos:W.P[3],pivot:W.P[1],type:'spine'},
+    {key:'head',bone:4,pos:wpt(4,[0,0.95*d.hh,0.05*d.hh]),pivot:W.P[4],type:'trunk'},
+    {key:'elbowL',bone:5,pos:W.P[6],pivot:W.P[5],type:'limb'},
+    {key:'elbowR',bone:8,pos:W.P[9],pivot:W.P[8],type:'limb'},
+    {key:'wristL',bone:6,pos:W.P[7],pivot:W.P[6],type:'elbow'},
+    {key:'wristR',bone:9,pos:W.P[10],pivot:W.P[9],type:'elbow'},
+    {key:'handL',bone:7,pos:wpt(7,[0,-0.15*d.hsc,0]),type:'hand'},
+    {key:'handR',bone:10,pos:wpt(10,[0,-0.15*d.hsc,0]),type:'hand'},
+    {key:'kneeL',bone:11,pos:W.P[12],pivot:W.P[11],type:'limb'},
+    {key:'kneeR',bone:14,pos:W.P[15],pivot:W.P[14],type:'limb'},
+    {key:'ankleL',bone:12,pos:W.P[13],pivot:W.P[12],type:'knee'},
+    {key:'ankleR',bone:15,pos:W.P[16],pivot:W.P[15],type:'knee'},
+    {key:'toeL',bone:13,pos:wpt(13,[0,-0.05*d.fsc,0.16*d.fsc]),type:'foot'},
+    {key:'toeR',bone:16,pos:wpt(16,[0,-0.05*d.fsc,0.16*d.fsc]),type:'foot'},
+  ];
+}
+function drawOverlay(){
+  const {cw,ch,dpr}=size();
+  octx.setTransform(dpr,0,0,dpr,0,0);
+  octx.clearRect(0,0,cw,ch);
+  if(V.heads){
+    const d=DIM;
+    const top=project([BOUND[0]-d.shW-0.32*d.hs,d.H,0]);
+    if(top){
+      octx.font='600 12px system-ui,sans-serif';octx.textAlign='right';
+      for(let k=0;k<=Math.floor(d.N);k++){
+        const pp=project([BOUND[0]-d.shW-0.32*d.hs,d.H-k*d.hh,0]); if(!pp) continue;
+        octx.strokeStyle='rgba(200,50,60,.75)';octx.lineWidth=1.5;
+        octx.beginPath();octx.moveTo(pp.x-4,pp.y);octx.lineTo(pp.x+18,pp.y);octx.stroke();
+        if(k>0){octx.fillStyle='rgba(160,30,40,.95)';octx.fillText(k===1?'1 cabeça':k+'',pp.x-8,pp.y+4);}
+      }
+    }
+  }
+  if(V.mode!=='pose' || V.style===2) return;
+  for(const h of handles()){
+    const p=project(h.pos); if(!p) continue;
+    const sel=h.bone===V.sel;
+    const r=sel?9:6.5;
+    octx.beginPath();octx.arc(p.x,p.y,r+2.5,0,Math.PI*2);octx.fillStyle='rgba(20,20,22,.55)';octx.fill();
+    octx.beginPath();octx.arc(p.x,p.y,r,0,Math.PI*2);octx.fillStyle=sel?'#2f9a86':'#f6f3ea';octx.fill();
+    if(sel){octx.lineWidth=2;octx.strokeStyle='#fff';octx.stroke();}
+  }
+}
+
+// ---------- mira (IK simples) ----------
+function aim(h, target){
+  const b=h.bone;
+  const dirW=v3.norm(v3.sub(target,h.pivot));
+  if(h.type==='limb'){
+    const s=SIDE[b]; const dl=mApT(W.R[PARENT[b]],dirW);
+    const v=mAp(ry(-pose[b].tw*s),dl);
+    const th=Math.asin(clamp(v[0],-1,1))/D2R;
+    pose[b].sd=th*s; pose[b].sw=Math.atan2(v[2],-v[1])/D2R;
+  } else if(h.type==='elbow'){
+    const v=mApT(W.R[PARENT[b]],dirW); pose[b].sw=clamp(Math.atan2(v[2],-v[1])/D2R,0,155);
+  } else if(h.type==='knee'){
+    const v=mApT(W.R[PARENT[b]],dirW); pose[b].sw=clamp(Math.atan2(-v[2],-v[1])/D2R,0,155);
+  } else if(h.type==='trunk'){
+    const dl=mApT(W.R[PARENT[b]],dirW); const v=mAp(ry(-pose[b].tw),dl);
+    pose[b].sd=clamp(Math.asin(clamp(v[0],-1,1))/D2R,-60,60); pose[b].sw=clamp(Math.atan2(v[2],v[1])/D2R,-70,80);
+  } else if(h.type==='spine'){
+    const dl=mApT(W.R[0],dirW); const v=mAp(ry(-(pose[1].tw+pose[2].tw)),dl);
+    const sd=clamp(Math.asin(clamp(v[0],-1,1))/D2R,-70,70), sw=clamp(Math.atan2(v[2],v[1])/D2R,-60,90);
+    pose[1].sd=sd*0.5;pose[2].sd=sd*0.5;pose[1].sw=sw*0.5;pose[2].sw=sw*0.5;
+  }
+}
+
+// ---------- interação no visor ----------
+const ptrs=new Map(); let drag=null, pinch=null;
+vp.addEventListener('pointerdown',e=>{
+  if(e.target.closest('.vpbar')) return;
+  vp.setPointerCapture(e.pointerId);
+  const r=vp.getBoundingClientRect(); const x=e.clientX-r.left, y=e.clientY-r.top;
+  ptrs.set(e.pointerId,{x,y});
+  if(ptrs.size===2){const [a,b]=[...ptrs.values()];pinch={d:Math.hypot(a.x-b.x,a.y-b.y),dist:V.dist};drag=null;return;}
+  if(V.mode==='light'){drag={type:'light'};setLightFromViewport(x,y);return;}
+  if(V.mode==='pose' && V.style!==2){
+    let best=null,bd=26;
+    for(const h of handles()){const p=project(h.pos); if(!p) continue; const dd=Math.hypot(p.x-x,p.y-y); if(dd<bd){bd=dd;best=h;}}
+    if(best){
+      V.sel=best.bone===13||best.bone===16||best.bone===7||best.bone===10?best.bone:best.bone; syncJointUI();
+      drag={type:'joint',key:best.key,x,y,depthP:best.pos}; req(true); return;
+    }
+  }
+  drag={type:'orbit',x,y};
+});
+vp.addEventListener('pointermove',e=>{
+  if(!ptrs.has(e.pointerId)) return;
+  const r=vp.getBoundingClientRect(); const x=e.clientX-r.left, y=e.clientY-r.top;
+  ptrs.set(e.pointerId,{x,y});
+  if(pinch && ptrs.size>=2){const [a,b]=[...ptrs.values()];const dd=Math.hypot(a.x-b.x,a.y-b.y);V.dist=clamp(pinch.dist*pinch.d/Math.max(dd,10),1.2,12);syncCamUI();req(true);return;}
+  if(!drag) return;
+  if(drag.type==='orbit'){
+    V.yaw-=(x-drag.x)*0.45; V.pitch=clamp(V.pitch+(y-drag.y)*0.35,-80,80); drag.x=x;drag.y=y; req(true);
+  } else if(drag.type==='light'){ setLightFromViewport(x,y); }
+  else if(drag.type==='joint'){
+    const h=handles().find(q=>q.key===drag.key); if(!h) return;
+    if(h.type==='rot'){ pose[0].tw+=(x-drag.x)*0.5; pose[0].sw=clamp(pose[0].sw+(y-drag.y)*0.3,-45,60); }
+    else if(h.type==='hand'){ pose[h.bone].sw=clamp(pose[h.bone].sw+(y-drag.y)*0.6,-70,80); pose[h.bone].sd=clamp(pose[h.bone].sd+(x-drag.x)*0.4*SIDE[h.bone],-40,40); }
+    else if(h.type==='foot'){ pose[h.bone].sw=clamp(pose[h.bone].sw+(y-drag.y)*0.6,-35,60); }
+    else {
+      const ray=rayAt(x,y); const t=v3.dot(v3.sub(h.pos,ray.o),ray.f)/Math.max(1e-4,v3.dot(ray.d,ray.f));
+      aim(h, v3.add(ray.o,v3.sc(ray.d,t)));
+    }
+    drag.x=x;drag.y=y; curPose=-1; markPose(); syncJointUI(); update(true);
+  }
+});
+function endPtr(e){ptrs.delete(e.pointerId); if(ptrs.size<2) pinch=null; if(ptrs.size===0){drag=null;req(false);}}
+vp.addEventListener('pointerup',endPtr);vp.addEventListener('pointercancel',endPtr);
+vp.addEventListener('wheel',e=>{e.preventDefault();V.dist=clamp(V.dist*(e.deltaY>0?1.1:0.9),1.2,12);syncCamUI();req(true);},{passive:false});
+vp.addEventListener('dblclick',()=>setView('q'));
+function setLightFromViewport(x,y){
+  const r=vp.getBoundingClientRect(); const nx=(x-r.width/2)/(r.height*0.45), ny=-(y-r.height/2)/(r.height*0.45);
+  setLight(nx,ny);
+}
+function setLight(nx,ny){
+  const l2=nx*nx+ny*ny;
+  if(l2<=1){V.light=[nx,ny,Math.sqrt(1-l2)];}
+  else{const l=Math.sqrt(l2);const k=Math.min(l-1,1);V.light=v3.norm([nx/l,ny/l,-k]);}
+  drawLightGizmo(); req(true);
+}
+
+function setView(v){
+  const m={front:[0,4,40],q:[30,8,40],side:[90,4,40],back:[180,6,40],top:[25,48,32],hero:[20,-24,24]}[v];
+  V.yaw=m[0];V.pitch=m[1];V.focal=m[2];
+  V.dist= v==='hero'?2.9:(v==='top'?4.0:4.3)*DIM.hs;
+  V.target=[0,DIM.H*0.52,0]; syncCamUI(); req(false);
+}
+
+// ---------- UI do painel ----------
+const $=id=>document.getElementById(id);
+function el(tag,cls,txt){const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e;}
+function fillRange(inp){const p=(inp.value-inp.min)/(inp.max-inp.min)*100;inp.style.setProperty('--p',p+'%');}
+function sliderRow(parent,label,min,max,step,get,set,fmt){
+  const row=el('div','row'); const lb=el('label',null,label); const inp=document.createElement('input');
+  inp.type='range';inp.min=min;inp.max=max;inp.step=step;inp.value=get(); const out=el('output',null,fmt(+inp.value));
+  inp.addEventListener('input',()=>{set(+inp.value);out.textContent=fmt(+inp.value);fillRange(inp);});
+  fillRange(inp); row.append(lb,inp,out); parent.appendChild(row);
+  return {refresh:()=>{inp.value=get();out.textContent=fmt(+inp.value);fillRange(inp);},inp,lb};
+}
+const pct=v=>Math.round(v*100)+'%';
+const refreshers=[];
+
+function buildBody(){
+  const bc=$('baseChips'); bc.innerHTML='';
+  BASES.forEach((b,i)=>{const c=el('button','chip'+(S.base===i?' on':''),b.name);c.onclick=()=>applyBase(i);bc.appendChild(c);});
+  const ms=$('mainSliders'); ms.innerHTML='';
+  refreshers.push(sliderRow(ms,'Masculino ↔ Feminino',0,1,0.01,()=>S.g,v=>{S.g=v;S.base=-1;markBase();derive();update(true);},v=>v<0.15?'Masc.':(v>0.85?'Fem.':Math.round(v*100)+'%')));
+  refreshers.push(sliderRow(ms,'Altura',140,205,1,()=>S.height,v=>{S.height=v;S.base=-1;markBase();derive();update(true);},v=>v+' cm'));
+  refreshers.push(sliderRow(ms,'Cabeças de altura',5.5,8.6,0.1,()=>S.heads,v=>{S.heads=v;S.base=-1;markBase();markHeads();derive();update(true);},v=>v.toFixed(1).replace('.',',')));
+  const hc=$('headChips'); hc.innerHTML='';
+  [['Mangá 6,5',6.5],['Real 7,5',7.5],['Moda 8',8.0],['Herói 8,5',8.5]].forEach(([n,v])=>{
+    const c=el('button','chip',n);c.dataset.v=v;c.onclick=()=>{S.heads=v;S.base=-1;markBase();markHeads();derive();refreshAll();update(false);};hc.appendChild(c);});
+  const ps=$('partSliders'); ps.innerHTML='';
+  [['neck','Pescoço'],['shoulders','Ombros'],['chest','Peito / busto'],['waist','Cintura'],['hips','Quadril'],['arms','Braços · compr.'],['armT','Braços · espessura'],['hands','Mãos'],['legs','Pernas · compr.'],['legT','Pernas · espessura'],['feet','Pés']]
+    .forEach(([k,n])=>refreshers.push(sliderRow(ps,n,0.75,1.3,0.01,()=>(S.parts[k]??1),v=>{S.parts[k]=v;S.base=-1;markBase();derive();update(true);},pct)));
+  buildMy(); markHeads();
+}
+function markBase(){[...$('baseChips').children].forEach((c,i)=>c.classList.toggle('on',i===S.base));}
+function markHeads(){[...$('headChips').children].forEach(c=>c.classList.toggle('on',Math.abs(+c.dataset.v-S.heads)<0.05));}
+function applyBase(i){
+  const b=BASES[i]; S.g=b.g;S.height=b.height;S.heads=b.heads;S.fat=b.fat;S.mus=b.mus;S.parts={...PARTS0,...b.parts};S.base=i;
+  markBase();markHeads();derive();refreshAll();drawPad();update(false); setView('q');
+}
+function refreshAll(){refreshers.forEach(r=>r.refresh());}
+
+// meus modelos (localStorage)
+const LS='nanquim.mockup.models';
+function loadMy(){try{return JSON.parse(localStorage.getItem(LS)||'[]');}catch(e){return [];}}
+function saveMy(a){try{localStorage.setItem(LS,JSON.stringify(a));}catch(e){}}
+function buildMy(){
+  const mc=$('myChips'); mc.innerHTML=''; const list=loadMy();
+  list.forEach((m,i)=>{const c=el('button','chip',m.name);c.onclick=()=>{Object.assign(S,JSON.parse(JSON.stringify(m.s)));S.base=-1;markBase();markHeads();derive();refreshAll();drawPad();update(false);toast('Modelo “'+m.name+'” carregado');};mc.appendChild(c);});
+  const add=el('button','chip add','+ Salvar este corpo');
+  add.onclick=()=>{const l=loadMy();const name='Personagem '+(l.length+1);l.push({name,s:{g:S.g,height:S.height,heads:S.heads,fat:S.fat,mus:S.mus,parts:{...S.parts}}});saveMy(l.slice(-6));buildMy();toast('Salvo como “'+name+'”');};
+  mc.appendChild(add);
+}
+
+// pad tipo de corpo
+const padc=$('padc'), pctx=padc.getContext('2d');
+function drawPad(){
+  const w=padc.width,h=padc.height; pctx.clearRect(0,0,w,h);
+  pctx.strokeStyle='#3a3833';pctx.lineWidth=2;
+  for(let i=1;i<4;i++){const t=i*w/4;pctx.beginPath();pctx.moveTo(t,0);pctx.lineTo(t,h);pctx.stroke();pctx.beginPath();pctx.moveTo(0,t);pctx.lineTo(w,t);pctx.stroke();}
+  pctx.fillStyle='#a8a398';pctx.font='600 22px system-ui';pctx.textAlign='left';pctx.fillText('magro',12,h-12);pctx.textAlign='right';pctx.fillText('cheio',w-12,h-12);
+  pctx.save();pctx.translate(22,h/2);pctx.rotate(-Math.PI/2);pctx.textAlign='center';pctx.fillText('definido →',0,0);pctx.restore();
+  const x=S.fat*w, y=(1-S.mus)*h;
+  pctx.beginPath();pctx.arc(x,y,20,0,Math.PI*2);pctx.fillStyle='#2f7568';pctx.fill();pctx.lineWidth=5;pctx.strokeStyle='#f4f1e8';pctx.stroke();
+}
+(()=>{const pad=$('pad');let on=false;
+  const set=e=>{const r=pad.getBoundingClientRect();S.fat=clamp((e.clientX-r.left)/r.width,0,1);S.mus=clamp(1-(e.clientY-r.top)/r.height,0,1);S.base=-1;markBase();drawPad();derive();update(true);};
+  pad.addEventListener('pointerdown',e=>{on=true;pad.setPointerCapture(e.pointerId);set(e);});
+  pad.addEventListener('pointermove',e=>{if(on)set(e);});
+  pad.addEventListener('pointerup',()=>{on=false;req(false);});})();
+
+// pose
+function buildPose(){
+  const pg=$('poseGrid'); pg.innerHTML='';
+  POSES.forEach((p,i)=>{const c=el('button','chip',p.name);c.onclick=()=>applyPose(i);pg.appendChild(c);});
+  markPose();
+  const js=$('jointSliders'); js.innerHTML='';
+  const mk=(k,n,min,max)=>refreshers.push(sliderRow(js,n,min,max,1,()=>Math.round(pose[V.sel][k]),v=>{pose[V.sel][k]=v;curPose=-1;markPose();update(true);},v=>v+'°'));
+  mk('sw','Frente / trás',-180,180); mk('sd','Lateral',-120,120); mk('tw','Torcer',-90,90);
+  syncJointUI();
+}
+function markPose(){[...$('poseGrid').children].forEach((c,i)=>c.classList.toggle('on',i===curPose));}
+function applyPose(i){
+  const P=POSES[i]; pose=[]; for(let b=0;b<NB;b++) pose.push(P.p[b]?{...P.p[b]}:J());
+  V.air=!!P.air; $('btnAir').textContent='No ar: '+(V.air?'sim':'não'); $('btnAir').classList.toggle('on',V.air);
+  curPose=i; markPose();
+  if(P.cam){V.yaw=P.cam.yaw;V.pitch=P.cam.pitch;V.focal=P.cam.focal;V.dist=P.cam.dist*DIM.hs;syncCamUI();}
+  syncJointUI(); update(false);
+}
+function syncJointUI(){
+  $('jointName').textContent='Junta: '+BONE_NAMES[V.sel];
+  refreshAll();
+}
+$('btnMirror').onclick=()=>{
+  const np=pose.map(j=>({...j}));
+  for(const b of [0,1,2,3,4]){np[b].sd=-pose[b].sd;np[b].tw=-pose[b].tw;}
+  for(const [l,r] of [[5,8],[6,9],[7,10],[11,14],[12,15],[13,16]]){np[l]={...pose[r]};np[r]={...pose[l]};}
+  pose=np; syncJointUI(); update(false); toast('Pose espelhada');
+};
+$('btnReset').onclick=()=>{pose=[];for(let b=0;b<NB;b++)pose.push(J());curPose=-1;markPose();syncJointUI();update(false);};
+$('btnAir').onclick=()=>{V.air=!V.air;$('btnAir').textContent='No ar: '+(V.air?'sim':'não');$('btnAir').classList.toggle('on',V.air);update(false);};
+
+// luz e guias
+const lc=$('lightc'), lctx=lc.getContext('2d');
+function drawLightGizmo(){
+  const w=lc.width,h=lc.height,R=w*0.38,cx=w/2,cy=h/2;
+  const img=lctx.createImageData(w,h); const L=v3.norm(V.light);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const nx=(x-cx)/R, ny=-(y-cy)/R, r2=nx*nx+ny*ny, i=(y*w+x)*4;
+    if(r2>1){img.data[i]=31;img.data[i+1]=30;img.data[i+2]=27;img.data[i+3]=255;continue;}
+    const nz=Math.sqrt(1-r2); const dif=Math.max(0,nx*L[0]+ny*L[1]+nz*L[2]);
+    const v=Math.round(255*Math.pow(0.6*(0.22+V.lightI*0.85*dif),0.4545));
+    img.data[i]=v;img.data[i+1]=v;img.data[i+2]=Math.round(v*0.985);img.data[i+3]=255;
+  }
+  lctx.putImageData(img,0,0);
+  const lx=cx+L[0]*R*(L[2]<0?1.12:1), ly=cy-L[1]*R*(L[2]<0?1.12:1);
+  lctx.beginPath();lctx.arc(lx,ly,13,0,Math.PI*2);lctx.fillStyle=L[2]<0?'#6fbfad':'#ffd76a';lctx.fill();lctx.lineWidth=4;lctx.strokeStyle='#1f1e1b';lctx.stroke();
+  lctx.strokeStyle='#5a5750';lctx.lineWidth=2;lctx.setLineDash([6,6]);lctx.beginPath();lctx.arc(cx,cy,R*1.12,0,Math.PI*2);lctx.stroke();lctx.setLineDash([]);
+}
+(()=>{let on=false;const set=e=>{const r=lc.getBoundingClientRect();const R=r.width*0.38;setLight((e.clientX-r.left-r.width/2)/R,-(e.clientY-r.top-r.height/2)/R);};
+  lc.addEventListener('pointerdown',e=>{on=true;lc.setPointerCapture(e.pointerId);set(e);});
+  lc.addEventListener('pointermove',e=>{if(on)set(e);});
+  lc.addEventListener('pointerup',()=>{on=false;req(false);});})();
+function buildLight(){
+  refreshers.push(sliderRow($('lightSliders'),'Intensidade',0.2,1.8,0.01,()=>V.lightI,v=>{V.lightI=v;drawLightGizmo();req(true);},v=>v.toFixed(2).replace('.',',')));
+  const tg=$('toggles'); tg.innerHTML='';
+  [['shadow','Sombras (no corpo e no chão)'],['outline','Contorno da silhueta'],['grid','Malha de volumes'],['center','Linha central'],['heads','Régua de cabeças'],['floor','Chão quadriculado']].forEach(([k,n])=>{
+    const r=el('div','tg'+(V[k]?' on':'')); r.setAttribute('role','switch'); r.tabIndex=0;
+    r.append(el('span',null,n),el('span','sw'));
+    const flip=()=>{V[k]=!V[k];r.classList.toggle('on',V[k]);req(false);};
+    r.onclick=flip; r.onkeydown=e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();flip();}};
+    tg.appendChild(r);
+  });
+  const cs=$('camSliders');
+  camRef.push(sliderRow(cs,'Lente',18,85,1,()=>V.focal,v=>{V.focal=v;req(true);},v=>v+' mm'));
+  camRef.push(sliderRow(cs,'Distância',1.2,12,0.05,()=>V.dist,v=>{V.dist=v;req(true);},v=>v.toFixed(1).replace('.',',')+' m'));
+}
+const camRef=[]; function syncCamUI(){camRef.forEach(r=>r.refresh());}
+
+// cabeçalho / barras
+document.querySelectorAll('#styleSeg button').forEach(b=>b.onclick=()=>{V.style=+b.dataset.style;document.querySelectorAll('#styleSeg button').forEach(x=>x.classList.toggle('on',x===b));req(false);});
+document.querySelectorAll('#modeSeg button').forEach(b=>b.onclick=()=>{V.mode=b.dataset.mode;document.querySelectorAll('#modeSeg button').forEach(x=>x.classList.toggle('on',x===b));
+  $('hint').textContent=V.mode==='pose'?'Arraste um ponto: o cotovelo mira o braço, o pulso dobra o cotovelo, o joelho mira a coxa. Fora dos pontos você gira a câmera.':(V.mode==='orbit'?'Arraste para girar ao redor do boneco. Pinça ou roda = zoom. Toque duplo = vista 3/4.':'Arraste no visor para mudar de onde vem a luz. Perto da borda = luz rasante.');
+  req(false);});
+document.querySelectorAll('#views button').forEach(b=>b.onclick=()=>setView(b.dataset.v));
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));document.querySelectorAll('.tabc').forEach(t=>t.classList.toggle('on',t.id==='tab-'+b.dataset.tab));});
+$('btnApply').onclick=()=>toast('No app: cria a camada “Rascunho azul — Pessoa 3D” (transparente, ignorada ao exportar)');
+$('btnContour').onclick=()=>toast('No app: carimba só a silhueta e as linhas de volume em azul');
+let tt=0; function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),2600);}
+function updateBadge(){
+  const n=S.base>=0?BASES[S.base].name:'Personalizado';
+  $('badge').textContent=n+' · '+S.heads.toFixed(1).replace('.',',')+' cabeças · '+S.height+' cm';
+}
+window.addEventListener('resize',()=>req(false));
+new ResizeObserver(()=>req(false)).observe(vp);
+
+// ---------- início ----------
+derive();
+for(let b=0;b<NB;b++) pose[b]=J();
+buildBody(); buildPose(); buildLight(); drawPad(); drawLightGizmo();
+if(initGL()){ applyPose(0); setView('q'); update(false); requestAnimationFrame(loop); }
+})();
+</script>
+</body>
+</html>
