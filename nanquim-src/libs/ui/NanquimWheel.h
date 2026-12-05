@@ -315,7 +315,7 @@ protected:
                 // selo: estrela (favorito) ou relógio (recente), do lado de dentro
                 const QPointF badge = c + QPointF(std::cos(a), std::sin(a)) * (R_LAYER_IN + 10);
                 g.setPen(Qt::NoPen);
-                g.setBrush(active ? QColor(0x13, 0x23, 0x20) : pal.surface);
+                g.setBrush(active ? pal.accentDark.darker(180) : pal.surface);
                 g.drawEllipse(badge, 8, 8);
                 if (br.kind == Favorite) {
                     QPolygonF star;
