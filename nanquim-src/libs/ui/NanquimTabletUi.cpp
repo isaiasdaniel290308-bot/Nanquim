@@ -9,6 +9,8 @@
 #include "NanquimTheme.h"
 #include "NanquimScene3d.h"
 #include "NanquimHead3d.h"
+#include "NanquimPose3d.h"
+#include "NanquimSubView.h"
 
 #include <QAction>
 #include <QApplication>
@@ -345,6 +347,7 @@ const char *PALETTE = "<path d='M12 3a9 9 0 1 0 0 18c1.5 0 2-1 2-2s-1-1.5-1-2.5 
 const char *LASSO = "<path d='M5 13c-2-5 3-9 8-8.5S21 9 19 13s-8 4-10 3'/><path d='M9 16c-1 2 0 4 2 5'/>";
 const char *CUBE_3D = "<path d='M12 3l8 4.5v9L12 21l-8-4.5v-9z'/><path d='M12 12l8-4.5M12 12v9M12 12L4 7.5'/>";
 const char *HEAD_3D = "<circle cx='12' cy='10.5' r='6.5'/><path d='M7.5 15l2 5h5l2-5'/><path d='M5.5 10.5h13M12 4v16'/>";
+const char *POSE_3D = "<circle cx='12' cy='4.5' r='2'/><path d='M6 9l6-1 6 1M12 8v5.5M12 13.5l-3.5 7M12 13.5l3.5 7'/>";
 }
 
 // telas do Nanquim (definidas mais adiante)
@@ -375,6 +378,9 @@ void showExtractLineSheet(KisMainWindow *mw);
 void showSpeedlinesSheet(KisMainWindow *mw);
 void showScene3dSheet(KisMainWindow *mw);
 void showHead3dSheet(KisMainWindow *mw);
+void showPose3dSheet(KisMainWindow *mw);
+void toggleSubView(KisMainWindow *mw);
+void syncSubViewVisibility(KisMainWindow *mw);
 void showLayerOutlineSheet(KisMainWindow *mw);
 void applyBlueDraftLayer(KisMainWindow *mw);
 void toggleComicBucketPreset(KisMainWindow *mw);
@@ -1957,7 +1963,10 @@ private:
                 if (central->isVisible() && m_mw->activeView()) {
                     const QRect safeCanvas = QRect(central->mapToGlobal(QPoint(0, 0)), central->size())
                                                  .adjusted(96, 64, -96, -96);
-                    if (safeCanvas.contains(global) && !s_popupAnchor && !m_button && !m_list && !m_cardList) {
+                    QWidget *sv = m_mw->findChild<QWidget*>(QStringLiteral("nanquimSubView"), Qt::FindDirectChildrenOnly);
+                    const bool overSubView = sv && sv->isVisible()
+                        && QRect(sv->mapToGlobal(QPoint(0, 0)), sv->size()).contains(global);
+                    if (safeCanvas.contains(global) && !overSubView && !s_popupAnchor && !m_button && !m_list && !m_cardList) {
                         return;
                     }
                 }
@@ -5363,6 +5372,9 @@ protected:
             positionExpandTab(m_mw, m_tab);
             updateSafeTop(m_mw);
             placeFocusWidgets(m_mw);
+            if (auto *sv = m_mw->findChild<NanquimSubView::FloatingSubView*>(QStringLiteral("nanquimSubView"))) {
+                sv->clampInsideParent();
+            }
         } else if (o == m_mw && e->type() == QEvent::LayoutRequest) {
             positionExpandTab(m_mw, m_tab);
             placeFocusWidgets(m_mw);
@@ -6434,6 +6446,11 @@ void syncFocusPanelButtons(KisMainWindow *mw)
         QSignalBlocker block(b);
         b->setChecked(bar && bar->isVisible());
     }
+    if (QToolButton *b = mw->findChild<QToolButton*>(QStringLiteral("nanquimFocusSubViewBtn"))) {
+        auto *sv = mw->findChild<NanquimSubView::FloatingSubView*>(QStringLiteral("nanquimSubView"));
+        QSignalBlocker block(b);
+        b->setChecked(sv && sv->isVisible());
+    }
 }
 
 void showFocusBarAnimated(KisMainWindow *mw, bool visible, bool animate)
@@ -6799,6 +6816,14 @@ void buildFocusWidgets(KisMainWindow *mw)
         if (mwGuard) showComicHubSheet(mwGuard);
     });
     tl->addWidget(hubBtn);
+
+    QToolButton *subViewBtn = iconButton(bar, i18n("Janela de referência (Sub View)"), designIcon(Svg::REFERENCE, 20), true);
+    subViewBtn->setObjectName(QStringLiteral("nanquimFocusSubViewBtn"));
+    subViewBtn->setIconSize(QSize(20, 20));
+    QObject::connect(subViewBtn, &QToolButton::clicked, mw, [mwGuard]() {
+        if (mwGuard) toggleSubView(mwGuard);
+    });
+    tl->addWidget(subViewBtn);
 
     QToolButton *snapBtn = iconButton(bar, i18n("Ímã nas réguas (Snap)"), designIcon(Svg::MAGNET, 20), true);
     snapBtn->setObjectName(QStringLiteral("nanquimFocusSnapButton"));
@@ -13252,6 +13277,10 @@ void applyNanquimTheme(KisMainWindow *mw)
         mw->setPalette(winPal);
     }
 
+    if (auto *sv = mw->findChild<NanquimSubView::FloatingSubView*>(QStringLiteral("nanquimSubView"))) {
+        sv->refreshTheme();
+    }
+
     // Barra do topo (preserva safe top inset)
     if (QToolBar *top = mw->findChild<QToolBar*>(TOP_ID)) {
         const int inset = top->property("nanquimInset").toInt();
@@ -14350,13 +14379,21 @@ void showComicHubSheet(KisMainWindow *mw)
             return bucketOn() ? i18n("Lata: modo quadrinho — ligado")
                               : i18n("Lata: modo quadrinho — desligado");
         };
-        addSection(hl, i18n("Modelos 3D e Quadrinhos"), {
+        addSection(hl, i18n("Modelos 3D e Referência"), {
+            {Svg::POSE_3D, i18n("Boneco de Pose 3D"),
+             i18n("Toque nas juntas, escolha 1 de 8 poses ou escorço e aplique como rascunho azul."), true,
+             [mwGuard]() { if (mwGuard) showPose3dSheet(mwGuard); }},
             {Svg::HEAD_3D, i18n("Cabeça 3D (Loomis / Mangá)"),
              i18n("Gire a cabeça, busto e luz em 3D (ou só a esfera Loomis) e aplique como rascunho azul."), true,
              [mwGuard]() { if (mwGuard) showHead3dSheet(mwGuard); }},
             {Svg::CUBE_3D, i18n("Cenário 3D (Perspectiva)"),
              i18n("Monte quarto, rua ou escada em 3D com linha do horizonte e aplique como rascunho azul."), true,
              [mwGuard]() { if (mwGuard) showScene3dSheet(mwGuard); }},
+            {Svg::REFERENCE, i18n("Janela de Referência (Sub View)"),
+             i18n("Flutua no canto até no Modo Foco, com conta-gotas direto, espelho e modo P&B."), true,
+             [mwGuard]() { if (mwGuard) toggleSubView(mwGuard); }},
+        });
+        addSection(hl, i18n("Quadrinhos"), {
             {Svg::PANELS, i18n("Requadros"), i18n("Organiza a página em 9 arranjos de quadros."), true,
              [mwGuard]() { if (mwGuard) showComicsSheet(mwGuard, 0); }},
             {Svg::BALLOON, i18n("Balões de fala"), i18n("Balões vetoriais para colocar e ajustar."), true,
@@ -14453,9 +14490,12 @@ void showComicHubSheet(KisMainWindow *mw)
     {
         QVBoxLayout *hl = makeTabPage();
         addSection(hl, i18n("Página e imagem"), {
+            {Svg::REFERENCE, i18n("Janela de Referência (Sub View)"),
+             i18n("Flutua fixa na tela com álbum, conta-gotas direto, espelho e P&B."), true,
+             [mwGuard]() { if (mwGuard) toggleSubView(mwGuard); }},
             {Svg::INSERT_IMAGE, i18n("Inserir imagem como camada"), i18n("Importa uma foto ou referência direto como camada nova."), true,
              [mwGuard]() { if (mwGuard) insertImageAsLayer(mwGuard); }},
-            {Svg::REFERENCE, i18n("Imagem de referência"), i18n("Coloca referências soltas ao lado ou sobre a página."), true,
+            {Svg::REFERENCE, i18n("Referência colada na página (Krita)"), i18n("Coloca referências soltas que giram junto com a página."), true,
              [mwGuard]() {
                  if (!mwGuard) return;
                  if (QAction *ref = act(mwGuard, "ToolReferenceImages")) ref->trigger();
@@ -14526,6 +14566,14 @@ void populateRulersMenu(KisMainWindow *mw, QMenu *menu, QWidget *anchor)
         }
     }
     menu->addSeparator();
+    QAction *subViewAct = menu->addAction(designIcon(Svg::REFERENCE, 18), i18n("Janela de Referência (Sub View)"));
+    QObject::connect(subViewAct, &QAction::triggered, mw, [mwGuard]() {
+        if (mwGuard) toggleSubView(mwGuard);
+    });
+    QAction *pose3dAct = menu->addAction(designIcon(Svg::POSE_3D, 18), i18n("Boneco de Pose 3D…"));
+    QObject::connect(pose3dAct, &QAction::triggered, mw, [mwGuard]() {
+        if (mwGuard) showPose3dSheet(mwGuard);
+    });
     QAction *head3dAct = menu->addAction(designIcon(Svg::HEAD_3D, 18), i18n("Cabeça 3D (Loomis / Mangá)…"));
     QObject::connect(head3dAct, &QAction::triggered, mw, [mwGuard]() {
         if (mwGuard) showHead3dSheet(mwGuard);
@@ -15998,6 +16046,377 @@ void showHead3dSheet(KisMainWindow *mw)
 
     QObject::connect(loomisBtn, &QPushButton::clicked, d, [stampHead]() { stampHead(true); });
     QObject::connect(applyBtn,  &QPushButton::clicked, d, [stampHead]() { stampHead(false); });
+    d->open();
+}
+
+NanquimSubView::FloatingSubView *ensureSubView(KisMainWindow *mw)
+{
+    if (!mw) return nullptr;
+    auto *sv = mw->findChild<NanquimSubView::FloatingSubView*>(QStringLiteral("nanquimSubView"));
+    if (sv) return sv;
+
+    sv = new NanquimSubView::FloatingSubView(mw);
+    QPointer<KisMainWindow> mwGuard(mw);
+    QPointer<NanquimSubView::FloatingSubView> svGuard(sv);
+
+    sv->setPickCallback([mwGuard](const QColor &c) {
+        if (mwGuard && c.isValid()) {
+            setForeground(mwGuard, c);
+        }
+    });
+    sv->onRequestOpenFiles = [mwGuard, svGuard]() {
+        if (!mwGuard || !svGuard) return;
+        KoFileDialog dialog(mwGuard, KoFileDialog::OpenFiles, QStringLiteral("NanquimSubViewFiles"));
+        dialog.setCaption(i18n("Escolher imagens de referência"));
+#ifndef Q_OS_ANDROID
+        dialog.setNameFilter(i18n("Imagens (*.png *.jpg *.jpeg *.webp *.bmp)"));
+#endif
+        const QStringList chosen = dialog.filenames();
+        if (chosen.isEmpty()) return;
+        QStringList locals;
+        for (const QString &u : chosen) {
+            const QString loc = localCopyOf(u);
+            if (!loc.isEmpty()) locals << loc;
+        }
+        if (!locals.isEmpty()) {
+            svGuard->addImages(locals);
+            showToast(mwGuard, locals.size() == 1
+                ? i18n("Referência adicionada")
+                : i18n("%1 referências adicionadas", locals.size()));
+        }
+    };
+    sv->onClosed = [mwGuard]() {
+        if (mwGuard) syncFocusPanelButtons(mwGuard);
+    };
+    sv->hide();
+    return sv;
+}
+
+void toggleSubView(KisMainWindow *mw)
+{
+    if (!mw) return;
+    NanquimSubView::FloatingSubView *sv = ensureSubView(mw);
+    if (!sv) return;
+    if (sv->isVisible()) {
+        sv->setUserOpen(false);
+        sv->hide();
+    } else {
+        sv->setUserOpen(true);
+        sv->clampInsideParent();
+        sv->show();
+        sv->raise();
+    }
+    syncFocusPanelButtons(mw);
+}
+
+void syncSubViewVisibility(KisMainWindow *mw)
+{
+    if (!mw) return;
+    const bool onCanvas = mw->property("nanquimOnCanvas").toBool();
+    const bool wantOpen = KSharedConfig::openConfig()->group(QStringLiteral("Nanquim")).readEntry("subViewOpen", false);
+    auto *sv = mw->findChild<NanquimSubView::FloatingSubView*>(QStringLiteral("nanquimSubView"));
+    if (!onCanvas) {
+        if (sv) sv->hide();
+        syncFocusPanelButtons(mw);
+        return;
+    }
+    if (wantOpen) {
+        sv = ensureSubView(mw);
+        if (sv) {
+            sv->clampInsideParent();
+            sv->show();
+            sv->raise();
+        }
+    } else if (sv) {
+        sv->hide();
+    }
+    syncFocusPanelButtons(mw);
+}
+
+void showPose3dSheet(KisMainWindow *mw)
+{
+    if (!mw) return;
+    KisView *view = mw->activeView();
+    KisViewManager *vm = mw->viewManager();
+    if (!view || !view->image() || !vm) {
+        showToast(mw, i18n("Abra uma página primeiro para usar o Boneco de Pose 3D"));
+        return;
+    }
+
+    KisImageSP initImg = view->image();
+    QRect initRect = initImg->bounds();
+    bool hasPanelSel = false;
+    {
+        KisSelectionSP sel = vm->selection();
+        if (!sel) sel = initImg->globalSelection();
+        if (sel) {
+            const QRect sr = sel->selectedExactRect().intersected(initImg->bounds());
+            if (sr.width() >= 16 && sr.height() >= 16) {
+                initRect = sr;
+                hasPanelSel = true;
+            }
+        }
+    }
+
+    QDialog *d = makeSheet(mw, qMin(mw->width() - 32, 1100), qMin(mw->height() - 28, 706));
+    QVBoxLayout *root = new QVBoxLayout(d);
+    root->setContentsMargins(20, 16, 20, 16);
+    root->setSpacing(10);
+    root->addLayout(sheetHeader(d,
+        hasPanelSel ? i18n("Enquadrado na seleção ativa") : i18n("Toque nas juntas e arraste para posar"),
+        i18n("Boneco de Pose 3D")));
+
+    QHBoxLayout *body = new QHBoxLayout();
+    body->setSpacing(14);
+    root->addLayout(body, 1);
+
+    // --- Coluna esquerda: visor 3D + modo de toque + ângulos rápidos ---
+    QVBoxLayout *leftCol = new QVBoxLayout();
+    leftCol->setSpacing(8);
+    NanquimPose3d::Pose3dViewport *vp = new NanquimPose3d::Pose3dViewport(d);
+    vp->frameAspect = double(initRect.width()) / qMax(1, initRect.height());
+    leftCol->addWidget(vp, 1);
+
+    QHBoxLayout *dragBar = new QHBoxLayout();
+    dragBar->setSpacing(6);
+    QButtonGroup *dragGroup = new QButtonGroup(d);
+    dragBar->addLayout(chipRow(d, dragGroup, {
+        i18n("Posar / Girar"),
+        i18n("Só câmera"),
+        i18n("Enquadrar")
+    }, 0));
+    dragBar->addStretch(1);
+
+    auto addCamBtn = [&](const QString &lbl, double yaw, double pitch, double focal, double dist) {
+        QPushButton *b = nqButton(lbl, d);
+        b->setStyleSheet(QStringLiteral("padding: 0 10px; min-height: 36px; font-size: 12px;"));
+        QObject::connect(b, &QPushButton::clicked, d, [vp, yaw, pitch, focal, dist]() {
+            vp->camera.yawDeg = yaw;
+            vp->camera.pitchDeg = pitch;
+            vp->camera.focalMm = focal;
+            vp->camera.dist = dist;
+            vp->camera.target = NanquimScene3d::Vec3(0.0, 0.92, 0.0);
+            vp->update();
+        });
+        dragBar->addWidget(b);
+    };
+    addCamBtn(i18n("Frente"),    0.0,   5.0, 35.0, 3.5);
+    addCamBtn(i18n("3/4"),      28.0,   8.0, 35.0, 3.5);
+    addCamBtn(i18n("De cima"),  26.0,  34.0, 26.0, 3.0);
+    addCamBtn(i18n("Herói"),    22.0, -22.0, 24.0, 2.7);
+    leftCol->addLayout(dragBar);
+    body->addLayout(leftCol, 1);
+
+    QObject::connect(dragGroup, &QButtonGroup::idClicked, d, [vp](int id) {
+        vp->dragMode = static_cast<NanquimPose3d::Pose3dViewport::DragMode>(qBound(0, id, 2));
+    });
+
+    // --- Coluna direita: 8 poses, biotipos, junta selecionada e opções ---
+    QScrollArea *sideScroll = new QScrollArea(d);
+    sideScroll->setFixedWidth(374);
+    sideScroll->setWidgetResizable(true);
+    sideScroll->setFrameShape(QFrame::NoFrame);
+    sideScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    sideScroll->setProperty("nanquimSmooth", true);
+    tuneSmoothScroller(KisKineticScroller::createPreconfiguredScroller(sideScroll));
+
+    QWidget *sideHost = new QWidget(sideScroll);
+    QVBoxLayout *side = new QVBoxLayout(sideHost);
+    side->setContentsMargins(2, 0, 8, 4);
+    side->setSpacing(10);
+    sideScroll->setWidget(sideHost);
+    body->addWidget(sideScroll);
+
+    side->addWidget(nqLabel(i18n("Poses de quadrinho"), "nqItem", sideHost));
+    QGridLayout *poseGrid = new QGridLayout();
+    poseGrid->setSpacing(6);
+    const char *poseNames[8] = {
+        "Em pé", "Corrida", "Soco (escorço)", "Pulo",
+        "Sentado", "Pouso herói", "Luta", "Neutro"
+    };
+    auto syncJointUi = std::make_shared<std::function<void()>>();
+    for (int i = 0; i < 8; ++i) {
+        QPushButton *pb = nqButton(i18n(poseNames[i]), sideHost);
+        pb->setStyleSheet(QStringLiteral("padding: 0 8px; min-height: 38px; font-size: 12px;"));
+        QObject::connect(pb, &QPushButton::clicked, d, [vp, i, syncJointUi]() {
+            vp->pose = NanquimPose3d::posePreset(i);
+            if (i == 2) {
+                // Soco em escorço brilha com lente 24 mm perto do punho!
+                vp->camera.yawDeg = -12.0;
+                vp->camera.pitchDeg = 4.0;
+                vp->camera.focalMm = 24.0;
+                vp->camera.dist = 2.45;
+            }
+            vp->update();
+            if (*syncJointUi) (*syncJointUi)();
+        });
+        poseGrid->addWidget(pb, i / 4, i % 4);
+    }
+    side->addLayout(poseGrid);
+
+    QPushButton *mirrorPoseBtn = nqButton(i18n("Espelhar pose (⇄)"), sideHost);
+    mirrorPoseBtn->setStyleSheet(QStringLiteral("min-height: 38px; font-size: 13px;"));
+    QObject::connect(mirrorPoseBtn, &QPushButton::clicked, d, [vp, syncJointUi]() {
+        vp->pose.mirror();
+        vp->update();
+        if (*syncJointUi) (*syncJointUi)();
+    });
+    side->addWidget(mirrorPoseBtn);
+
+    side->addWidget(nqLabel(i18n("Proporção em cabeças"), "nqItem", sideHost));
+    QButtonGroup *bodyGroup = new QButtonGroup(sideHost);
+    side->addLayout(chipRow(sideHost, bodyGroup, {
+        i18n("7,5 cab."), i18n("Mangá 6,8"), i18n("Esguio 8"), i18n("Forte")
+    }, 0));
+    QObject::connect(bodyGroup, &QButtonGroup::idClicked, d, [vp](int id) {
+        vp->proportions = NanquimPose3d::bodyPreset(qBound(0, id, 3));
+        vp->update();
+    });
+
+    side->addWidget(nqDivider(sideHost));
+
+    // Ajuste fino da junta tocada no boneco
+    QLabel *jointLbl = nqLabel(i18n("Junta: Ombro Dir."), "nqItem", sideHost);
+    side->addWidget(jointLbl);
+
+    auto makeAngleRow = [&](const QString &lbl, int minD, int maxD, QSlider *&outSl, QLabel *&outVal) {
+        QHBoxLayout *r = new QHBoxLayout();
+        r->setSpacing(8);
+        QLabel *tl = nqLabel(lbl, "nqSmall", sideHost);
+        tl->setFixedWidth(82);
+        outSl = new QSlider(Qt::Horizontal, sideHost);
+        outSl->setRange(minD, maxD);
+        outSl->setFocusPolicy(Qt::NoFocus);
+        outVal = nqLabel(QStringLiteral("0°"), "nqSmall", sideHost);
+        outVal->setFixedWidth(42);
+        outVal->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        r->addWidget(tl);
+        r->addWidget(outSl, 1);
+        r->addWidget(outVal);
+        side->addLayout(r);
+    };
+
+    QSlider *slSwing = nullptr, *slSide = nullptr, *slTwist = nullptr;
+    QLabel *vlSwing = nullptr, *vlSide = nullptr, *vlTwist = nullptr;
+    makeAngleRow(i18n("Frente/Trás"), -140, 165, slSwing, vlSwing);
+    makeAngleRow(i18n("Lateral"),     -135, 135, slSide,  vlSide);
+    makeAngleRow(i18n("Torcer"),       -85,  85, slTwist, vlTwist);
+
+    *syncJointUi = [vp, jointLbl, slSwing, vlSwing, slSide, vlSide, slTwist, vlTwist]() {
+        const int jid = qBound(0, vp->selectedJoint, int(NanquimPose3d::JointCount) - 1);
+        jointLbl->setText(i18n("Junta: %1 (toque no visor)", NanquimPose3d::jointDisplayName(jid)));
+        const NanquimPose3d::JointEuler &je = vp->pose.j[jid];
+        const bool hinge = (jid == NanquimPose3d::JointForearmL || jid == NanquimPose3d::JointForearmR
+                            || jid == NanquimPose3d::JointShinL || jid == NanquimPose3d::JointShinR);
+        slSide->setEnabled(!hinge);
+        slTwist->setEnabled(jid != NanquimPose3d::JointShinL && jid != NanquimPose3d::JointShinR);
+        QSignalBlocker b1(slSwing), b2(slSide), b3(slTwist);
+        slSwing->setValue(qRound(je.swing));
+        slSide->setValue(qRound(je.side));
+        slTwist->setValue(qRound(je.twist));
+        vlSwing->setText(QStringLiteral("%1°").arg(qRound(je.swing)));
+        vlSide->setText(QStringLiteral("%1°").arg(qRound(je.side)));
+        vlTwist->setText(QStringLiteral("%1°").arg(qRound(je.twist)));
+    };
+    vp->onPoseChanged = [syncJointUi]() { if (*syncJointUi) (*syncJointUi)(); };
+
+    QObject::connect(slSwing, &QSlider::valueChanged, d, [vp, vlSwing](int v) {
+        const int jid = qBound(0, vp->selectedJoint, int(NanquimPose3d::JointCount) - 1);
+        vp->pose.j[jid].swing = v;
+        vlSwing->setText(QStringLiteral("%1°").arg(v));
+        vp->update();
+    });
+    QObject::connect(slSide, &QSlider::valueChanged, d, [vp, vlSide](int v) {
+        const int jid = qBound(0, vp->selectedJoint, int(NanquimPose3d::JointCount) - 1);
+        vp->pose.j[jid].side = v;
+        vlSide->setText(QStringLiteral("%1°").arg(v));
+        vp->update();
+    });
+    QObject::connect(slTwist, &QSlider::valueChanged, d, [vp, vlTwist](int v) {
+        const int jid = qBound(0, vp->selectedJoint, int(NanquimPose3d::JointCount) - 1);
+        vp->pose.j[jid].twist = v;
+        vlTwist->setText(QStringLiteral("%1°").arg(v));
+        vp->update();
+    });
+
+    side->addWidget(nqDivider(sideHost));
+    QCheckBox *chkGrid = new QCheckBox(i18n("Grade de chão e horizonte"), sideHost);
+    chkGrid->setChecked(true);
+    QCheckBox *chkSkel = new QCheckBox(i18n("Modo treino (só esqueleto e eixos)"), sideHost);
+    chkSkel->setChecked(false);
+    QObject::connect(chkGrid, &QCheckBox::toggled, d, [vp](bool on) { vp->showGrid = on; vp->update(); });
+    QObject::connect(chkSkel, &QCheckBox::toggled, d, [vp](bool on) { vp->skeletonOnly = on; vp->update(); });
+    side->addWidget(chkGrid);
+    side->addWidget(chkSkel);
+    side->addStretch(1);
+
+    (*syncJointUi)();
+
+    // --- Rodapé: Só esqueleto gestual (treino) ou Rascunho azul completo ---
+    QHBoxLayout *foot = new QHBoxLayout();
+    foot->setSpacing(10);
+    QPushButton *cancelBtn = nqButton(i18n("Cancelar"), d, "nqGhost");
+    QPushButton *skelBtn   = nqButton(i18n("Só esqueleto"), d);
+    QPushButton *applyBtn  = nqButton(i18n("Aplicar rascunho azul"), d, "nqPrimary");
+    foot->addWidget(cancelBtn);
+    foot->addStretch(1);
+    foot->addWidget(skelBtn);
+    foot->addWidget(applyBtn);
+    root->addLayout(foot);
+
+    QObject::connect(cancelBtn, &QPushButton::clicked, d, &QDialog::reject);
+
+    QPointer<KisMainWindow> mwGuard(mw);
+    auto stampPose = [mwGuard, d, vp](bool forceSkel) {
+        if (!mwGuard) return;
+        KisView *v = mwGuard->activeView();
+        KisViewManager *m = mwGuard->viewManager();
+        if (!v || !v->image() || !m) return;
+        KisImageSP imgSp = v->image();
+
+        KisSelectionSP activeSel = m->selection();
+        if (!activeSel) activeSel = imgSp->globalSelection();
+        QRect target = imgSp->bounds();
+        bool clipped = false;
+        if (activeSel) {
+            const QRect sr = activeSel->selectedExactRect().intersected(imgSp->bounds());
+            if (sr.width() >= 16 && sr.height() >= 16) {
+                target = sr;
+                clipped = true;
+            }
+        }
+        if (target.isEmpty()) return;
+
+        const QImage stampImg = vp->renderStamp(target.size(), forceSkel);
+        d->accept();
+        if (stampImg.isNull()) return;
+
+        const QString layerName = (forceSkel || vp->skeletonOnly)
+            ? i18n("Rascunho azul — Esqueleto 3D")
+            : i18n("Rascunho azul — Pose 3D");
+        KisPaintLayerSP layer = new KisPaintLayer(imgSp, layerName, OPACITY_OPAQUE_U8);
+        if (clipped) {
+            KisPaintDeviceSP tmp = new KisPaintDevice(imgSp->colorSpace());
+            tmp->convertFromQImage(stampImg, nullptr, target.x(), target.y());
+            KisPainter painter(layer->paintDevice(), activeSel);
+            painter.bitBlt(target.x(), target.y(), tmp, target.x(), target.y(), target.width(), target.height());
+            painter.end();
+        } else {
+            layer->paintDevice()->convertFromQImage(stampImg, nullptr, target.x(), target.y());
+        }
+
+        KisNodeSP active = m->activeNode();
+        KisNodeSP parent = (active && active->parent()) ? active->parent() : KisNodeSP(imgSp->root());
+        KisNodeSP above = (active && active->parent()) ? active : parent->lastChild();
+        KisNodeCommandsAdapter adapter(m);
+        adapter.addNode(layer, parent, above);
+        showToast(mwGuard, (forceSkel || vp->skeletonOnly)
+            ? i18n("Esqueleto gestual criado em rascunho azul")
+            : i18n("Pose 3D criada em rascunho azul (ignorada ao exportar)"));
+    };
+
+    QObject::connect(skelBtn,  &QPushButton::clicked, d, [stampPose]() { stampPose(true); });
+    QObject::connect(applyBtn, &QPushButton::clicked, d, [stampPose]() { stampPose(false); });
     d->open();
 }
 
@@ -19220,6 +19639,7 @@ void NanquimTabletUi::applyLayout(KisMainWindow *mw, bool canvasMode)
     // desenho, o estúdio (as peças flutuantes) substitui a barra
     top->setVisible(canvasMode ? !NANQUIM_ESTUDIO : !hasGallery);
     mw->setProperty("nanquimOnCanvas", canvasMode);
+    syncSubViewVisibility(mw);
     Q_FOREACH (QWidget *w, top->findChildren<QWidget*>()) {
         if (w->property(WELCOME_ONLY).toBool()) {
             // o botão fica dentro de uma QWidgetAction da barra: mostra a ação
