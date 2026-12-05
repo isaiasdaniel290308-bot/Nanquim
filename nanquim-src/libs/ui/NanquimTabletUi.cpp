@@ -8,6 +8,7 @@
 #include "NanquimWheel.h"
 #include "NanquimTheme.h"
 #include "NanquimScene3d.h"
+#include "NanquimHead3d.h"
 
 #include <QAction>
 #include <QApplication>
@@ -343,6 +344,7 @@ const char *EXIT_FOCUS = "<path d='M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5M9 9L4 
 const char *PALETTE = "<path d='M12 3a9 9 0 1 0 0 18c1.5 0 2-1 2-2s-1-1.5-1-2.5 1-1.5 2-1.5h2a4 4 0 0 0 4-4c0-4.4-4-8-9-8z'/><circle cx='7.5' cy='11' r='1' fill='currentColor' stroke='none'/><circle cx='10' cy='7.5' r='1' fill='currentColor' stroke='none'/><circle cx='14.5' cy='7.5' r='1' fill='currentColor' stroke='none'/>";
 const char *LASSO = "<path d='M5 13c-2-5 3-9 8-8.5S21 9 19 13s-8 4-10 3'/><path d='M9 16c-1 2 0 4 2 5'/>";
 const char *CUBE_3D = "<path d='M12 3l8 4.5v9L12 21l-8-4.5v-9z'/><path d='M12 12l8-4.5M12 12v9M12 12L4 7.5'/>";
+const char *HEAD_3D = "<circle cx='12' cy='10.5' r='6.5'/><path d='M7.5 15l2 5h5l2-5'/><path d='M5.5 10.5h13M12 4v16'/>";
 }
 
 // telas do Nanquim (definidas mais adiante)
@@ -372,6 +374,7 @@ void showScreentoneSheet(KisMainWindow *mw);
 void showExtractLineSheet(KisMainWindow *mw);
 void showSpeedlinesSheet(KisMainWindow *mw);
 void showScene3dSheet(KisMainWindow *mw);
+void showHead3dSheet(KisMainWindow *mw);
 void showLayerOutlineSheet(KisMainWindow *mw);
 void applyBlueDraftLayer(KisMainWindow *mw);
 void toggleComicBucketPreset(KisMainWindow *mw);
@@ -14344,10 +14347,22 @@ void showComicHubSheet(KisMainWindow *mw)
             return KSharedConfig::openConfig()->group("Nanquim").readEntry("comicBucketMode", false);
         };
         const std::function<QString()> bucketTitle = [bucketOn]() {
-            return bucketOn() ? i18n("Lata: modo quadrinho · LIGADO")
-                              : i18n("Lata: modo quadrinho · desligado");
+            return bucketOn() ? i18n("Lata: modo quadrinho — ligado")
+                              : i18n("Lata: modo quadrinho — desligado");
         };
-        addSection(hl, i18n("Mangá"), {
+        addSection(hl, i18n("Modelos 3D e Quadrinhos"), {
+            {Svg::HEAD_3D, i18n("Cabeça 3D (Loomis / Mangá)"),
+             i18n("Gire a cabeça, busto e luz em 3D (ou só a esfera Loomis) e aplique como rascunho azul."), true,
+             [mwGuard]() { if (mwGuard) showHead3dSheet(mwGuard); }},
+            {Svg::CUBE_3D, i18n("Cenário 3D (Perspectiva)"),
+             i18n("Monte quarto, rua ou escada em 3D com linha do horizonte e aplique como rascunho azul."), true,
+             [mwGuard]() { if (mwGuard) showScene3dSheet(mwGuard); }},
+            {Svg::PANELS, i18n("Requadros"), i18n("Organiza a página em 9 arranjos de quadros."), true,
+             [mwGuard]() { if (mwGuard) showComicsSheet(mwGuard, 0); }},
+            {Svg::BALLOON, i18n("Balões de fala"), i18n("Balões vetoriais para colocar e ajustar."), true,
+             [mwGuard]() { if (mwGuard) showComicsSheet(mwGuard, 1); }},
+        });
+        addSection(hl, i18n("Mangá e Arte-final"), {
             {Svg::TONE, i18n("Retícula"), i18n("Pontos, linhas ou grade, recortados pela seleção."), true,
              [mwGuard]() { if (mwGuard) showScreentoneSheet(mwGuard); }},
             {Svg::SPEED, i18n("Linhas de velocidade e foco"), i18n("Gera as linhas de ação e de concentração."), true,
@@ -14360,15 +14375,6 @@ void showComicHubSheet(KisMainWindow *mw)
              [mwGuard]() { if (mwGuard) applyBlueDraftLayer(mwGuard); }},
             {Svg::BUCKET, bucketTitle(), i18n("A lata de tinta cobre lacunas e passa um pouco da linha."), true,
              [mwGuard]() { if (mwGuard) toggleComicBucketPreset(mwGuard); }, bucketTitle, bucketOn},
-        });
-        addSection(hl, i18n("Quadrinhos e Cenários"), {
-            {Svg::CUBE_3D, i18n("Cenário 3D (Perspectiva)"),
-             i18n("Monte quarto, rua ou escada em 3D com linha do horizonte e aplique como rascunho azul."), true,
-             [mwGuard]() { if (mwGuard) showScene3dSheet(mwGuard); }},
-            {Svg::PANELS, i18n("Requadros"), i18n("Organiza a página em 9 arranjos de quadros."), true,
-             [mwGuard]() { if (mwGuard) showComicsSheet(mwGuard, 0); }},
-            {Svg::BALLOON, i18n("Balões de fala"), i18n("Balões vetoriais para colocar e ajustar."), true,
-             [mwGuard]() { if (mwGuard) showComicsSheet(mwGuard, 1); }},
         });
         addSection(hl, i18n("Webtoon"), {
             {Svg::PHONE, i18n("Prévia de celular"), i18n("Veja a tira como no celular (9:19,5), com marcas de corte."), true,
@@ -14520,6 +14526,10 @@ void populateRulersMenu(KisMainWindow *mw, QMenu *menu, QWidget *anchor)
         }
     }
     menu->addSeparator();
+    QAction *head3dAct = menu->addAction(designIcon(Svg::HEAD_3D, 18), i18n("Cabeça 3D (Loomis / Mangá)…"));
+    QObject::connect(head3dAct, &QAction::triggered, mw, [mwGuard]() {
+        if (mwGuard) showHead3dSheet(mwGuard);
+    });
     QAction *scene3dAct = menu->addAction(designIcon(Svg::CUBE_3D, 18), i18n("Cenário 3D (Perspectiva)…"));
     QObject::connect(scene3dAct, &QAction::triggered, mw, [mwGuard]() {
         if (mwGuard) showScene3dSheet(mwGuard);
@@ -15711,6 +15721,283 @@ void showScene3dSheet(KisMainWindow *mw)
 
     QObject::connect(guidesBtn, &QPushButton::clicked, d, [stampScene]() { stampScene(true); });
     QObject::connect(applyBtn,  &QPushButton::clicked, d, [stampScene]() { stampScene(false); });
+    d->open();
+}
+
+void showHead3dSheet(KisMainWindow *mw)
+{
+    if (!mw) return;
+    KisView *view = mw->activeView();
+    KisViewManager *vm = mw->viewManager();
+    if (!view || !view->image() || !vm) {
+        showToast(mw, i18n("Abra uma página primeiro para usar a Cabeça 3D"));
+        return;
+    }
+
+    KisImageSP initImg = view->image();
+    QRect initRect = initImg->bounds();
+    bool hasPanelSel = false;
+    {
+        KisSelectionSP sel = vm->selection();
+        if (!sel) sel = initImg->globalSelection();
+        if (sel) {
+            const QRect sr = sel->selectedExactRect().intersected(initImg->bounds());
+            if (sr.width() >= 16 && sr.height() >= 16) {
+                initRect = sr;
+                hasPanelSel = true;
+            }
+        }
+    }
+
+    QDialog *d = makeSheet(mw, qMin(mw->width() - 32, 1080), qMin(mw->height() - 28, 700));
+    QVBoxLayout *root = new QVBoxLayout(d);
+    root->setContentsMargins(20, 16, 20, 16);
+    root->setSpacing(10);
+    root->addLayout(sheetHeader(d,
+        hasPanelSel ? i18n("Enquadrado na seleção ativa") : i18n("Método Loomis, planos e luz"),
+        i18n("Cabeça 3D")));
+
+    QHBoxLayout *body = new QHBoxLayout();
+    body->setSpacing(14);
+    root->addLayout(body, 1);
+
+    // --- Coluna esquerda: visor 3D + modo de arrasto + ângulos rápidos ---
+    QVBoxLayout *leftCol = new QVBoxLayout();
+    leftCol->setSpacing(8);
+    NanquimHead3d::Head3dViewport *vp = new NanquimHead3d::Head3dViewport(d);
+    vp->frameAspect = double(initRect.width()) / qMax(1, initRect.height());
+    leftCol->addWidget(vp, 1);
+
+    QHBoxLayout *dragBar = new QHBoxLayout();
+    dragBar->setSpacing(6);
+    QButtonGroup *dragGroup = new QButtonGroup(d);
+    dragBar->addLayout(chipRow(d, dragGroup, {
+        i18n("Girar cabeça"),
+        i18n("Girar luz"),
+        i18n("Enquadrar")
+    }, 0));
+    dragBar->addStretch(1);
+
+    auto syncSliders = std::make_shared<std::function<void()>>();
+    auto addPoseShot = [&](const QString &lbl, double hyaw, double hpitch, double hroll, double byaw) {
+        QPushButton *b = nqButton(lbl, d);
+        b->setStyleSheet(QStringLiteral("padding: 0 10px; min-height: 36px; font-size: 12px;"));
+        QObject::connect(b, &QPushButton::clicked, d, [vp, hyaw, hpitch, hroll, byaw, syncSliders]() {
+            vp->pose.headYawDeg = hyaw;
+            vp->pose.headPitchDeg = hpitch;
+            vp->pose.headRollDeg = hroll;
+            vp->pose.bustYawDeg = byaw;
+            vp->update();
+            if (*syncSliders) (*syncSliders)();
+        });
+        dragBar->addWidget(b);
+    };
+    addPoseShot(i18n("Frente"),     0.0,   0.0,  0.0,   0.0);
+    addPoseShot(i18n("3/4"),      -28.0,  -6.0,  0.0,  -8.0);
+    addPoseShot(i18n("De cima"),  -24.0,  26.0,  0.0, -10.0);
+    addPoseShot(i18n("De baixo"), -22.0, -26.0,  0.0,  -6.0);
+    addPoseShot(i18n("Ombro"),    -46.0,  -8.0,  8.0,  18.0);
+    leftCol->addLayout(dragBar);
+    body->addLayout(leftCol, 1);
+
+    QObject::connect(dragGroup, &QButtonGroup::idClicked, d, [vp](int id) {
+        vp->dragMode = static_cast<NanquimHead3d::Head3dViewport::DragMode>(qBound(0, id, 2));
+    });
+
+    // --- Coluna direita: arquétipos, pose fina, proporção e opções ---
+    QScrollArea *sideScroll = new QScrollArea(d);
+    sideScroll->setFixedWidth(366);
+    sideScroll->setWidgetResizable(true);
+    sideScroll->setFrameShape(QFrame::NoFrame);
+    sideScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    sideScroll->setProperty("nanquimSmooth", true);
+    tuneSmoothScroller(KisKineticScroller::createPreconfiguredScroller(sideScroll));
+
+    QWidget *sideHost = new QWidget(sideScroll);
+    QVBoxLayout *side = new QVBoxLayout(sideHost);
+    side->setContentsMargins(2, 0, 8, 4);
+    side->setSpacing(10);
+    sideScroll->setWidget(sideHost);
+    body->addWidget(sideScroll);
+
+    side->addWidget(nqLabel(i18n("Estilo e proporção"), "nqItem", sideHost));
+    QButtonGroup *archGroup = new QButtonGroup(sideHost);
+    side->addLayout(chipRow(sideHost, archGroup, {
+        i18n("Clássico"), i18n("Mangá"), i18n("Delicado"), i18n("Forte")
+    }, 0));
+
+    side->addWidget(nqLabel(i18n("Lente da câmera"), "nqItem", sideHost));
+    QButtonGroup *lensGroup = new QButtonGroup(sideHost);
+    side->addLayout(chipRow(sideHost, lensGroup, {
+        i18n("28 mm Escorço"), i18n("50 mm Retrato"), i18n("85 mm Plana")
+    }, 1));
+
+    side->addWidget(nqDivider(sideHost));
+    side->addWidget(nqLabel(i18n("Pose e torção"), "nqItem", sideHost));
+
+    auto makePoseRow = [&](const QString &lbl, int minV, int maxV, int initV, const QString &unit,
+                           QSlider *&outSl, QLabel *&outLb) {
+        QHBoxLayout *r = new QHBoxLayout();
+        r->setSpacing(8);
+        QLabel *tl = nqLabel(lbl, "nqSmall", sideHost);
+        tl->setFixedWidth(84);
+        outSl = new QSlider(Qt::Horizontal, sideHost);
+        outSl->setRange(minV, maxV);
+        outSl->setValue(initV);
+        outSl->setFocusPolicy(Qt::NoFocus);
+        outLb = nqLabel(QStringLiteral("%1%2").arg(initV).arg(unit), "nqSmall", sideHost);
+        outLb->setFixedWidth(44);
+        outLb->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        r->addWidget(tl);
+        r->addWidget(outSl, 1);
+        r->addWidget(outLb);
+        side->addLayout(r);
+    };
+
+    QSlider *slRoll = nullptr, *slBust = nullptr, *slChin = nullptr, *slJaw = nullptr;
+    QLabel *vlRoll = nullptr, *vlBust = nullptr, *vlChin = nullptr, *vlJaw = nullptr;
+    makePoseRow(i18n("Inclinar"),    -35,  35,  0, QStringLiteral("°"), slRoll, vlRoll);
+    makePoseRow(i18n("Ombros"),      -75,  75, -8, QStringLiteral("°"), slBust, vlBust);
+
+    side->addWidget(nqDivider(sideHost));
+    side->addWidget(nqLabel(i18n("Ajuste fino do rosto"), "nqItem", sideHost));
+    makePoseRow(i18n("Queixo"),      100, 142, 124, QString(), slChin, vlChin);
+    makePoseRow(i18n("Maxilar"),      38,  76,  56, QString(), slJaw,  vlJaw);
+
+    *syncSliders = [vp, slRoll, vlRoll, slBust, vlBust, slChin, vlChin, slJaw, vlJaw]() {
+        QSignalBlocker b1(slRoll), b2(slBust), b3(slChin), b4(slJaw);
+        slRoll->setValue(qRound(vp->pose.headRollDeg));
+        slBust->setValue(qRound(vp->pose.bustYawDeg));
+        slChin->setValue(qRound(-vp->proportions.chinY * 100.0));
+        slJaw->setValue(qRound(vp->proportions.jawCornerW * 100.0));
+        vlRoll->setText(QStringLiteral("%1°").arg(qRound(vp->pose.headRollDeg)));
+        vlBust->setText(QStringLiteral("%1°").arg(qRound(vp->pose.bustYawDeg)));
+        vlChin->setText(QStringLiteral("%1").arg(qRound(-vp->proportions.chinY * 100.0)));
+        vlJaw->setText(QStringLiteral("%1").arg(qRound(vp->proportions.jawCornerW * 100.0)));
+    };
+    vp->onPoseChanged = [syncSliders]() { if (*syncSliders) (*syncSliders)(); };
+
+    QObject::connect(slRoll, &QSlider::valueChanged, d, [vp, vlRoll](int v) {
+        vp->pose.headRollDeg = v;
+        vlRoll->setText(QStringLiteral("%1°").arg(v));
+        vp->update();
+    });
+    QObject::connect(slBust, &QSlider::valueChanged, d, [vp, vlBust](int v) {
+        vp->pose.bustYawDeg = v;
+        vlBust->setText(QStringLiteral("%1°").arg(v));
+        vp->update();
+    });
+    QObject::connect(slChin, &QSlider::valueChanged, d, [vp, vlChin](int v) {
+        vp->proportions.chinY = -v / 100.0;
+        vlChin->setText(QString::number(v));
+        vp->update();
+    });
+    QObject::connect(slJaw, &QSlider::valueChanged, d, [vp, vlJaw](int v) {
+        vp->proportions.jawCornerW = v / 100.0;
+        vlJaw->setText(QString::number(v));
+        vp->update();
+    });
+
+    QObject::connect(archGroup, &QButtonGroup::idClicked, d, [vp, syncSliders](int id) {
+        vp->proportions = NanquimHead3d::presetProportions(qBound(0, id, 3));
+        vp->update();
+        if (*syncSliders) (*syncSliders)();
+    });
+    QObject::connect(lensGroup, &QButtonGroup::idClicked, d, [vp](int id) {
+        const double lenses[] = {28.0, 50.0, 85.0};
+        vp->camera.focalMm = lenses[qBound(0, id, 2)];
+        // Compensa a distância para manter a cabeça do mesmo tamanho aparente na tela (dolly zoom!)
+        const double dists[]  = {3.1,  5.4,  9.1};
+        vp->camera.dist = dists[qBound(0, id, 2)];
+        vp->update();
+    });
+
+    side->addWidget(nqDivider(sideHost));
+    side->addWidget(nqLabel(i18n("Opções do modelo"), "nqItem", sideHost));
+
+    QCheckBox *chkBust = new QCheckBox(i18n("Mostrar pescoço e busto"), sideHost);
+    chkBust->setChecked(true);
+    QCheckBox *chkLoomis = new QCheckBox(i18n("Modo treino (só esfera + cruz Loomis)"), sideHost);
+    chkLoomis->setChecked(false);
+    QCheckBox *chkShadow = new QCheckBox(i18n("Levar sombra dos planos para o rascunho"), sideHost);
+    chkShadow->setChecked(false);
+
+    QObject::connect(chkBust,   &QCheckBox::toggled, d, [vp](bool on) { vp->showBust = on; vp->update(); });
+    QObject::connect(chkLoomis, &QCheckBox::toggled, d, [vp](bool on) { vp->loomisOnly = on; vp->update(); });
+    QObject::connect(chkShadow, &QCheckBox::toggled, d, [vp](bool on) { vp->includeShadowInDraft = on; });
+
+    side->addWidget(chkBust);
+    side->addWidget(chkLoomis);
+    side->addWidget(chkShadow);
+    side->addStretch(1);
+
+    (*syncSliders)();
+
+    // --- Rodapé: Só esfera Loomis (treino) ou Rascunho azul completo ---
+    QHBoxLayout *foot = new QHBoxLayout();
+    foot->setSpacing(10);
+    QPushButton *cancelBtn = nqButton(i18n("Cancelar"), d, "nqGhost");
+    QPushButton *loomisBtn = nqButton(i18n("Só esfera Loomis"), d);
+    QPushButton *applyBtn  = nqButton(i18n("Aplicar rascunho azul"), d, "nqPrimary");
+    foot->addWidget(cancelBtn);
+    foot->addStretch(1);
+    foot->addWidget(loomisBtn);
+    foot->addWidget(applyBtn);
+    root->addLayout(foot);
+
+    QObject::connect(cancelBtn, &QPushButton::clicked, d, &QDialog::reject);
+
+    QPointer<KisMainWindow> mwGuard(mw);
+    auto stampHead = [mwGuard, d, vp](bool forceLoomis) {
+        if (!mwGuard) return;
+        KisView *v = mwGuard->activeView();
+        KisViewManager *m = mwGuard->viewManager();
+        if (!v || !v->image() || !m) return;
+        KisImageSP imgSp = v->image();
+
+        KisSelectionSP activeSel = m->selection();
+        if (!activeSel) activeSel = imgSp->globalSelection();
+        QRect target = imgSp->bounds();
+        bool clipped = false;
+        if (activeSel) {
+            const QRect sr = activeSel->selectedExactRect().intersected(imgSp->bounds());
+            if (sr.width() >= 16 && sr.height() >= 16) {
+                target = sr;
+                clipped = true;
+            }
+        }
+        if (target.isEmpty()) return;
+
+        const QImage stampImg = vp->renderStamp(target.size(), forceLoomis);
+        d->accept();
+        if (stampImg.isNull()) return;
+
+        const QString layerName = (forceLoomis || vp->loomisOnly)
+            ? i18n("Rascunho azul — Esfera Loomis")
+            : i18n("Rascunho azul — Cabeça 3D");
+        KisPaintLayerSP layer = new KisPaintLayer(imgSp, layerName, OPACITY_OPAQUE_U8);
+        if (clipped) {
+            KisPaintDeviceSP tmp = new KisPaintDevice(imgSp->colorSpace());
+            tmp->convertFromQImage(stampImg, nullptr, target.x(), target.y());
+            KisPainter painter(layer->paintDevice(), activeSel);
+            painter.bitBlt(target.x(), target.y(), tmp, target.x(), target.y(), target.width(), target.height());
+            painter.end();
+        } else {
+            layer->paintDevice()->convertFromQImage(stampImg, nullptr, target.x(), target.y());
+        }
+
+        KisNodeSP active = m->activeNode();
+        KisNodeSP parent = (active && active->parent()) ? active->parent() : KisNodeSP(imgSp->root());
+        KisNodeSP above = (active && active->parent()) ? active : parent->lastChild();
+        KisNodeCommandsAdapter adapter(m);
+        adapter.addNode(layer, parent, above);
+        showToast(mwGuard, (forceLoomis || vp->loomisOnly)
+            ? i18n("Esfera Loomis criada em rascunho azul")
+            : i18n("Cabeça 3D criada em rascunho azul (ignorada ao exportar)"));
+    };
+
+    QObject::connect(loomisBtn, &QPushButton::clicked, d, [stampHead]() { stampHead(true); });
+    QObject::connect(applyBtn,  &QPushButton::clicked, d, [stampHead]() { stampHead(false); });
     d->open();
 }
 
