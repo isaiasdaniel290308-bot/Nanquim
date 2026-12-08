@@ -8,6 +8,8 @@
 #include "NanquimWheel.h"
 #include "NanquimTheme.h"
 #include "NanquimScene3d.h"
+#include "NanquimSlider.h"
+#include "NanquimSubView.h"
 
 #include <QAction>
 #include <QApplication>
@@ -372,6 +374,8 @@ void showScreentoneSheet(KisMainWindow *mw);
 void showExtractLineSheet(KisMainWindow *mw);
 void showSpeedlinesSheet(KisMainWindow *mw);
 void showScene3dSheet(KisMainWindow *mw);
+void toggleSubView(KisMainWindow *mw);
+void syncSubViewVisibility(KisMainWindow *mw);
 void showLayerOutlineSheet(KisMainWindow *mw);
 void applyBlueDraftLayer(KisMainWindow *mw);
 void toggleComicBucketPreset(KisMainWindow *mw);
@@ -1954,7 +1958,10 @@ private:
                 if (central->isVisible() && m_mw->activeView()) {
                     const QRect safeCanvas = QRect(central->mapToGlobal(QPoint(0, 0)), central->size())
                                                  .adjusted(96, 64, -96, -96);
-                    if (safeCanvas.contains(global) && !s_popupAnchor && !m_button && !m_list && !m_cardList) {
+                    QWidget *sv = m_mw->findChild<QWidget*>(QStringLiteral("nanquimSubView"), Qt::FindDirectChildrenOnly);
+                    const bool overSubView = sv && sv->isVisible()
+                        && QRect(sv->mapToGlobal(QPoint(0, 0)), sv->size()).contains(global);
+                    if (safeCanvas.contains(global) && !overSubView && !s_popupAnchor && !m_button && !m_list && !m_cardList) {
                         return;
                     }
                 }
@@ -2165,6 +2172,7 @@ void installPanelBehavior(KisMainWindow *mw)
     qApp->installEventFilter(new PanelCloser(mw));
     qApp->installEventFilter(new SmoothScroll(mw));
     qApp->installEventFilter(new PenHover(mw));
+    qApp->installEventFilter(new NanquimSlider::SliderTouchFilter(mw));
     mw->installEventFilter(new PanelHostWatcher(mw));
 }
 
@@ -4812,11 +4820,12 @@ const char *NAV_STYLE =
     "QToolBar#nanquimTools QToolButton:checked { background: #2f4a43; border: 1px solid #3e8e7e; }"
     "QToolBar#nanquimTools QToolButton[nanquimHover=\"true\"]:!checked { background: rgba(255,255,255,0.08); }"
     "QToolBar#nanquimTools QLabel { color: #a8a398; font-size: 11px; }"
-    "QToolBar#nanquimTools QSlider::groove:vertical { width: 6px; border-radius: 3px; background: #7a766d; }"
+    "QToolBar#nanquimTools QSlider:vertical { min-width: 38px; background: transparent; }"
+    "QToolBar#nanquimTools QSlider::groove:vertical { width: 6px; border-radius: 3px; background: #4a4842; }"
     "QToolBar#nanquimTools QSlider::add-page:vertical { width: 6px; border-radius: 3px; background: qlineargradient(x1:0, y1:1, x2:0, y2:0, stop:0 #3e8e7e, stop:1 #6fbfad); }"
-    "QToolBar#nanquimTools QSlider::sub-page:vertical { width: 6px; border-radius: 3px; background: #7a766d; }"
-    "QToolBar#nanquimTools QSlider::handle:vertical { background: #eeeae0; border: 2px solid #2f7568; height: 20px; width: 20px;"
-    "  margin: 0 -9px; border-radius: 12px; }";
+    "QToolBar#nanquimTools QSlider::sub-page:vertical { width: 6px; border-radius: 3px; background: #4a4842; }"
+    "QToolBar#nanquimTools QSlider::handle:vertical { background: #f4f1e8; border: 2px solid #2f7568; height: 24px; width: 24px;"
+    "  margin: 0 -10px; border-radius: 13px; }";
 
 QString navStyle()
 {
@@ -5360,6 +5369,9 @@ protected:
             positionExpandTab(m_mw, m_tab);
             updateSafeTop(m_mw);
             placeFocusWidgets(m_mw);
+            if (auto *sv = m_mw->findChild<NanquimSubView::FloatingSubView*>(QStringLiteral("nanquimSubView"))) {
+                sv->clampInsideParent();
+            }
         } else if (o == m_mw && e->type() == QEvent::LayoutRequest) {
             positionExpandTab(m_mw, m_tab);
             placeFocusWidgets(m_mw);
@@ -6431,6 +6443,11 @@ void syncFocusPanelButtons(KisMainWindow *mw)
         QSignalBlocker block(b);
         b->setChecked(bar && bar->isVisible());
     }
+    if (QToolButton *b = mw->findChild<QToolButton*>(QStringLiteral("nanquimFocusSubViewBtn"))) {
+        auto *sv = mw->findChild<NanquimSubView::FloatingSubView*>(QStringLiteral("nanquimSubView"));
+        QSignalBlocker block(b);
+        b->setChecked(sv && sv->isVisible());
+    }
 }
 
 void showFocusBarAnimated(KisMainWindow *mw, bool visible, bool animate)
@@ -6496,108 +6513,8 @@ void showFocusBarAnimated(KisMainWindow *mw, bool visible, bool animate)
     syncFocusPanelButtons(mw);
 }
 
-// Barra preenchida compacta para o Modo Foco (número dentro da barra: economiza ~120 px no topo
-// e oferece área inteira de 40 px para arrastar com a S Pen)
-class NanquimScrubBar : public QWidget
-{
-public:
-    NanquimScrubBar(const QString &prefix, int minVal, int maxVal, QWidget *parent = nullptr)
-        : QWidget(parent), m_prefix(prefix), m_min(minVal), m_max(maxVal), m_value(minVal)
-    {
-        setFocusPolicy(Qt::NoFocus);
-        setFixedSize(114, 40);
-        setCursor(Qt::SizeHorCursor);
-    }
-
-    void setSilentValue(int v, const QString &text)
-    {
-        m_value = qBound(m_min, v, m_max);
-        m_valueText = text;
-        update();
-    }
-
-    std::function<void(int)> onChanged;
-
-protected:
-    void mousePressEvent(QMouseEvent *e) override
-    {
-        if (e->button() != Qt::LeftButton) return;
-        m_dragging = true;
-        applyX(e->pos().x());
-        e->accept();
-    }
-    void mouseMoveEvent(QMouseEvent *e) override
-    {
-        if (!m_dragging) return;
-        applyX(e->pos().x());
-        e->accept();
-    }
-    void mouseReleaseEvent(QMouseEvent *e) override
-    {
-        if (!m_dragging) return;
-        m_dragging = false;
-        applyX(e->pos().x());
-        e->accept();
-    }
-    void paintEvent(QPaintEvent *) override
-    {
-        QPainter g(this);
-        g.setRenderHint(QPainter::Antialiasing, true);
-        const NanquimTheme::Palette &pal = NanquimTheme::palette();
-        const QRectF r = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
-
-        QPainterPath clip;
-        clip.addRoundedRect(r, 10.0, 10.0);
-        g.save();
-        g.setClipPath(clip);
-        g.fillRect(r, pal.bg);
-
-        const qreal span = qMax(1, m_max - m_min);
-        const qreal pct = qBound(0.0, qreal(m_value - m_min) / span, 1.0);
-        const qreal fw = r.width() * pct;
-        if (fw > 0.5) {
-            QColor wash(pal.accent);
-            wash.setAlpha(60);
-            g.fillRect(QRectF(r.left(), r.top(), fw, r.height()), wash);
-            g.fillRect(QRectF(r.left(), r.bottom() - 2.5, fw, 2.5), pal.accentLight);
-        }
-        g.restore();
-
-        g.setPen(QPen(m_dragging ? pal.accentLight : pal.line, 1.0));
-        g.setBrush(Qt::NoBrush);
-        g.drawRoundedRect(r, 10.0, 10.0);
-
-        QFont f = font();
-        f.setPixelSize(12);
-        f.setWeight(QFont::Medium);
-        g.setFont(f);
-        g.setPen(QColor(0xa8, 0xa3, 0x98));
-        g.drawText(r.adjusted(10, 0, -10, 0), Qt::AlignLeft | Qt::AlignVCenter, m_prefix);
-
-        f.setWeight(QFont::Bold);
-        g.setFont(f);
-        g.setPen(QColor(0xee, 0xea, 0xe0));
-        g.drawText(r.adjusted(10, 0, -10, 0), Qt::AlignRight | Qt::AlignVCenter, m_valueText);
-    }
-
-private:
-    void applyX(int x)
-    {
-        const qreal pct = qBound(0.0, qreal(x) / qMax(1, width()), 1.0);
-        const int next = qBound(m_min, qRound(m_min + pct * (m_max - m_min)), m_max);
-        if (next != m_value) {
-            m_value = next;
-            update();
-            if (onChanged) onChanged(m_value);
-        }
-    }
-    QString m_prefix;
-    QString m_valueText;
-    int m_min = 0;
-    int m_max = 100;
-    int m_value = 0;
-    bool m_dragging = false;
-};
+// Sliders do Modo Foco agora usam NanquimSlider::FocusSlider (NanquimSlider.h):
+// trilho clássico + bolinha grande (20/24 px) + toque direto + bolha flutuante.
 
 // Modo Foco inspirado no redesign de u/Mandoart-Studios (r/krita):
 // 4 cápsulas leves sobre a página — arquivo (topo esquerdo), pincel/borracha/tamanho/
@@ -6694,12 +6611,15 @@ void buildFocusWidgets(KisMainWindow *mw)
     addToolBtn(brushBox, bl, {"Borracha", Svg::ERASER, "KritaShape/KisToolBrush", true, "nanquimFocusEraser"});
     bl->addWidget(focusVDivider(brushBox));
 
-    NanquimScrubBar *sizeScrub = new NanquimScrubBar(i18n("Tam"), 0, 1000, brushBox);
-    sizeScrub->setToolTip(i18n("Tamanho do pincel"));
+    NanquimSlider::FocusSlider *sizeScrub = new NanquimSlider::FocusSlider(i18n("Tamanho"), 0, 1000, 152, brushBox);
+    sizeScrub->setToolTip(i18n("Tamanho do pincel (arraste longe da barra para ajuste fino)"));
+    sizeScrub->formatText = [](int v) { return QStringLiteral("%1 px").arg(qRound(sliderToSize(v))); };
+    sizeScrub->brushPreviewPx = [](int v) { return sliderToSize(v); };
     sizeScrub->setSilentValue(0, QStringLiteral("—"));
 
-    NanquimScrubBar *opScrub = new NanquimScrubBar(i18n("Opac"), 1, 100, brushBox);
-    opScrub->setToolTip(i18n("Opacidade"));
+    NanquimSlider::FocusSlider *opScrub = new NanquimSlider::FocusSlider(i18n("Opacidade"), 1, 100, 140, brushBox);
+    opScrub->setToolTip(i18n("Opacidade (arraste longe da barra para ajuste fino)"));
+    opScrub->formatText = [](int v) { return QStringLiteral("%1%").arg(v); };
     opScrub->setSilentValue(100, QStringLiteral("100%"));
 
     bl->addWidget(sizeScrub);
@@ -6814,6 +6734,14 @@ void buildFocusWidgets(KisMainWindow *mw)
         snapBtn->setEnabled(false);
     }
     tl->addWidget(snapBtn);
+
+    QToolButton *subViewBtn = iconButton(bar, i18n("Janela de referência (Sub View)"), designIcon(Svg::REFERENCE, 20), true);
+    subViewBtn->setObjectName(QStringLiteral("nanquimFocusSubViewBtn"));
+    subViewBtn->setIconSize(QSize(20, 20));
+    QObject::connect(subViewBtn, &QToolButton::clicked, mw, [mwGuard]() {
+        if (mwGuard) toggleSubView(mwGuard);
+    });
+    tl->addWidget(subViewBtn);
 
     QObject::connect(toolsToggle, &QToolButton::clicked, mw, [mwGuard, bar](bool on) {
         KConfigGroup cfg = KSharedConfig::openConfig()->group(QStringLiteral("Nanquim"));
@@ -10610,11 +10538,10 @@ const char *SHEET_STYLE =
     "QCheckBox::indicator { width: 22px; height: 22px; border-radius: 6px; border: 2px solid #7a766d; background: #2e2d29; }"
     "QCheckBox::indicator:checked { border-color: #6fbfad;"
     "  background: #2f7568; }"
-    "QSlider { min-height: 30px; }"
-    "QSlider::groove:horizontal { height: 6px; border-radius: 3px; background: #7a766d; }"
-    "QSlider::sub-page:horizontal { border-radius: 3px;"
-    "  background: #6fbfad; }"
-    "QSlider::handle:horizontal { width: 22px; height: 22px; margin: -8px 0; border-radius: 11px; background: #eeeae0; }"
+    "QSlider { min-height: 40px; }"
+    "QSlider::groove:horizontal { height: 6px; border-radius: 3px; background: #4a4842; }"
+    "QSlider::sub-page:horizontal { height: 6px; border-radius: 3px; background: #6fbfad; }"
+    "QSlider::handle:horizontal { width: 24px; height: 24px; margin: -9px 0; border-radius: 13px; background: #f4f1e8; border: 2px solid #2f7568; }"
     "QScrollArea, QScrollArea > QWidget > QWidget { background: transparent; border: none; }"
     "QFrame#nqPanel { background: #2e2d29; border: 1px solid #4a4842; border-radius: 14px; }"
     "QFrame#nqDivider { background: #4a4842; max-height: 1px; min-height: 1px; border: none; }";
@@ -12235,6 +12162,7 @@ QDockWidget *buildBrushSettingsDock(KisMainWindow *mw)
         return s;
     };
     QSlider *sizeS = addSlider(i18n("Tamanho"), 0, 1000, [](int v) { return QStringLiteral("%1 px").arg(qRound(sliderToSize(v))); });
+    sizeS->setProperty("nanquimSliderMode", QStringLiteral("brushSize"));
     QSlider *opacityS = addSlider(i18n("Opacidade"), 1, 100, [](int v) { return QStringLiteral("%1%").arg(v); });
     QSlider *flowS = addSlider(i18n("Fluxo"), 1, 100, [](int v) { return QStringLiteral("%1%").arg(v); });
 
@@ -13285,6 +13213,9 @@ void applyNanquimTheme(KisMainWindow *mw)
         if (QFrame *f = mw->findChild<QFrame*>(QLatin1String(fid))) {
             f->setStyleSheet(focusCapsuleStyle(QLatin1String(fid)));
         }
+    }
+    if (auto *sv = mw->findChild<NanquimSubView::FloatingSubView*>(QStringLiteral("nanquimSubView"))) {
+        sv->refreshTheme();
     }
     if (QWidget *colorBody = mw->findChild<QWidget*>(QStringLiteral("nanquimColorBody"))) {
         colorBody->setStyleSheet(NanquimTheme::recolorStyle(QLatin1String(SHEET_STYLE) + QStringLiteral(
@@ -14361,10 +14292,13 @@ void showComicHubSheet(KisMainWindow *mw)
             {Svg::BUCKET, bucketTitle(), i18n("A lata de tinta cobre lacunas e passa um pouco da linha."), true,
              [mwGuard]() { if (mwGuard) toggleComicBucketPreset(mwGuard); }, bucketTitle, bucketOn},
         });
-        addSection(hl, i18n("Quadrinhos e Cenários"), {
+        addSection(hl, i18n("Quadrinhos, Cenários e Referência"), {
             {Svg::CUBE_3D, i18n("Cenário 3D (Perspectiva)"),
              i18n("Monte quarto, rua ou escada em 3D com linha do horizonte e aplique como rascunho azul."), true,
              [mwGuard]() { if (mwGuard) showScene3dSheet(mwGuard); }},
+            {Svg::REFERENCE, i18n("Janela de Referência (Sub View)"),
+             i18n("Janela flutuante com álbum de imagens, conta-gotas direto, espelho e modo P&B."), true,
+             [mwGuard]() { if (mwGuard) toggleSubView(mwGuard); }},
             {Svg::PANELS, i18n("Requadros"), i18n("Organiza a página em 9 arranjos de quadros."), true,
              [mwGuard]() { if (mwGuard) showComicsSheet(mwGuard, 0); }},
             {Svg::BALLOON, i18n("Balões de fala"), i18n("Balões vetoriais para colocar e ajustar."), true,
@@ -14523,6 +14457,10 @@ void populateRulersMenu(KisMainWindow *mw, QMenu *menu, QWidget *anchor)
     QAction *scene3dAct = menu->addAction(designIcon(Svg::CUBE_3D, 18), i18n("Cenário 3D (Perspectiva)…"));
     QObject::connect(scene3dAct, &QAction::triggered, mw, [mwGuard]() {
         if (mwGuard) showScene3dSheet(mwGuard);
+    });
+    QAction *subViewAct = menu->addAction(designIcon(Svg::REFERENCE, 18), i18n("Janela de Referência (Sub View)"));
+    QObject::connect(subViewAct, &QAction::triggered, mw, [mwGuard]() {
+        if (mwGuard) toggleSubView(mwGuard);
     });
     QAction *toneAct = menu->addAction(designIcon(Svg::TONE, 18), i18n("Aplicar retícula…"));
     QObject::connect(toneAct, &QAction::triggered, mw, [mwGuard]() {
@@ -15712,6 +15650,90 @@ void showScene3dSheet(KisMainWindow *mw)
     QObject::connect(guidesBtn, &QPushButton::clicked, d, [stampScene]() { stampScene(true); });
     QObject::connect(applyBtn,  &QPushButton::clicked, d, [stampScene]() { stampScene(false); });
     d->open();
+}
+
+NanquimSubView::FloatingSubView *ensureSubView(KisMainWindow *mw)
+{
+    if (!mw) return nullptr;
+    auto *sv = mw->findChild<NanquimSubView::FloatingSubView*>(QStringLiteral("nanquimSubView"));
+    if (sv) return sv;
+
+    sv = new NanquimSubView::FloatingSubView(mw);
+    QPointer<KisMainWindow> mwGuard(mw);
+    QPointer<NanquimSubView::FloatingSubView> svGuard(sv);
+
+    sv->setPickCallback([mwGuard](const QColor &c) {
+        if (mwGuard && c.isValid()) {
+            setForeground(mwGuard, c);
+        }
+    });
+    sv->onRequestOpenFiles = [mwGuard, svGuard]() {
+        if (!mwGuard || !svGuard) return;
+        KoFileDialog dialog(mwGuard, KoFileDialog::OpenFiles, QStringLiteral("NanquimSubViewFiles"));
+        dialog.setCaption(i18n("Escolher imagens de referência"));
+#ifndef Q_OS_ANDROID
+        dialog.setNameFilter(i18n("Imagens (*.png *.jpg *.jpeg *.webp *.bmp)"));
+#endif
+        const QStringList chosen = dialog.filenames();
+        if (chosen.isEmpty()) return;
+        QStringList locals;
+        for (const QString &u : chosen) {
+            const QString loc = localCopyOf(u);
+            if (!loc.isEmpty()) locals << loc;
+        }
+        if (!locals.isEmpty()) {
+            svGuard->addImages(locals);
+            showToast(mwGuard, locals.size() == 1
+                ? i18n("Referência adicionada")
+                : i18n("%1 referências adicionadas", locals.size()));
+        }
+    };
+    sv->onClosed = [mwGuard]() {
+        if (mwGuard) syncFocusPanelButtons(mwGuard);
+    };
+    sv->hide();
+    return sv;
+}
+
+void toggleSubView(KisMainWindow *mw)
+{
+    if (!mw) return;
+    NanquimSubView::FloatingSubView *sv = ensureSubView(mw);
+    if (!sv) return;
+    if (sv->isVisible()) {
+        sv->setUserOpen(false);
+        sv->hide();
+    } else {
+        sv->setUserOpen(true);
+        sv->clampInsideParent();
+        sv->show();
+        sv->raise();
+    }
+    syncFocusPanelButtons(mw);
+}
+
+void syncSubViewVisibility(KisMainWindow *mw)
+{
+    if (!mw) return;
+    const bool onCanvas = mw->property("nanquimOnCanvas").toBool();
+    const bool wantOpen = KSharedConfig::openConfig()->group(QStringLiteral("Nanquim")).readEntry("subViewOpen", false);
+    auto *sv = mw->findChild<NanquimSubView::FloatingSubView*>(QStringLiteral("nanquimSubView"));
+    if (!onCanvas) {
+        if (sv) sv->hide();
+        syncFocusPanelButtons(mw);
+        return;
+    }
+    if (wantOpen) {
+        sv = ensureSubView(mw);
+        if (sv) {
+            sv->clampInsideParent();
+            sv->show();
+            sv->raise();
+        }
+    } else if (sv) {
+        sv->hide();
+    }
+    syncFocusPanelButtons(mw);
 }
 
 // Transformada de Distância Euclidiana 1D (Felzenszwalb & Huttenlocher) — O(N) exata
@@ -17748,11 +17770,11 @@ const char *STUDIO_STYLE =
     "QLabel#nanquimStudioValue { color: #a8a398; font-size: 12px; }"
     "QLabel#nanquimStudioPage { color: #eeeae0; font-size: 14px; padding: 0px 8px; }"
     "QFrame#nanquimStudioDivider { background: #4a4842; border: none; }"
-    "QSlider:vertical { width: 32px; background: transparent; }"
+    "QSlider:vertical { width: 38px; background: transparent; }"
     "QSlider::groove:vertical { width: 6px; border-radius: 3px; background: #4a4842; }"
     "QSlider::add-page:vertical { width: 6px; border-radius: 3px; background: #6fbfad; }"
     "QSlider::sub-page:vertical { width: 6px; border-radius: 3px; background: #4a4842; }"
-    "QSlider::handle:vertical { height: 24px; width: 24px; margin: 0px -9px; border-radius: 12px; background: #eeeae0; }";
+    "QSlider::handle:vertical { height: 24px; width: 24px; margin: 0px -10px; border-radius: 13px; background: #f4f1e8; border: 2px solid #2f7568; }";
 
 // ícone das peças do estúdio: claro quando solto, branco sobre o verdete quando ativo
 QIcon studioIcon(const char *body, int size = 22)
@@ -18933,6 +18955,7 @@ void NanquimTabletUi::applyLayout(KisMainWindow *mw, bool canvasMode)
     // desenho, o estúdio (as peças flutuantes) substitui a barra
     top->setVisible(canvasMode ? !NANQUIM_ESTUDIO : !hasGallery);
     mw->setProperty("nanquimOnCanvas", canvasMode);
+    syncSubViewVisibility(mw);
     Q_FOREACH (QWidget *w, top->findChildren<QWidget*>()) {
         if (w->property(WELCOME_ONLY).toBool()) {
             // o botão fica dentro de uma QWidgetAction da barra: mostra a ação
