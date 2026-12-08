@@ -10,6 +10,7 @@
 #include "NanquimScene3d.h"
 #include "NanquimSlider.h"
 #include "NanquimSubView.h"
+#include "NanquimActionRuler.h"
 
 #include <QAction>
 #include <QApplication>
@@ -376,6 +377,8 @@ void showSpeedlinesSheet(KisMainWindow *mw);
 void showScene3dSheet(KisMainWindow *mw);
 void toggleSubView(KisMainWindow *mw);
 void syncSubViewVisibility(KisMainWindow *mw);
+void toggleActionRuler(KisMainWindow *mw);
+void syncActionRulerVisibility(KisMainWindow *mw);
 void showLayerOutlineSheet(KisMainWindow *mw);
 void applyBlueDraftLayer(KisMainWindow *mw);
 void toggleComicBucketPreset(KisMainWindow *mw);
@@ -1959,9 +1962,10 @@ private:
                     const QRect safeCanvas = QRect(central->mapToGlobal(QPoint(0, 0)), central->size())
                                                  .adjusted(96, 64, -96, -96);
                     QWidget *sv = m_mw->findChild<QWidget*>(QStringLiteral("nanquimSubView"), Qt::FindDirectChildrenOnly);
-                    const bool overSubView = sv && sv->isVisible()
-                        && QRect(sv->mapToGlobal(QPoint(0, 0)), sv->size()).contains(global);
-                    if (safeCanvas.contains(global) && !overSubView && !s_popupAnchor && !m_button && !m_list && !m_cardList) {
+                    QWidget *ar = m_mw->findChild<QWidget*>(QStringLiteral("nanquimActionRuler"), Qt::FindDirectChildrenOnly);
+                    const bool overFloating = (sv && sv->isVisible() && QRect(sv->mapToGlobal(QPoint(0, 0)), sv->size()).contains(global))
+                        || (ar && ar->isVisible() && QRect(ar->mapToGlobal(QPoint(0, 0)), ar->size()).contains(global));
+                    if (safeCanvas.contains(global) && !overFloating && !s_popupAnchor && !m_button && !m_list && !m_cardList) {
                         return;
                     }
                 }
@@ -5372,6 +5376,9 @@ protected:
             if (auto *sv = m_mw->findChild<NanquimSubView::FloatingSubView*>(QStringLiteral("nanquimSubView"))) {
                 sv->clampInsideParent();
             }
+            if (auto *ar = m_mw->findChild<NanquimActionRuler::ActionRulerBar*>(QStringLiteral("nanquimActionRuler"))) {
+                ar->clampInsideParent();
+            }
         } else if (o == m_mw && e->type() == QEvent::LayoutRequest) {
             positionExpandTab(m_mw, m_tab);
             placeFocusWidgets(m_mw);
@@ -6448,6 +6455,11 @@ void syncFocusPanelButtons(KisMainWindow *mw)
         QSignalBlocker block(b);
         b->setChecked(sv && sv->isVisible());
     }
+    if (QToolButton *b = mw->findChild<QToolButton*>(QStringLiteral("nanquimFocusActionRulerBtn"))) {
+        auto *ar = mw->findChild<NanquimActionRuler::ActionRulerBar*>(QStringLiteral("nanquimActionRuler"));
+        QSignalBlocker block(b);
+        b->setChecked(ar && ar->isVisible());
+    }
 }
 
 void showFocusBarAnimated(KisMainWindow *mw, bool visible, bool animate)
@@ -6742,6 +6754,14 @@ void buildFocusWidgets(KisMainWindow *mw)
         if (mwGuard) toggleSubView(mwGuard);
     });
     tl->addWidget(subViewBtn);
+
+    QToolButton *actionRulerBtn = iconButton(bar, i18n("Régua de ação e formas (trava reta)"), designIcon(Svg::RULER, 20), true);
+    actionRulerBtn->setObjectName(QStringLiteral("nanquimFocusActionRulerBtn"));
+    actionRulerBtn->setIconSize(QSize(20, 20));
+    QObject::connect(actionRulerBtn, &QToolButton::clicked, mw, [mwGuard]() {
+        if (mwGuard) toggleActionRuler(mwGuard);
+    });
+    tl->addWidget(actionRulerBtn);
 
     QObject::connect(toolsToggle, &QToolButton::clicked, mw, [mwGuard, bar](bool on) {
         KConfigGroup cfg = KSharedConfig::openConfig()->group(QStringLiteral("Nanquim"));
@@ -13217,6 +13237,9 @@ void applyNanquimTheme(KisMainWindow *mw)
     if (auto *sv = mw->findChild<NanquimSubView::FloatingSubView*>(QStringLiteral("nanquimSubView"))) {
         sv->refreshTheme();
     }
+    if (auto *ar = mw->findChild<NanquimActionRuler::ActionRulerBar*>(QStringLiteral("nanquimActionRuler"))) {
+        ar->refreshTheme();
+    }
     if (QWidget *colorBody = mw->findChild<QWidget*>(QStringLiteral("nanquimColorBody"))) {
         colorBody->setStyleSheet(NanquimTheme::recolorStyle(QLatin1String(SHEET_STYLE) + QStringLiteral(
             "QWidget#nanquimColorBody { background: #2e2d29; }"
@@ -14299,6 +14322,9 @@ void showComicHubSheet(KisMainWindow *mw)
             {Svg::REFERENCE, i18n("Janela de Referência (Sub View)"),
              i18n("Janela flutuante com álbum de imagens, conta-gotas direto, espelho e modo P&B."), true,
              [mwGuard]() { if (mwGuard) toggleSubView(mwGuard); }},
+            {Svg::RULER, i18n("Régua de Ação e Formas (trava reta)"),
+             i18n("Trava o seu pincel em linhas paralelas, foco radial, círculo ou elipse mantendo a pressão da S Pen."), true,
+             [mwGuard]() { if (mwGuard) toggleActionRuler(mwGuard); }},
             {Svg::PANELS, i18n("Requadros"), i18n("Organiza a página em 9 arranjos de quadros."), true,
              [mwGuard]() { if (mwGuard) showComicsSheet(mwGuard, 0); }},
             {Svg::BALLOON, i18n("Balões de fala"), i18n("Balões vetoriais para colocar e ajustar."), true,
@@ -14461,6 +14487,10 @@ void populateRulersMenu(KisMainWindow *mw, QMenu *menu, QWidget *anchor)
     QAction *subViewAct = menu->addAction(designIcon(Svg::REFERENCE, 18), i18n("Janela de Referência (Sub View)"));
     QObject::connect(subViewAct, &QAction::triggered, mw, [mwGuard]() {
         if (mwGuard) toggleSubView(mwGuard);
+    });
+    QAction *actionRulerAct = menu->addAction(designIcon(Svg::RULER, 18), i18n("Régua de Ação e Formas (trava reta)"));
+    QObject::connect(actionRulerAct, &QAction::triggered, mw, [mwGuard]() {
+        if (mwGuard) toggleActionRuler(mwGuard);
     });
     QAction *toneAct = menu->addAction(designIcon(Svg::TONE, 18), i18n("Aplicar retícula…"));
     QObject::connect(toneAct, &QAction::triggered, mw, [mwGuard]() {
@@ -15732,6 +15762,94 @@ void syncSubViewVisibility(KisMainWindow *mw)
         }
     } else if (sv) {
         sv->hide();
+    }
+    syncFocusPanelButtons(mw);
+}
+
+NanquimActionRuler::ActionRulerBar *ensureActionRuler(KisMainWindow *mw)
+{
+    if (!mw) return nullptr;
+    auto *ar = mw->findChild<NanquimActionRuler::ActionRulerBar*>(QStringLiteral("nanquimActionRuler"));
+    if (ar) return ar;
+
+    ar = new NanquimActionRuler::ActionRulerBar(mw);
+    QPointer<KisMainWindow> mwGuard(mw);
+
+    ar->onEnsureBrushAndSnap = [mwGuard]() {
+        if (!mwGuard) return;
+        // Garante magnetismo 100% (1000) para obrigar o traço a correr perfeitamente na régua
+        KConfigGroup brushCfg = KSharedConfig::openConfig()->group(QStringLiteral("KritaShape/KisToolBrush"));
+        brushCfg.writeEntry("magnetism", 1000);
+        if (QAction *brushAct = act(mwGuard, "KritaShape/KisToolBrush")) {
+            brushAct->trigger();
+        }
+        if (QAction *snapAct = act(mwGuard, "toggle_assistant")) {
+            if (!snapAct->isChecked()) snapAct->trigger();
+        }
+        if (QDockWidget *opts = findDock(mwGuard, {QStringLiteral("sharedtooldocker")})) {
+            Q_FOREACH (QWidget *w, opts->findChildren<QWidget*>()) {
+                if (w->toolTip().contains(QLatin1String("Magnetism"), Qt::CaseInsensitive)
+                        || w->toolTip().contains(QLatin1String("Magnetismo"), Qt::CaseInsensitive)) {
+                    w->setProperty("value", 1000);
+                }
+            }
+        }
+        showToast(mwGuard, i18n("Régua travada em 100% — risque com seu pincel mantendo a pressão"));
+    };
+    ar->onToggleEditTool = [mwGuard](bool editOn) {
+        if (!mwGuard) return;
+        if (editOn) {
+            if (QAction *a = act(mwGuard, "KisAssistantTool")) a->trigger();
+            showToast(mwGuard, i18n("Arraste a régua na página e toque em Mover de novo para voltar ao pincel"));
+        } else {
+            if (QAction *b = act(mwGuard, "KritaShape/KisToolBrush")) b->trigger();
+            showToast(mwGuard, i18n("De volta ao pincel com régua travada"));
+        }
+    };
+    ar->onCleared = [mwGuard]() {
+        if (!mwGuard) return;
+        if (QAction *snapAct = act(mwGuard, "toggle_assistant")) {
+            if (snapAct->isChecked()) snapAct->trigger();
+        }
+        if (QAction *b = act(mwGuard, "KritaShape/KisToolBrush")) b->trigger();
+        showToast(mwGuard, i18n("Régua removida — traço livre"));
+    };
+    ar->onVisibilityChanged = [mwGuard]() {
+        if (mwGuard) syncFocusPanelButtons(mwGuard);
+    };
+    ar->hide();
+    return ar;
+}
+
+void toggleActionRuler(KisMainWindow *mw)
+{
+    if (!mw) return;
+    if (!mw->activeView() || !mw->activeView()->image()) {
+        showToast(mw, i18n("Abra uma página primeiro para usar a Régua de Ação"));
+        return;
+    }
+    NanquimActionRuler::ActionRulerBar *ar = ensureActionRuler(mw);
+    if (!ar) return;
+    if (ar->isVisible()) {
+        ar->hide();
+    } else {
+        ar->placeDefaultInParent();
+        ar->show();
+        ar->raise();
+        if (ar->activeMode() == NanquimActionRuler::ModeNone) {
+            ar->activateMode(NanquimActionRuler::ModeParallel);
+        }
+    }
+    syncFocusPanelButtons(mw);
+}
+
+void syncActionRulerVisibility(KisMainWindow *mw)
+{
+    if (!mw) return;
+    const bool onCanvas = mw->property("nanquimOnCanvas").toBool();
+    auto *ar = mw->findChild<NanquimActionRuler::ActionRulerBar*>(QStringLiteral("nanquimActionRuler"));
+    if (!onCanvas && ar) {
+        ar->hide();
     }
     syncFocusPanelButtons(mw);
 }
@@ -18956,6 +19074,7 @@ void NanquimTabletUi::applyLayout(KisMainWindow *mw, bool canvasMode)
     top->setVisible(canvasMode ? !NANQUIM_ESTUDIO : !hasGallery);
     mw->setProperty("nanquimOnCanvas", canvasMode);
     syncSubViewVisibility(mw);
+    syncActionRulerVisibility(mw);
     Q_FOREACH (QWidget *w, top->findChildren<QWidget*>()) {
         if (w->property(WELCOME_ONLY).toBool()) {
             // o botão fica dentro de uma QWidgetAction da barra: mostra a ação
