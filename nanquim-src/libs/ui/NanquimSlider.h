@@ -300,7 +300,7 @@ protected:
 
         const QRectF groove(lx, cy - 3.0, rx - lx, 6.0);
         g.setPen(Qt::NoPen);
-        g.setBrush(pal.border);
+        g.setBrush(pal.line);
         g.drawRoundedRect(groove, 3.0, 3.0);
 
         if (tx > lx + 0.5) {
