@@ -2436,7 +2436,8 @@ private:
     void attachActiveImage()
     {
         KisView *view = m_mw ? m_mw->activeView() : nullptr;
-        KisImageSP image = view ? view->image() : KisImageSP();
+        KisImageSP image;
+        if (view) image = view->image();
         if (image.data() == m_tracked.data()) return;
 
         if (m_tracked) {
@@ -2461,7 +2462,8 @@ private:
     {
         attachActiveImage();
         KisView *view = m_mw ? m_mw->activeView() : nullptr;
-        KisImageSP image = view ? view->image() : KisImageSP();
+        KisImageSP image;
+        if (view) image = view->image();
         if (!image || !view->document() || !m_dirty || !enabled()) return;
         // só grava com a caneta parada de verdade (2,5 s sem mudanças) e no mínimo 6 s
         // entre quadros: antes, cada pausa de 0,7 s entre traços de hachura disparava a
@@ -4309,7 +4311,7 @@ void setBrushPanelVisible(KisMainWindow *mw, bool visible)
         s_brushOverlay.clear();
     }
     if (panel->isVisible() == visible) return;
-    const bool instant = nanquimReduceMotion();
+    const bool instant = reducedMotionEnabled();
     if (visible) {
         if (!s_classic) {
             if (QDockWidget *dw = hostedDock(mw)) closePanel(mw, dw, false);
