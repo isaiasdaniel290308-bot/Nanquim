@@ -49,7 +49,10 @@
 | Jato no toque: triângulo da roda agrupado (laço por pixel só a ~33 Hz e repintando só a região), teto na memória de miniaturas, galeria não repete a animação de entrada | Novo (build 65) | 0067 |
 | Recursos quebrados (presets de bundle que falham) saem da abertura — eram ~280 recargas por sessão; fotos das animações com DPR limitado (grab() de página passava de 50 MB) | Novo (build 65) | 0068 |
 | Cronômetros de diagnóstico ligáveis no app (Configurações › Desempenho › "Registrar tempos no log") | Novo (build 65) | 0069 |
-| Versão para Windows (usa o modo Clássico por padrão) | Ideia | — |
+| Migração para Krita 5.3.5 estável (`nanquim-src/` + 4 patches), temas, Modo Foco, Camadas deslizantes e Central de Quadrinhos | Feito (`main`) | `nanquim-src/` |
+| Cenário 3D (Perspectiva), Sliders responsivos (toque direto + bolha), Referência flutuante (Sub View) e Régua de Ação (PENUP) | Feito (`main`) | `nanquim-src/` |
+| Otimização máxima (rodada 1): hover 60 Hz com cache de ponteiros, TimeLapse sem polling de 500 ms, Pincéis sem `grab()` síncrono, coalescência de `LayoutRequest` e blit `RGB32` na Referência | Em teste (`otimizacao-maxima`) | `nanquim-src/` |
+| Versão para Windows (usa o modo Clássico por padrão) | Ideia (por último) | — |
 
 ## Importador `.sut`
 

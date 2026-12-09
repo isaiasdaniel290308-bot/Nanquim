@@ -1332,8 +1332,9 @@ private:
                                "nanquimThumbDock", "nanquimSwatch", "nanquimExpandTab", "nanquimToolsFlyout",
                                "nanquimQuickColors", "nanquimFocusBar", "nanquimFocusFile", "nanquimFocusBrush",
                                "nanquimFocusPanels", "nanquimFocusExit",
-                               "nanquimFocusSize", "nanquimFocusSizeButton", "nanquimSelectionBar"}) {
-            if (QWidget *w = m_mw->findChild<QWidget*>(QLatin1String(id))) {
+                               "nanquimFocusSize", "nanquimFocusSizeButton", "nanquimSelectionBar",
+                               "nanquimSubView", "nanquimActionRuler"}) {
+            if (QWidget *w = m_mw->findChild<QWidget*>(QLatin1String(id), Qt::FindDirectChildrenOnly)) {
                 if (w->isVisible() && QRect(w->mapToGlobal(QPoint(0, 0)), w->size()).contains(global)) return false;
             }
         }
@@ -1372,34 +1373,41 @@ private:
 };
 
 // segue a área de desenho (rotação, janela dividida, barra recolhida)
+// coalescendo múltiplos LayoutRequests no mesmo quadro em 1 único reposicionamento
 class PanelHostWatcher : public QObject
 {
 public:
-    explicit PanelHostWatcher(KisMainWindow *mw) : QObject(mw), m_mw(mw) {}
+    explicit PanelHostWatcher(KisMainWindow *mw) : QObject(mw), m_mw(mw)
+    {
+        m_relayout.setSingleShot(true);
+        m_relayout.setInterval(0);
+        QPointer<KisMainWindow> guard(mw);
+        QObject::connect(&m_relayout, &QTimer::timeout, mw, [guard]() {
+            if (!guard) return;
+            QFrame *host = guard->findChild<QFrame*>(PANEL_HOST_ID, Qt::FindDirectChildrenOnly);
+            if (host && host->isVisible()) placePanelHost(guard);
+            // fixado sem espaço (janela estreitou): volta a ser solto
+            Q_FOREACH (QDockWidget *dw, guard->dockWidgets()) {
+                if (dw->isVisible() && isPinned(dw) && dw->parentWidget() == guard && !canPin(guard)
+                        && dw->property("nanquimHeader").toBool()) {
+                    dw->setMinimumWidth(0);
+                    dw->setMaximumWidth(QWIDGETSIZE_MAX);
+                    showHosted(guard, dw, false);
+                }
+            }
+        });
+    }
 protected:
     bool eventFilter(QObject *o, QEvent *e) override
     {
         if (m_mw && o == m_mw && (e->type() == QEvent::Resize || e->type() == QEvent::LayoutRequest)) {
-            QPointer<KisMainWindow> guard(m_mw);
-            QTimer::singleShot(0, m_mw, [guard]() {
-                if (!guard) return;
-                QFrame *host = guard->findChild<QFrame*>(PANEL_HOST_ID);
-                if (host && host->isVisible()) placePanelHost(guard);
-                // fixado sem espaço (janela estreitou): volta a ser solto
-                Q_FOREACH (QDockWidget *dw, guard->dockWidgets()) {
-                    if (dw->isVisible() && isPinned(dw) && dw->parentWidget() == guard && !canPin(guard)
-                            && dw->property("nanquimHeader").toBool()) {
-                        dw->setMinimumWidth(0);
-                        dw->setMaximumWidth(QWIDGETSIZE_MAX);
-                        showHosted(guard, dw, false);
-                    }
-                }
-            });
+            if (!m_relayout.isActive()) m_relayout.start();
         }
         return false;
     }
 private:
     QPointer<KisMainWindow> m_mw;
+    QTimer m_relayout;
 };
 
 // ---------------------------------------------------------------------------
@@ -1879,9 +1887,11 @@ protected:
         } else {
             return false;
         }
-        m_idle.start();
         if (global == m_last) return false;
         m_last = global;
+        if (m_hoverThrottle.isValid() && m_hoverThrottle.elapsed() < 16) return false;
+        m_hoverThrottle.restart();
+        m_idle.start();
         track(global);
         return false;
     }
@@ -1961,10 +1971,10 @@ private:
                 if (central->isVisible() && m_mw->activeView()) {
                     const QRect safeCanvas = QRect(central->mapToGlobal(QPoint(0, 0)), central->size())
                                                  .adjusted(96, 64, -96, -96);
-                    QWidget *sv = m_mw->findChild<QWidget*>(QStringLiteral("nanquimSubView"), Qt::FindDirectChildrenOnly);
-                    QWidget *ar = m_mw->findChild<QWidget*>(QStringLiteral("nanquimActionRuler"), Qt::FindDirectChildrenOnly);
-                    const bool overFloating = (sv && sv->isVisible() && QRect(sv->mapToGlobal(QPoint(0, 0)), sv->size()).contains(global))
-                        || (ar && ar->isVisible() && QRect(ar->mapToGlobal(QPoint(0, 0)), ar->size()).contains(global));
+                    if (!m_subView) m_subView = m_mw->findChild<QWidget*>(QStringLiteral("nanquimSubView"), Qt::FindDirectChildrenOnly);
+                    if (!m_actionRuler) m_actionRuler = m_mw->findChild<QWidget*>(QStringLiteral("nanquimActionRuler"), Qt::FindDirectChildrenOnly);
+                    const bool overFloating = (m_subView && m_subView->isVisible() && QRect(m_subView->mapToGlobal(QPoint(0, 0)), m_subView->size()).contains(global))
+                        || (m_actionRuler && m_actionRuler->isVisible() && QRect(m_actionRuler->mapToGlobal(QPoint(0, 0)), m_actionRuler->size()).contains(global));
                     if (safeCanvas.contains(global) && !overFloating && !s_popupAnchor && !m_button && !m_list && !m_cardList) {
                         return;
                     }
@@ -2107,6 +2117,9 @@ private:
     QTimer m_tip;
     QTimer m_tipCool;
     QTimer m_idle;
+    QElapsedTimer m_hoverThrottle;
+    QPointer<QWidget> m_subView;
+    QPointer<QWidget> m_actionRuler;
     bool m_tipWarm = false;
 };
 
@@ -2303,19 +2316,30 @@ public:
         m_sinceChange.start();
         m_sinceTracked.start();
         m_sinceBusy.start();
-        QTimer *timer = new QTimer(this);
-        timer->setInterval(500);
-        QObject::connect(timer, &QTimer::timeout, this, [this]() { tick(); });
-        timer->start();
+        m_timer.setSingleShot(true);
+        QObject::connect(&m_timer, &QTimer::timeout, this, [this]() { tick(); });
+        QObject::connect(mw, &KisMainWindow::activeViewChanged, this, [this]() { attachActiveImage(); });
+        attachActiveImage();
         QtConcurrent::run([]() { removeOrphans(); });
     }
 
+    static bool &enabledCache()
+    {
+        static bool initialized = false;
+        static bool cached = true;
+        if (!initialized) {
+            cached = KSharedConfig::openConfig()->group("Nanquim").readEntry("timelapseAuto", true);
+            initialized = true;
+        }
+        return cached;
+    }
     static bool enabled()
     {
-        return KSharedConfig::openConfig()->group("Nanquim").readEntry("timelapseAuto", true);
+        return enabledCache();
     }
     static void setEnabled(bool on)
     {
+        enabledCache() = on;
         KSharedConfig::openConfig()->group("Nanquim").writeEntry("timelapseAuto", on);
     }
 
@@ -2409,37 +2433,57 @@ private:
         return wanted;
     }
 
+    void attachActiveImage()
+    {
+        KisView *view = m_mw ? m_mw->activeView() : nullptr;
+        KisImageSP image = view ? view->image() : KisImageSP();
+        if (image.data() == m_tracked.data()) return;
+
+        if (m_tracked) {
+            QObject::disconnect(m_connection);
+        }
+        m_tracked = image.data();
+        m_dirty = !image.isNull();   // primeiro quadro: o estado em que o desenho foi aberto
+        m_sinceChange.restart();
+        m_sinceTracked.restart();
+        m_timer.stop();
+        if (image) {
+            m_connection = QObject::connect(image.data(), &KisImage::sigImageUpdated, this, [this](const QRect &) {
+                m_dirty = true;
+                m_sinceChange.restart();
+                if (enabled()) m_timer.start(2600);
+            });
+            if (enabled()) m_timer.start(4100);
+        }
+    }
+
     void tick()
     {
-        KisView *view = m_mw->activeView();
-        KisImageSP image;
-        if (view) image = view->image();
-        if (image.data() != m_tracked.data()) {
-            if (m_tracked) {
-                QObject::disconnect(m_connection);
-            }
-            m_tracked = image.data();
-            m_dirty = !image.isNull();   // primeiro quadro: o estado em que o desenho foi aberto
-            m_sinceChange.restart();
-            m_sinceTracked.restart();
-            if (image) {
-                m_connection = QObject::connect(image.data(), &KisImage::sigImageUpdated, this, [this](const QRect &) {
-                    m_dirty = true;
-                    m_sinceChange.restart();
-                });
-            }
-        }
+        attachActiveImage();
+        KisView *view = m_mw ? m_mw->activeView() : nullptr;
+        KisImageSP image = view ? view->image() : KisImageSP();
         if (!image || !view->document() || !m_dirty || !enabled()) return;
         // só grava com a caneta parada de verdade (2,5 s sem mudanças) e no mínimo 6 s
         // entre quadros: antes, cada pausa de 0,7 s entre traços de hachura disparava a
         // redução da página inteira e disputava o processador com o pincel
-        if (m_sinceChange.elapsed() < 2500 || m_sinceCapture.elapsed() < 6000) return;
-        // desenho recém-aberto: a imagem ainda está sendo montada
-        if (m_sinceTracked.elapsed() < 4000) return;
+        const qint64 waitChange = 2500 - m_sinceChange.elapsed();
+        const qint64 waitCapture = 6000 - m_sinceCapture.elapsed();
+        const qint64 waitTracked = 4000 - m_sinceTracked.elapsed();
+        const qint64 waitMs = qMax(waitChange, qMax(waitCapture, waitTracked));
+        if (waitMs > 0) {
+            m_timer.start(int(waitMs) + 60);
+            return;
+        }
         // nada de quadro enquanto o desenho é salvo (inclusive o salvamento automático)
-        if (view->document()->isSaving()) return;
+        if (view->document()->isSaving()) {
+            m_timer.start(1500);
+            return;
+        }
         if (m_busy->load()) {
-            if (m_sinceBusy.elapsed() < 30000) return;
+            if (m_sinceBusy.elapsed() < 30000) {
+                m_timer.start(1500);
+                return;
+            }
             m_busy->store(false);    // um quadro que nunca terminou não trava a gravação
         }
 
@@ -2498,6 +2542,7 @@ private:
     QElapsedTimer m_sinceCapture;
     QElapsedTimer m_sinceTracked;
     QElapsedTimer m_sinceBusy;
+    QTimer m_timer;
     std::shared_ptr<std::atomic_bool> m_busy = std::make_shared<std::atomic_bool>(false);
 };
 
@@ -4253,63 +4298,75 @@ void setBrushPanelVisible(KisMainWindow *mw, bool visible)
         QSignalBlocker block(fb);
         fb->setChecked(visible);
     }
+    static QPointer<QVariantAnimation> s_brushSlideAnim;
+    if (s_brushSlideAnim) {
+        s_brushSlideAnim->stop();
+        s_brushSlideAnim->deleteLater();
+        s_brushSlideAnim.clear();
+    }
+    if (s_brushOverlay) {
+        s_brushOverlay->deleteLater();
+        s_brushOverlay.clear();
+    }
     if (panel->isVisible() == visible) return;
+    const bool instant = nanquimReduceMotion();
     if (visible) {
         if (!s_classic) {
             if (QDockWidget *dw = hostedDock(mw)) closePanel(mw, dw, false);
-            // no estúdio, a coluna inteira é a "dona" da janela: tocar no pincel
-            // ativo de novo fecha, tocar em outro só troca o pincel
             QWidget *rail = mw->findChild<QWidget*>(QStringLiteral("nanquimStudioRail"));
             s_popupAnchor = (rail && rail->isVisible()) ? rail
                                                         : mw->findChild<QToolButton*>(QStringLiteral("nanquimBrushButton"));
         }
         placeBrushPanel(mw, panel);
+        const QPoint targetPos = panel->pos();
         panel->show();
         panel->raise();
-        flushLayouts();
-        const QRect geom = panel->geometry();
-        const QPixmap shot = lightShot(panel->grab());
-        panel->hide();
+        if (instant) return;
+        const QPoint startPos = targetPos + QPoint(0, -14);
+        panel->move(startPos);
         QPointer<QFrame> guard(panel);
-        // no estúdio ou na barra unificada de foco, a janela sai da coluna: desliza 8 px e cresce de 97%
-        QWidget *studioRail = mw->findChild<QWidget*>(QStringLiteral("nanquimStudioRail"));
-        QWidget *focusBar = mw->findChild<QWidget*>(QStringLiteral("nanquimFocusBar"));
-        const bool fromRail = (studioRail && studioRail->isVisible()) || (focusBar && focusBar->isVisible());
-        const int side = fromRail ? (railOnRight() ? +1 : -1) : 0;
-        NanquimOverlay *o = new NanquimOverlay(mw, geom, [shot, side](QPainter &g, const QRect &r, qreal p) {
-            g.setOpacity(p);
-            if (side == 0) {
-                g.drawPixmap(QPointF(0, -(1.0 - p) * 18), shot);
-                return;
-            }
-            const qreal scale = 0.97 + 0.03 * p;
-            const QPointF origin(side < 0 ? 0 : r.width(), 0);   // canto do lado da coluna
-            g.translate(origin + QPointF(side * (1.0 - p) * 8, 0));
-            g.scale(scale, scale);
-            g.translate(-origin);
-            g.drawPixmap(QPointF(0, 0), shot);
+        QVariantAnimation *anim = new QVariantAnimation(panel);
+        s_brushSlideAnim = anim;
+        anim->setDuration(130);
+        anim->setStartValue(0.0);
+        anim->setEndValue(1.0);
+        anim->setEasingCurve(uiEaseOut());
+        QObject::connect(anim, &QVariantAnimation::valueChanged, panel, [guard, startPos, targetPos](const QVariant &val) {
+            if (!guard) return;
+            const qreal p = val.toReal();
+            guard->move(qRound(startPos.x() + (targetPos.x() - startPos.x()) * p),
+                        qRound(startPos.y() + (targetPos.y() - startPos.y()) * p));
         });
-        runOverlay(s_brushOverlay, o, side ? 145 : 135, QEasingCurve::OutQuint, [guard]() {
-            if (guard) {
-                guard->show();
-                guard->raise();
-            }
-        });
+        QObject::connect(anim, &QVariantAnimation::finished, anim, &QObject::deleteLater);
+        anim->start();
     } else {
-        const QRect geom = panel->geometry();
-        const QPixmap shot = lightShot(panel->grab());
-        panel->hide();
-        QWidget *studioRail = mw->findChild<QWidget*>(QStringLiteral("nanquimStudioRail"));
-        QWidget *focusBar = mw->findChild<QWidget*>(QStringLiteral("nanquimFocusBar"));
-        const bool fromRail = (studioRail && studioRail->isVisible()) || (focusBar && focusBar->isVisible());
-        const int side = fromRail ? (railOnRight() ? +1 : -1) : 0;
-        NanquimOverlay *o = new NanquimOverlay(mw, geom, [shot, side](QPainter &g, const QRect &, qreal p) {
-            g.setOpacity(1.0 - p);
-            if (side == 0) g.drawPixmap(QPointF(0, -p * 14), shot);
-            else g.drawPixmap(QPointF(side * p * 8, 0), shot);   // volta para a coluna
+        if (instant) {
+            panel->hide();
+            return;
+        }
+        const QPoint startPos = panel->pos();
+        const QPoint endPos = startPos + QPoint(0, -10);
+        QPointer<QFrame> guard(panel);
+        QVariantAnimation *anim = new QVariantAnimation(panel);
+        s_brushSlideAnim = anim;
+        anim->setDuration(90);
+        anim->setStartValue(0.0);
+        anim->setEndValue(1.0);
+        anim->setEasingCurve(uiEaseOut());
+        QObject::connect(anim, &QVariantAnimation::valueChanged, panel, [guard, startPos, endPos](const QVariant &val) {
+            if (!guard) return;
+            const qreal p = val.toReal();
+            guard->move(qRound(startPos.x() + (endPos.x() - startPos.x()) * p),
+                        qRound(startPos.y() + (endPos.y() - startPos.y()) * p));
         });
-        // fechar é mais rápido que abrir, e também com curva de saída
-        runOverlay(s_brushOverlay, o, 110, QEasingCurve::OutCubic);
+        QObject::connect(anim, &QVariantAnimation::finished, panel, [guard, startPos, anim]() {
+            if (guard) {
+                guard->hide();
+                guard->move(startPos);
+            }
+            anim->deleteLater();
+        });
+        anim->start();
     }
 }
 
