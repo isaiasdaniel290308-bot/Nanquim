@@ -450,14 +450,18 @@ private:
         KisPaintingAssistantSP a = m_owned.toStrongRef();
         if (!deco || !a) return;
 
+        auto setHandlePos = [](const KisPaintingAssistantHandleSP &h, const QPointF &pt) {
+            h->setX(pt.x());
+            h->setY(pt.y());
+        };
         const QList<KisPaintingAssistantHandleSP> hs = a->handles();
         if (m_mode == ModeParallel && hs.size() >= 2) {
             const QPointF mid = (*hs[0] + *hs[1]) * 0.5;
             const double halfLen = qMax(24.0, std::hypot(hs[1]->x() - hs[0]->x(), hs[1]->y() - hs[0]->y()) * 0.5);
             const double rad = qDegreesToRadians(double(m_angleDeg));
             const QPointF d(std::cos(rad) * halfLen, std::sin(rad) * halfLen);
-            *hs[0] = mid - d;
-            *hs[1] = mid + d;
+            setHandlePos(hs[0], mid - d);
+            setHandlePos(hs[1], mid + d);
             m_centerDoc = mid;
             m_hasCustomCenter = true;
         } else if (m_mode == ModeEllipse && hs.size() >= 3) {
@@ -466,9 +470,9 @@ private:
             const double rad = qDegreesToRadians(double(m_angleDeg));
             const QPointF major(std::cos(rad) * halfLen, std::sin(rad) * halfLen);
             const QPointF minor(-std::sin(rad) * halfLen * m_ellipseRatio, std::cos(rad) * halfLen * m_ellipseRatio);
-            *hs[0] = mid - major;
-            *hs[1] = mid + major;
-            *hs[2] = mid + minor;
+            setHandlePos(hs[0], mid - major);
+            setHandlePos(hs[1], mid + major);
+            setHandlePos(hs[2], mid + minor);
             m_centerDoc = mid;
             m_hasCustomCenter = true;
         }
