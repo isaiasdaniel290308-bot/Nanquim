@@ -6587,10 +6587,228 @@ void showFocusBarAnimated(KisMainWindow *mw, bool visible, bool animate)
 // Sliders do Modo Foco agora usam NanquimSlider::FocusSlider (NanquimSlider.h):
 // trilho clássico + bolinha grande (20/24 px) + toque direto + bolha flutuante.
 
+void showFocusBarEditorSheet(KisMainWindow *mw);
+
+struct FocusBarItemSpec {
+    const char *key;
+    const char *label;
+    const char *svg;
+    const char *actionId; // ferramenta/ação Krita ou nullptr para ações especiais Nanquim
+    bool checkable;
+};
+
+static QVector<FocusBarItemSpec> focusBarCatalog()
+{
+    return {
+        {"move",        "Mover",                        Svg::MOVE,      "KritaTransform/KisToolMove",          true},
+        {"rect",        "Seleção retangular",           Svg::SELECT,    "KisToolSelectRectangular",            true},
+        {"lasso",       "Laço (seleção livre)",         Svg::LASSO,     "KisToolSelectOutline",                true},
+        {"wand",        "Varinha mágica",               Svg::STAR,      "KisToolSelectContiguous",             true},
+        {"bucket",      "Lata de tinta",                Svg::BUCKET,    "KritaFill/KisToolFill",               true},
+        {"picker",      "Conta-gotas",                  Svg::PICKER,    "KritaSelected/KisToolColorSampler",   true},
+        {"transform",   "Transformar / Liquidificar",   Svg::TRANSFORM, "KisToolTransform",                    true},
+        {"line",        "Linha reta",                   Svg::DRAFT,     "KritaShape/KisToolLine",              true},
+        {"shape",       "Retângulo",                    Svg::OUTLINE,   "KritaShape/KisToolRectangle",         true},
+        {"ellipse",     "Elipse",                       Svg::TONE,      "KritaShape/KisToolEllipse",           true},
+        {"gradient",    "Degradê",                      Svg::SPEED,     "KritaFill/KisToolGradient",           true},
+        {"crop",        "Recortar página",              Svg::SLICE,     "KisToolCrop",                         true},
+        {"hub",         "Central de Quadrinhos",        Svg::HUB,       nullptr,                               false},
+        {"snap",        "Ímã nas réguas (Snap)",        Svg::MAGNET,    "toggle_assistant",                    true},
+        {"subview",     "Janela de Referência",         Svg::REFERENCE, nullptr,                               true},
+        {"actionruler", "Régua de Ação e Formas",       Svg::RULER,     nullptr,                               true},
+        {"scene3d",     "Cenário 3D (Perspectiva)",     Svg::CUBE_3D,   nullptr,                               false},
+        {"mirror",      "Espelhar página",              Svg::BACK,      "mirror_canvas",                       true},
+        {"undo",        "Desfazer",                     Svg::UNDO,      "edit_undo",                           false},
+        {"redo",        "Refazer",                      Svg::REDO,      "edit_redo",                           false},
+    };
+}
+
+static QStringList defaultFocusBarIds()
+{
+    return {
+        QStringLiteral("move"),
+        QStringLiteral("rect"),
+        QStringLiteral("lasso"),
+        QStringLiteral("bucket"),
+        QStringLiteral("picker"),
+        QStringLiteral("transform"),
+        QStringLiteral("hub"),
+        QStringLiteral("snap"),
+        QStringLiteral("subview"),
+        QStringLiteral("actionruler"),
+    };
+}
+
+static QStringList loadFocusBarIds()
+{
+    const KConfigGroup cfg = KSharedConfig::openConfig()->group(QStringLiteral("Nanquim"));
+    const QStringList saved = cfg.readEntry("focusBarItems", QStringList());
+    if (saved.isEmpty()) return defaultFocusBarIds();
+    const QVector<FocusBarItemSpec> cat = focusBarCatalog();
+    QStringList valid;
+    for (const QString &id : saved) {
+        for (const FocusBarItemSpec &s : cat) {
+            if (id == QLatin1String(s.key) && !valid.contains(id)) {
+                valid << id;
+                break;
+            }
+        }
+    }
+    return valid.isEmpty() ? defaultFocusBarIds() : valid;
+}
+
+static void saveFocusBarIds(const QStringList &ids)
+{
+    KConfigGroup cfg = KSharedConfig::openConfig()->group(QStringLiteral("Nanquim"));
+    cfg.writeEntry("focusBarItems", ids);
+    cfg.sync();
+}
+
+void rebuildFocusBarTools(KisMainWindow *mw)
+{
+    if (!mw) return;
+    QFrame *bar = mw->findChild<QFrame*>(QStringLiteral("nanquimFocusBar"));
+    if (!bar) return;
+
+    // Limpa layout anterior e filhos antigos da cápsula
+    if (QLayout *oldLay = bar->layout()) {
+        while (QLayoutItem *it = oldLay->takeAt(0)) {
+            if (QWidget *w = it->widget()) w->deleteLater();
+            delete it;
+        }
+        delete oldLay;
+    }
+
+    const QVector<FocusBarItemSpec> cat = focusBarCatalog();
+    const QStringList activeIds = loadFocusBarIds();
+    QPointer<KisMainWindow> mwGuard(mw);
+    const QString currentTool = KoToolManager::instance()->activeToolId();
+
+    // Se houver muitos botões para a altura da tela, organiza em 2 colunas compactas
+    const int availH = qMax(360, mw->height() - 124);
+    const int totalSlots = activeIds.size() + 1; // +1 para o botão Editar barra
+    const int maxRows = qMax(6, availH / 48);
+    const int cols = (totalSlots > maxRows) ? 2 : 1;
+
+    QGridLayout *gl = new QGridLayout(bar);
+    gl->setContentsMargins(6, 6, 6, 6);
+    gl->setSpacing(4);
+
+    int slot = 0;
+    auto placeBtn = [&](QToolButton *b) {
+        const int r = (cols == 1) ? slot : (slot % maxRows);
+        const int c = (cols == 1) ? 0 : (slot / maxRows);
+        gl->addWidget(b, r, c, Qt::AlignCenter);
+        ++slot;
+    };
+
+    for (const QString &key : activeIds) {
+        const FocusBarItemSpec *spec = nullptr;
+        for (const FocusBarItemSpec &s : cat) {
+            if (key == QLatin1String(s.key)) { spec = &s; break; }
+        }
+        if (!spec) continue;
+
+        if (key == QLatin1String("hub")) {
+            QToolButton *b = iconButton(bar, i18n("Central de Quadrinhos, réguas e funções"), designIcon(spec->svg, 20), false);
+            b->setObjectName(QStringLiteral("nanquimFocusRulersButton"));
+            b->setIconSize(QSize(20, 20));
+            QObject::connect(b, &QToolButton::clicked, bar, [mwGuard]() { if (mwGuard) showComicHubSheet(mwGuard); });
+            placeBtn(b);
+            continue;
+        }
+        if (key == QLatin1String("subview")) {
+            QToolButton *b = iconButton(bar, i18n("Janela de referência (Sub View)"), designIcon(spec->svg, 20), true);
+            b->setObjectName(QStringLiteral("nanquimFocusSubViewBtn"));
+            b->setIconSize(QSize(20, 20));
+            QObject::connect(b, &QToolButton::clicked, bar, [mwGuard]() { if (mwGuard) toggleSubView(mwGuard); });
+            placeBtn(b);
+            continue;
+        }
+        if (key == QLatin1String("actionruler")) {
+            QToolButton *b = iconButton(bar, i18n("Régua de ação e formas (trava reta)"), designIcon(spec->svg, 20), true);
+            b->setObjectName(QStringLiteral("nanquimFocusActionRulerBtn"));
+            b->setIconSize(QSize(20, 20));
+            QObject::connect(b, &QToolButton::clicked, bar, [mwGuard]() { if (mwGuard) toggleActionRuler(mwGuard); });
+            placeBtn(b);
+            continue;
+        }
+        if (key == QLatin1String("scene3d")) {
+            QToolButton *b = iconButton(bar, i18n("Cenário 3D (Perspectiva)"), designIcon(spec->svg, 20), false);
+            b->setIconSize(QSize(20, 20));
+            QObject::connect(b, &QToolButton::clicked, bar, [mwGuard]() { if (mwGuard) showScene3dSheet(mwGuard); });
+            placeBtn(b);
+            continue;
+        }
+        if (key == QLatin1String("snap")) {
+            QToolButton *b = iconButton(bar, i18n("Ímã nas réguas (Snap)"), designIcon(spec->svg, 20), true);
+            b->setObjectName(QStringLiteral("nanquimFocusSnapButton"));
+            b->setIconSize(QSize(20, 20));
+            if (QAction *snapAct = act(mw, "toggle_assistant")) {
+                b->setChecked(snapAct->isChecked());
+                QObject::connect(b, &QToolButton::clicked, bar, [mwGuard, snapAct, b]() {
+                    snapAct->trigger();
+                    const bool on = snapAct->isChecked();
+                    b->setChecked(on);
+                    if (mwGuard) showToast(mwGuard, on ? i18n("Ímã nas réguas: ligado") : i18n("Ímã nas réguas: desligado"));
+                });
+                QObject::connect(snapAct, &QAction::toggled, b, [b](bool on) { b->setChecked(on); });
+                QObject::connect(snapAct, &QAction::changed, b, [snapAct, b]() { b->setChecked(snapAct->isChecked()); });
+            } else {
+                b->setEnabled(false);
+            }
+            placeBtn(b);
+            continue;
+        }
+        if (key == QLatin1String("mirror") || key == QLatin1String("undo") || key == QLatin1String("redo")) {
+            QAction *a = act(mw, spec->actionId);
+            if (!a) continue;
+            QToolButton *b = iconButton(bar, i18n(spec->label), designIcon(spec->svg, 20), spec->checkable);
+            b->setIconSize(QSize(20, 20));
+            if (spec->checkable) {
+                b->setChecked(a->isChecked());
+                QObject::connect(a, &QAction::toggled, b, [b](bool on) { b->setChecked(on); });
+            }
+            b->setEnabled(a->isEnabled());
+            QObject::connect(a, &QAction::changed, b, [a, b]() {
+                b->setEnabled(a->isEnabled());
+                if (b->isCheckable()) b->setChecked(a->isChecked());
+            });
+            QObject::connect(b, &QToolButton::clicked, a, &QAction::trigger);
+            placeBtn(b);
+            continue;
+        }
+        // Ferramenta padrão do Krita
+        if (spec->actionId) {
+            QAction *tool = act(mw, spec->actionId);
+            if (!tool) continue;
+            QToolButton *b = iconButton(bar, i18n(spec->label), designIcon(spec->svg, 20), true);
+            b->setIconSize(QSize(20, 20));
+            b->setProperty("nanquimFocusToolId", QString::fromLatin1(spec->actionId));
+            b->setChecked(currentTool == QLatin1String(spec->actionId));
+            QObject::connect(b, &QToolButton::clicked, tool, &QAction::trigger);
+            placeBtn(b);
+        }
+    }
+
+    // Botão discreto no final para editar/reordenar a barra em 1 toque
+    QToolButton *editBtn = iconButton(bar, i18n("Editar barra do Modo Foco"), designIcon(Svg::MORE, 18), false);
+    editBtn->setObjectName(QStringLiteral("nanquimFocusEditBarBtn"));
+    editBtn->setIconSize(QSize(18, 18));
+    QObject::connect(editBtn, &QToolButton::clicked, bar, [mwGuard]() {
+        if (mwGuard) showFocusBarEditorSheet(mwGuard);
+    });
+    placeBtn(editBtn);
+
+    bar->adjustSize();
+    placeFocusWidgets(mw);
+    syncFocusPanelButtons(mw);
+}
+
 // Modo Foco inspirado no redesign de u/Mandoart-Studios (r/krita):
 // 4 cápsulas leves sobre a página — arquivo (topo esquerdo), pincel/borracha/tamanho/
 // opacidade/opções da ferramenta (topo centro), ferramentas + Central de Quadrinhos
-// (lateral ocultável) e liga/desliga de Cor, Camadas (deslizante na direita) e Pincéis
+// (lateral ocultável e editável) e liga/desliga de Cor, Camadas (deslizante na direita) e Pincéis
 // (topo direito). Botões com 44 px mínimos para toque com S Pen.
 void buildFocusWidgets(KisMainWindow *mw)
 {
@@ -6761,66 +6979,11 @@ void buildFocusWidgets(KisMainWindow *mw)
     }
     QTimer::singleShot(0, brushBox, pullSliders);
 
-    // --- 3. Cápsula lateral de ferramentas (ocultável) ---
+    // --- 3. Cápsula lateral de ferramentas (ocultável e editável) ---
     QFrame *bar = new QFrame(mw);
     bar->setObjectName(QStringLiteral("nanquimFocusBar"));
     bar->setStyleSheet(focusCapsuleStyle(QStringLiteral("nanquimFocusBar")));
-    QVBoxLayout *tl = new QVBoxLayout(bar);
-    tl->setContentsMargins(6, 6, 6, 6);
-    tl->setSpacing(4);
-    tl->setAlignment(Qt::AlignHCenter);
-
-    addToolBtn(bar, tl, {"Mover", Svg::MOVE, "KritaTransform/KisToolMove", false, "nanquimFocusMove"});
-    addToolBtn(bar, tl, {"Seleção retangular", Svg::SELECT, "KisToolSelectRectangular", false, "nanquimFocusRect"});
-    addToolBtn(bar, tl, {"Laço", Svg::LASSO, "KisToolSelectOutline", false, "nanquimFocusSelect"});
-    tl->addWidget(focusDivider(bar), 0, Qt::AlignHCenter);
-    addToolBtn(bar, tl, {"Lata de tinta", Svg::BUCKET, "KritaFill/KisToolFill", false, "nanquimFocusBucket"});
-    addToolBtn(bar, tl, {"Conta-gotas", Svg::PICKER, "KritaSelected/KisToolColorSampler", false, "nanquimFocusPicker"});
-    addToolBtn(bar, tl, {"Transformar", Svg::TRANSFORM, "KisToolTransform", false, "nanquimFocusTransform"});
-    tl->addWidget(focusDivider(bar), 0, Qt::AlignHCenter);
-
-    // Botão único no estilo do app: abre a Central de Quadrinhos, Réguas e Utilidades
-    QToolButton *hubBtn = iconButton(bar, i18n("Central de Quadrinhos, réguas e funções"), designIcon(Svg::HUB, 20), false);
-    hubBtn->setObjectName(QStringLiteral("nanquimFocusRulersButton"));
-    hubBtn->setIconSize(QSize(20, 20));
-    QObject::connect(hubBtn, &QToolButton::clicked, mw, [mwGuard]() {
-        if (mwGuard) showComicHubSheet(mwGuard);
-    });
-    tl->addWidget(hubBtn);
-
-    QToolButton *snapBtn = iconButton(bar, i18n("Ímã nas réguas (Snap)"), designIcon(Svg::MAGNET, 20), true);
-    snapBtn->setObjectName(QStringLiteral("nanquimFocusSnapButton"));
-    snapBtn->setIconSize(QSize(20, 20));
-    if (QAction *snapAct = act(mw, "toggle_assistant")) {
-        snapBtn->setChecked(snapAct->isChecked());
-        QObject::connect(snapBtn, &QToolButton::clicked, mw, [mwGuard, snapAct, snapBtn]() {
-            snapAct->trigger();
-            const bool on = snapAct->isChecked();
-            snapBtn->setChecked(on);
-            if (mwGuard) showToast(mwGuard, on ? i18n("Ímã nas réguas: ligado") : i18n("Ímã nas réguas: desligado"));
-        });
-        QObject::connect(snapAct, &QAction::toggled, snapBtn, [snapBtn](bool on) { snapBtn->setChecked(on); });
-        QObject::connect(snapAct, &QAction::changed, snapBtn, [snapAct, snapBtn]() { snapBtn->setChecked(snapAct->isChecked()); });
-    } else {
-        snapBtn->setEnabled(false);
-    }
-    tl->addWidget(snapBtn);
-
-    QToolButton *subViewBtn = iconButton(bar, i18n("Janela de referência (Sub View)"), designIcon(Svg::REFERENCE, 20), true);
-    subViewBtn->setObjectName(QStringLiteral("nanquimFocusSubViewBtn"));
-    subViewBtn->setIconSize(QSize(20, 20));
-    QObject::connect(subViewBtn, &QToolButton::clicked, mw, [mwGuard]() {
-        if (mwGuard) toggleSubView(mwGuard);
-    });
-    tl->addWidget(subViewBtn);
-
-    QToolButton *actionRulerBtn = iconButton(bar, i18n("Régua de ação e formas (trava reta)"), designIcon(Svg::RULER, 20), true);
-    actionRulerBtn->setObjectName(QStringLiteral("nanquimFocusActionRulerBtn"));
-    actionRulerBtn->setIconSize(QSize(20, 20));
-    QObject::connect(actionRulerBtn, &QToolButton::clicked, mw, [mwGuard]() {
-        if (mwGuard) toggleActionRuler(mwGuard);
-    });
-    tl->addWidget(actionRulerBtn);
+    rebuildFocusBarTools(mw);
 
     QObject::connect(toolsToggle, &QToolButton::clicked, mw, [mwGuard, bar](bool on) {
         KConfigGroup cfg = KSharedConfig::openConfig()->group(QStringLiteral("Nanquim"));
@@ -6933,7 +7096,8 @@ void buildFocusWidgets(KisMainWindow *mw)
 
     // Sincroniza ferramenta ativa e avisa discretamente ao trocar no modo foco
     KoToolManager *toolManager = KoToolManager::instance();
-    auto sync = [buttons, erase, toolManager, pullSliders]() {
+    QPointer<QFrame> barGuard(bar);
+    auto sync = [buttons, barGuard, erase, toolManager, pullSliders]() {
         const QString active = toolManager->activeToolId();
         const bool erasing = erase && erase->isChecked();
         for (const auto &pair : buttons) {
@@ -6941,6 +7105,14 @@ void buildFocusWidgets(KisMainWindow *mw)
             const bool isBrush = id == QLatin1String("KritaShape/KisToolBrush");
             const bool matched = (active == id && (!isBrush || pair.second.eraser == erasing));
             pair.first->setChecked(matched);
+        }
+        if (barGuard) {
+            Q_FOREACH (QToolButton *b, barGuard->findChildren<QToolButton*>(QString(), Qt::FindDirectChildrenOnly)) {
+                const QString tid = b->property("nanquimFocusToolId").toString();
+                if (!tid.isEmpty()) {
+                    b->setChecked(active == tid);
+                }
+            }
         }
         pullSliders();
     };
@@ -15911,6 +16083,176 @@ void syncActionRulerVisibility(KisMainWindow *mw)
         ar->hide();
     }
     syncFocusPanelButtons(mw);
+}
+
+void showFocusBarEditorSheet(KisMainWindow *mw)
+{
+    if (!mw) return;
+    QDialog *d = makeSheet(mw, qMin(mw->width() - 48, 560), qMin(mw->height() - 48, 650));
+    QVBoxLayout *root = new QVBoxLayout(d);
+    root->setContentsMargins(20, 18, 20, 18);
+    root->setSpacing(12);
+    root->addLayout(sheetHeader(d, i18n("Escolha e ordene as ferramentas da lateral"), i18n("Editar barra do Modo Foco")));
+
+    QScrollArea *scroll = new QScrollArea(d);
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll->setProperty("nanquimSmooth", true);
+    tuneSmoothScroller(KisKineticScroller::createPreconfiguredScroller(scroll));
+
+    QWidget *listHost = new QWidget(scroll);
+    QVBoxLayout *listLay = new QVBoxLayout(listHost);
+    listLay->setContentsMargins(2, 2, 8, 6);
+    listLay->setSpacing(6);
+    scroll->setWidget(listHost);
+    root->addWidget(scroll, 1);
+
+    QPointer<KisMainWindow> mwGuard(mw);
+    auto currentIds = std::make_shared<QStringList>(loadFocusBarIds());
+    auto rebuildList = std::make_shared<std::function<void()>>();
+
+    auto applyAndRefresh = [mwGuard, currentIds, rebuildList]() {
+        saveFocusBarIds(*currentIds);
+        if (mwGuard) rebuildFocusBarTools(mwGuard);
+        if (*rebuildList) (*rebuildList)();
+    };
+
+    *rebuildList = [listHost, listLay, currentIds, applyAndRefresh]() {
+        while (QLayoutItem *it = listLay->takeAt(0)) {
+            if (QWidget *w = it->widget()) w->deleteLater();
+            delete it;
+        }
+        const QVector<FocusBarItemSpec> cat = focusBarCatalog();
+        auto findSpec = [&](const QString &k) -> const FocusBarItemSpec* {
+            for (const FocusBarItemSpec &s : cat) {
+                if (k == QLatin1String(s.key)) return &s;
+            }
+            return nullptr;
+        };
+
+        // 1. Itens ativos na barra (na ordem atual, com setas ↑ ↓)
+        listLay->addWidget(nqLabel(i18n("Na barra (%1)", currentIds->size()), "nqItem", listHost));
+        for (int i = 0; i < currentIds->size(); ++i) {
+            const QString key = currentIds->at(i);
+            const FocusBarItemSpec *spec = findSpec(key);
+            if (!spec) continue;
+
+            QFrame *row = new QFrame(listHost);
+            row->setObjectName(QStringLiteral("nqPanel"));
+            QHBoxLayout *rl = new QHBoxLayout(row);
+            rl->setContentsMargins(10, 6, 8, 6);
+            rl->setSpacing(8);
+
+            QCheckBox *chk = new QCheckBox(row);
+            chk->setChecked(true);
+            chk->setEnabled(currentIds->size() > 1);
+            QObject::connect(chk, &QCheckBox::toggled, row, [currentIds, key, applyAndRefresh](bool on) {
+                if (!on && currentIds->size() > 1) {
+                    currentIds->removeAll(key);
+                    applyAndRefresh();
+                }
+            });
+
+            QLabel *ico = new QLabel(row);
+            ico->setPixmap(designIcon(spec->svg, 20).pixmap(20, 20));
+            ico->setFixedSize(24, 24);
+            ico->setAlignment(Qt::AlignCenter);
+
+            QLabel *lbl = nqLabel(i18n(spec->label), "nqItem", row);
+
+            QPushButton *up = nqButton(QStringLiteral("↑"), row);
+            up->setFixedSize(38, 36);
+            up->setStyleSheet(QStringLiteral("padding: 0; font-size: 15px;"));
+            up->setEnabled(i > 0);
+            QObject::connect(up, &QPushButton::clicked, row, [currentIds, i, applyAndRefresh]() {
+                if (i > 0 && i < currentIds->size()) {
+                    currentIds->swapItemsAt(i, i - 1);
+                    applyAndRefresh();
+                }
+            });
+
+            QPushButton *dn = nqButton(QStringLiteral("↓"), row);
+            dn->setFixedSize(38, 36);
+            dn->setStyleSheet(QStringLiteral("padding: 0; font-size: 15px;"));
+            dn->setEnabled(i + 1 < currentIds->size());
+            QObject::connect(dn, &QPushButton::clicked, row, [currentIds, i, applyAndRefresh]() {
+                if (i >= 0 && i + 1 < currentIds->size()) {
+                    currentIds->swapItemsAt(i, i + 1);
+                    applyAndRefresh();
+                }
+            });
+
+            rl->addWidget(chk);
+            rl->addWidget(ico);
+            rl->addWidget(lbl, 1);
+            rl->addWidget(up);
+            rl->addWidget(dn);
+            listLay->addWidget(row);
+        }
+
+        // 2. Ferramentas disponíveis para adicionar
+        QStringList inactive;
+        for (const FocusBarItemSpec &s : cat) {
+            const QString k = QString::fromLatin1(s.key);
+            if (!currentIds->contains(k)) inactive << k;
+        }
+        if (!inactive.isEmpty()) {
+            listLay->addSpacing(6);
+            listLay->addWidget(nqDivider(listHost));
+            listLay->addWidget(nqLabel(i18n("Disponíveis para adicionar"), "nqSmall", listHost));
+            for (const QString &key : inactive) {
+                const FocusBarItemSpec *spec = findSpec(key);
+                if (!spec) continue;
+                QFrame *row = new QFrame(listHost);
+                row->setObjectName(QStringLiteral("nqPanel"));
+                QHBoxLayout *rl = new QHBoxLayout(row);
+                rl->setContentsMargins(10, 6, 10, 6);
+                rl->setSpacing(8);
+
+                QCheckBox *chk = new QCheckBox(row);
+                chk->setChecked(false);
+                QObject::connect(chk, &QCheckBox::toggled, row, [currentIds, key, applyAndRefresh](bool on) {
+                    if (on && !currentIds->contains(key)) {
+                        currentIds->append(key);
+                        applyAndRefresh();
+                    }
+                });
+
+                QLabel *ico = new QLabel(row);
+                ico->setPixmap(designIcon(spec->svg, 20).pixmap(20, 20));
+                ico->setFixedSize(24, 24);
+                ico->setAlignment(Qt::AlignCenter);
+
+                QLabel *lbl = nqLabel(i18n(spec->label), "nqSmall", row);
+
+                rl->addWidget(chk);
+                rl->addWidget(ico);
+                rl->addWidget(lbl, 1);
+                listLay->addWidget(row);
+            }
+        }
+        listLay->addStretch(1);
+    };
+
+    (*rebuildList)();
+
+    QHBoxLayout *foot = new QHBoxLayout();
+    foot->setSpacing(10);
+    QPushButton *resetBtn = nqButton(i18n("Restaurar padrão"), d, "nqGhost");
+    QPushButton *doneBtn  = nqButton(i18n("Concluir"), d, "nqPrimary");
+    foot->addWidget(resetBtn);
+    foot->addStretch(1);
+    foot->addWidget(doneBtn);
+    root->addLayout(foot);
+
+    QObject::connect(resetBtn, &QPushButton::clicked, d, [currentIds, applyAndRefresh, mwGuard]() {
+        *currentIds = defaultFocusBarIds();
+        applyAndRefresh();
+        if (mwGuard) showToast(mwGuard, i18n("Barra do Modo Foco restaurada"));
+    });
+    QObject::connect(doneBtn, &QPushButton::clicked, d, &QDialog::accept);
+    d->open();
 }
 
 // Transformada de Distância Euclidiana 1D (Felzenszwalb & Huttenlocher) — O(N) exata
