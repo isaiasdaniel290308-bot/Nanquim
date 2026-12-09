@@ -450,11 +450,11 @@ private:
         KisPaintingAssistantSP a = m_owned.toStrongRef();
         if (!deco || !a) return;
 
-        auto setHandlePos = [](const KisPaintingAssistantHandleSP &h, const QPointF &pt) {
+        auto setHandlePos = [](KisPaintingAssistantHandleSP h, const QPointF &pt) {
             h->setX(pt.x());
             h->setY(pt.y());
         };
-        const QList<KisPaintingAssistantHandleSP> hs = a->handles();
+        QList<KisPaintingAssistantHandleSP> hs = a->handles();
         if (m_mode == ModeParallel && hs.size() >= 2) {
             const QPointF mid = (*hs[0] + *hs[1]) * 0.5;
             const double halfLen = qMax(24.0, std::hypot(hs[1]->x() - hs[0]->x(), hs[1]->y() - hs[0]->y()) * 0.5);
