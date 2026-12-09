@@ -541,10 +541,23 @@ inline QString recolorStyle(const QString &qss)
     const Palette &p = state().pal;
     // Substituição em duas passagens (marcador -> cor final) evita colisão entre cores
     struct Map { const char *from; const char *tok; QString to; };
-    const QString surfRgba = QStringLiteral("rgba(%1,%2,%3,0.96)")
+    const QString surfRgba = QStringLiteral("rgba(%1,%2,%3,")
         .arg(p.surface.red()).arg(p.surface.green()).arg(p.surface.blue());
+    const QString bgRgba = QStringLiteral("rgba(%1,%2,%3,")
+        .arg(p.bg.red()).arg(p.bg.green()).arg(p.bg.blue());
+    const QString accRgba = QStringLiteral("rgba(%1,%2,%3,")
+        .arg(p.accent.red()).arg(p.accent.green()).arg(p.accent.blue());
+    const QString acclRgba = QStringLiteral("rgba(%1,%2,%3,")
+        .arg(p.accentLight.red()).arg(p.accentLight.green()).arg(p.accentLight.blue());
     const Map maps[] = {
-        {"rgba(46,45,41,0.96)", "__NQ_SRGBA__", surfRgba},
+        {"rgba(46,45,41,",    "__NQ_SRGBA__",  surfRgba},
+        {"rgba(46, 45, 41,",  "__NQ_SRGBA2__", surfRgba},
+        {"rgba(36,35,31,",    "__NQ_BRGBA__",  bgRgba},
+        {"rgba(36, 35, 31,",  "__NQ_BRGBA2__", bgRgba},
+        {"rgba(62,142,126,",  "__NQ_ARGBA__",  accRgba},
+        {"rgba(62, 142, 126,","__NQ_ARGBA2__", accRgba},
+        {"rgba(111,191,173,", "__NQ_LRGBA__",  acclRgba},
+        {"rgba(111, 191, 173,","__NQ_LRGBA2__", acclRgba},
         {"#24231f", "__NQ_BG__",    p.bg.name()},
         {"#2e2d29", "__NQ_SURF__",  p.surface.name()},
         {"#34332e", "__NQ_ELEV__",  p.elevated.name()},
