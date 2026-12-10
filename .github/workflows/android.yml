@@ -102,6 +102,11 @@ jobs:
             git add -A
             git commit -q -m "Nanquim: arquivos próprios (nanquim-src)"
           fi
+          if [ -d ../nanquim/assets/modelos-3d ]; then
+            echo "## Copiando modelos 3D base (.glb) para assets do APK"
+            mkdir -p packaging/android/apk/assets/modelos-3d
+            cp -a ../nanquim/assets/modelos-3d/*.glb packaging/android/apk/assets/modelos-3d/
+          fi
           echo "KRITA_SHA=$(git rev-parse --short HEAD)" >> "$GITHUB_ENV"
           git log -1 --oneline
 

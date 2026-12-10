@@ -11,6 +11,7 @@
 #include "NanquimSlider.h"
 #include "NanquimSubView.h"
 #include "NanquimActionRuler.h"
+#include "NanquimModel3d.h"
 
 #include <QAction>
 #include <QApplication>
@@ -379,6 +380,7 @@ void toggleSubView(KisMainWindow *mw);
 void syncSubViewVisibility(KisMainWindow *mw);
 void toggleActionRuler(KisMainWindow *mw);
 void syncActionRulerVisibility(KisMainWindow *mw);
+void showModel3dStudioSheet(KisMainWindow *mw);
 void showLayerOutlineSheet(KisMainWindow *mw);
 void applyBlueDraftLayer(KisMainWindow *mw);
 void toggleComicBucketPreset(KisMainWindow *mw);
@@ -6617,6 +6619,7 @@ static QVector<FocusBarItemSpec> focusBarCatalog()
         {"subview",     "Janela de Referência",         Svg::REFERENCE, nullptr,                               true},
         {"actionruler", "Régua de Ação e Formas",       Svg::RULER,     nullptr,                               true},
         {"scene3d",     "Cenário 3D (Perspectiva)",     Svg::CUBE_3D,   nullptr,                               false},
+        {"model3d",     "Estúdio 3D (Corpo e Rosto)",   Svg::HUB,       nullptr,                               false},
         {"mirror",      "Espelhar página",              Svg::BACK,      "mirror_canvas",                       true},
         {"undo",        "Desfazer",                     Svg::UNDO,      "edit_undo",                           false},
         {"redo",        "Refazer",                      Svg::REDO,      "edit_redo",                           false},
@@ -6737,6 +6740,13 @@ void rebuildFocusBarTools(KisMainWindow *mw)
             QToolButton *b = iconButton(bar, i18n("Cenário 3D (Perspectiva)"), designIcon(spec->svg, 20), false);
             b->setIconSize(QSize(20, 20));
             QObject::connect(b, &QToolButton::clicked, bar, [mwGuard]() { if (mwGuard) showScene3dSheet(mwGuard); });
+            placeBtn(b);
+            continue;
+        }
+        if (key == QLatin1String("model3d")) {
+            QToolButton *b = iconButton(bar, i18n("Estúdio 3D (Corpo e Rosto)"), designIcon(spec->svg, 20), false);
+            b->setIconSize(QSize(20, 20));
+            QObject::connect(b, &QToolButton::clicked, bar, [mwGuard]() { if (mwGuard) showModel3dStudioSheet(mwGuard); });
             placeBtn(b);
             continue;
         }
@@ -14550,6 +14560,9 @@ void showComicHubSheet(KisMainWindow *mw)
             {Svg::CUBE_3D, i18n("Cenário 3D (Perspectiva)"),
              i18n("Monte quarto, rua ou escada em 3D com linha do horizonte e aplique como rascunho azul."), true,
              [mwGuard]() { if (mwGuard) showScene3dSheet(mwGuard); }},
+            {Svg::HUB, i18n("Estúdio 3D (Corpo e Rosto)"),
+             i18n("Modelos 3D anatômicos (Masculino, Feminino e Busto) com pose IK, mãos, luz 360° e 3 tons."), true,
+             [mwGuard]() { if (mwGuard) showModel3dStudioSheet(mwGuard); }},
             {Svg::REFERENCE, i18n("Janela de Referência (Sub View)"),
              i18n("Janela flutuante com álbum de imagens, conta-gotas direto, espelho e modo P&B."), true,
              [mwGuard]() { if (mwGuard) toggleSubView(mwGuard); }},
@@ -14714,6 +14727,10 @@ void populateRulersMenu(KisMainWindow *mw, QMenu *menu, QWidget *anchor)
     QAction *scene3dAct = menu->addAction(designIcon(Svg::CUBE_3D, 18), i18n("Cenário 3D (Perspectiva)…"));
     QObject::connect(scene3dAct, &QAction::triggered, mw, [mwGuard]() {
         if (mwGuard) showScene3dSheet(mwGuard);
+    });
+    QAction *model3dAct = menu->addAction(designIcon(Svg::HUB, 18), i18n("Estúdio 3D (Corpo e Rosto)…"));
+    QObject::connect(model3dAct, &QAction::triggered, mw, [mwGuard]() {
+        if (mwGuard) showModel3dStudioSheet(mwGuard);
     });
     QAction *subViewAct = menu->addAction(designIcon(Svg::REFERENCE, 18), i18n("Janela de Referência (Sub View)"));
     QObject::connect(subViewAct, &QAction::triggered, mw, [mwGuard]() {
@@ -16252,6 +16269,438 @@ void showFocusBarEditorSheet(KisMainWindow *mw)
         if (mwGuard) showToast(mwGuard, i18n("Barra do Modo Foco restaurada"));
     });
     QObject::connect(doneBtn, &QPushButton::clicked, d, &QDialog::accept);
+    d->open();
+}
+
+void showModel3dStudioSheet(KisMainWindow *mw)
+{
+    if (!mw) return;
+    KisView *view = mw->activeView();
+    KisViewManager *vm = mw->viewManager();
+    if (!view || !view->image() || !vm) {
+        showToast(mw, i18n("Abra uma página primeiro para usar o Estúdio 3D"));
+        return;
+    }
+
+    QDialog *d = makeSheet(mw, qMin(mw->width() - 28, 1120), qMin(mw->height() - 24, 720));
+    QVBoxLayout *root = new QVBoxLayout(d);
+    root->setContentsMargins(18, 14, 18, 14);
+    root->setSpacing(10);
+    root->addLayout(sheetHeader(d,
+        i18n("Puxe as alças para posar · arraste fora para girar · pinça para zoom"),
+        i18n("Estúdio 3D (Corpo e Rosto)")));
+
+    QHBoxLayout *body = new QHBoxLayout();
+    body->setSpacing(14);
+    root->addLayout(body, 1);
+
+    // --- Coluna esquerda: Visor OpenGL ES + ângulos rápidos ---
+    QVBoxLayout *leftCol = new QVBoxLayout();
+    leftCol->setSpacing(8);
+    NanquimModel3d::Model3dViewport *vp = new NanquimModel3d::Model3dViewport(d);
+    leftCol->addWidget(vp, 1);
+
+    QHBoxLayout *camBar = new QHBoxLayout();
+    camBar->setSpacing(6);
+    auto addViewBtn = [&](const QString &lbl, float yaw, float pitch, float focal, float distMult) {
+        QPushButton *b = nqButton(lbl, d);
+        b->setStyleSheet(QStringLiteral("padding: 0 11px; min-height: 36px; font-size: 12px;"));
+        QObject::connect(b, &QPushButton::clicked, d, [vp, yaw, pitch, focal, distMult]() {
+            const float h = qMax(0.2f, vp->model.bboxMax.y() - vp->model.bboxMin.y());
+            vp->yawDeg = yaw;
+            vp->pitchDeg = pitch;
+            vp->focalMm = focal;
+            vp->dist = h * distMult;
+            vp->target = (vp->model.bboxMin + vp->model.bboxMax) * 0.5f;
+            vp->update();
+        });
+        camBar->addWidget(b);
+    };
+    addViewBtn(i18n("Frente"),     0.0f,   4.0f, 40.0f, 1.95f);
+    addViewBtn(i18n("3/4"),       28.0f,   8.0f, 40.0f, 1.95f);
+    addViewBtn(i18n("De cima"),   24.0f,  38.0f, 30.0f, 1.85f);
+    addViewBtn(i18n("Herói 24mm"), 20.0f, -22.0f, 24.0f, 1.55f);
+    camBar->addStretch(1);
+
+    QCheckBox *chkHandles = new QCheckBox(i18n("Mostrar alças"), d);
+    chkHandles->setChecked(true);
+    QObject::connect(chkHandles, &QCheckBox::toggled, d, [vp](bool on) {
+        vp->showHandles = on;
+        vp->update();
+    });
+    camBar->addWidget(chkHandles);
+    leftCol->addLayout(camBar);
+    body->addLayout(leftCol, 1);
+
+    // --- Coluna direita: 3 abas simples (Modelo | Pose | Luz e Estilo) ---
+    QWidget *sideWrap = new QWidget(d);
+    sideWrap->setFixedWidth(366);
+    QVBoxLayout *swl = new QVBoxLayout(sideWrap);
+    swl->setContentsMargins(0, 0, 0, 0);
+    swl->setSpacing(8);
+
+    QButtonGroup *tabGroup = new QButtonGroup(sideWrap);
+    swl->addLayout(chipRow(sideWrap, tabGroup, {
+        i18n("Modelo"), i18n("Pose"), i18n("Luz e Estilo")
+    }, 0));
+
+    QStackedWidget *tabs = new QStackedWidget(sideWrap);
+    swl->addWidget(tabs, 1);
+    body->addWidget(sideWrap);
+
+    auto makeTabScroll = [&](QVBoxLayout *&outLay) -> QWidget* {
+        QScrollArea *sa = new QScrollArea(tabs);
+        sa->setWidgetResizable(true);
+        sa->setFrameShape(QFrame::NoFrame);
+        sa->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        sa->setProperty("nanquimSmooth", true);
+        tuneSmoothScroller(KisKineticScroller::createPreconfiguredScroller(sa));
+        QWidget *host = new QWidget(sa);
+        outLay = new QVBoxLayout(host);
+        outLay->setContentsMargins(2, 4, 8, 6);
+        outLay->setSpacing(10);
+        sa->setWidget(host);
+        tabs->addWidget(sa);
+        return host;
+    };
+
+    QPointer<KisMainWindow> mwGuard(mw);
+    auto syncRigFn = std::make_shared<std::function<void()>>();
+    auto handLGroupPtr = std::make_shared<QPointer<QButtonGroup>>();
+    auto handRGroupPtr = std::make_shared<QPointer<QButtonGroup>>();
+
+    auto loadBundled = [vp, mwGuard, syncRigFn](const QString &fileName, const QString &title) {
+        const QString p = NanquimModel3d::resolveBundledModelPath(fileName);
+        if (p.isEmpty() || !vp->loadModel(p, title)) {
+            if (mwGuard) showToast(mwGuard, i18n("Modelo não encontrado: %1", fileName));
+            return;
+        }
+        if (*syncRigFn) (*syncRigFn)();
+    };
+
+    QSlider *slHead = nullptr, *slShoulder = nullptr, *slLeg = nullptr;
+    QLabel *vlHead = nullptr, *vlShoulder = nullptr, *vlLeg = nullptr;
+    QWidget *poseTabWidget = nullptr;
+
+    // ==================== ABA 1: MODELO ====================
+    {
+        QVBoxLayout *l = nullptr;
+        QWidget *host = makeTabScroll(l);
+        l->addWidget(nqLabel(i18n("Escolher modelo"), "nqItem", host));
+
+        QButtonGroup *modelGroup = new QButtonGroup(host);
+        l->addLayout(chipRow(host, modelGroup, {
+            i18n("Masculino"), i18n("Feminino"), i18n("Busto / Rosto")
+        }, 0));
+        QObject::connect(modelGroup, &QButtonGroup::idClicked, d, [loadBundled](int id) {
+            if (id == 0) loadBundled(QStringLiteral("Male_Base_Rigged.glb"), QStringLiteral("Masculino"));
+            else if (id == 1) loadBundled(QStringLiteral("Female_Base_Rigged.glb"), QStringLiteral("Feminino"));
+            else loadBundled(QStringLiteral("Face_Bust_Study.glb"), QStringLiteral("Busto / Rosto"));
+        });
+
+        QPushButton *openGlbBtn = nqButton(i18n("Abrir arquivo .glb do aparelho…"), host);
+        openGlbBtn->setStyleSheet(QStringLiteral("min-height: 38px; font-size: 12px;"));
+        QObject::connect(openGlbBtn, &QPushButton::clicked, d, [mwGuard, vp, syncRigFn]() {
+            if (!mwGuard) return;
+            KoFileDialog dlg(mwGuard, KoFileDialog::OpenFile, QStringLiteral("NanquimModel3dFile"));
+            dlg.setCaption(i18n("Abrir modelo 3D (.glb)"));
+#ifndef Q_OS_ANDROID
+            dlg.setNameFilter(i18n("Modelos glTF Binário (*.glb)"));
+#endif
+            const QString u = dlg.filename();
+            if (u.isEmpty()) return;
+            const QString loc = localCopyOf(u);
+            if (!loc.isEmpty() && vp->loadModel(loc, QFileInfo(loc).completeBaseName())) {
+                if (*syncRigFn) (*syncRigFn)();
+                showToast(mwGuard, i18n("Modelo 3D carregado"));
+            } else {
+                showToast(mwGuard, i18n("Não foi possível ler este .glb"));
+            }
+        });
+        l->addWidget(openGlbBtn);
+
+        l->addWidget(nqDivider(host));
+        l->addWidget(nqLabel(i18n("Proporções rápidas (corpos)"), "nqItem", host));
+
+        auto addPropSlider = [&](const QString &lbl, int mn, int mx, int defVal, QSlider *&outS, QLabel *&outV) {
+            QHBoxLayout *r = new QHBoxLayout();
+            r->setSpacing(8);
+            QLabel *tl = nqLabel(lbl, "nqSmall", host);
+            tl->setFixedWidth(74);
+            outS = new QSlider(Qt::Horizontal, host);
+            outS->setRange(mn, mx);
+            outS->setValue(defVal);
+            outS->setProperty("nanquimSliderUnit", QStringLiteral("%"));
+            outV = nqLabel(QStringLiteral("%1%").arg(defVal), "nqSmall", host);
+            outV->setFixedWidth(42);
+            outV->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+            r->addWidget(tl);
+            r->addWidget(outS, 1);
+            r->addWidget(outV);
+            l->addLayout(r);
+        };
+        addPropSlider(i18n("Cabeça"),  80, 125, 100, slHead, vlHead);
+        addPropSlider(i18n("Ombros"),  82, 122, 100, slShoulder, vlShoulder);
+        addPropSlider(i18n("Pernas"),  85, 118, 100, slLeg, vlLeg);
+
+        QObject::connect(slHead, &QSlider::valueChanged, d, [vp, vlHead](int v) {
+            vp->pose.headScale = v / 100.0f;
+            vlHead->setText(QStringLiteral("%1%").arg(v));
+            vp->applyPoseAndUpload();
+        });
+        QObject::connect(slShoulder, &QSlider::valueChanged, d, [vp, vlShoulder](int v) {
+            vp->pose.shoulderScale = v / 100.0f;
+            vlShoulder->setText(QStringLiteral("%1%").arg(v));
+            vp->applyPoseAndUpload();
+        });
+        QObject::connect(slLeg, &QSlider::valueChanged, d, [vp, vlLeg](int v) {
+            vp->pose.legScale = v / 100.0f;
+            vlLeg->setText(QStringLiteral("%1%").arg(v));
+            vp->applyPoseAndUpload();
+        });
+
+        l->addStretch(1);
+    }
+
+    // ==================== ABA 2: POSE E MÃOS ====================
+    {
+        QVBoxLayout *l = nullptr;
+        poseTabWidget = makeTabScroll(l);
+        l->addWidget(nqLabel(i18n("Poses prontas"), "nqItem", poseTabWidget));
+
+        QGridLayout *pg = new QGridLayout();
+        pg->setSpacing(6);
+        const char *poseNames[6] = {"Neutro", "Em pé", "Corrida", "Soco (escorço)", "Luta", "Sentado"};
+        for (int i = 0; i < 6; ++i) {
+            QPushButton *pb = nqButton(i18n(poseNames[i]), poseTabWidget);
+            pb->setStyleSheet(QStringLiteral("padding: 0 8px; min-height: 38px; font-size: 12px;"));
+            QObject::connect(pb, &QPushButton::clicked, d, [vp, i, handLGroupPtr, handRGroupPtr]() {
+                const float hs = vp->pose.headScale;
+                const float ss = vp->pose.shoulderScale;
+                const float ls = vp->pose.legScale;
+                vp->pose = NanquimModel3d::posePreset(i);
+                vp->pose.headScale = hs;
+                vp->pose.shoulderScale = ss;
+                vp->pose.legScale = ls;
+                if (i == 3) {
+                    vp->yawDeg = -14.0f;
+                    vp->pitchDeg = 4.0f;
+                    vp->focalMm = 24.0f;
+                }
+                if (*handLGroupPtr) {
+                    if (QAbstractButton *b = (*handLGroupPtr)->button(int(vp->pose.handPoseL))) b->setChecked(true);
+                }
+                if (*handRGroupPtr) {
+                    if (QAbstractButton *b = (*handRGroupPtr)->button(int(vp->pose.handPoseR))) b->setChecked(true);
+                }
+                vp->applyPoseAndUpload();
+            });
+            pg->addWidget(pb, i / 3, i % 3);
+        }
+        l->addLayout(pg);
+
+        QHBoxLayout *poseActs = new QHBoxLayout();
+        poseActs->setSpacing(6);
+        QPushButton *mirBtn = nqButton(i18n("Espelhar pose ⇄"), poseTabWidget);
+        QPushButton *rstBtn = nqButton(i18n("Zerar pose"), poseTabWidget);
+        mirBtn->setStyleSheet(QStringLiteral("min-height: 36px; font-size: 12px;"));
+        rstBtn->setStyleSheet(QStringLiteral("min-height: 36px; font-size: 12px;"));
+        QObject::connect(mirBtn, &QPushButton::clicked, d, [vp]() {
+            vp->pose.mirrorPose();
+            vp->applyPoseAndUpload();
+        });
+        QObject::connect(rstBtn, &QPushButton::clicked, d, [vp]() {
+            vp->pose.resetPoseOnly();
+            vp->applyPoseAndUpload();
+        });
+        poseActs->addWidget(mirBtn, 1);
+        poseActs->addWidget(rstBtn, 1);
+        l->addLayout(poseActs);
+
+        l->addWidget(nqDivider(poseTabWidget));
+        l->addWidget(nqLabel(i18n("Mão esquerda"), "nqSmall", poseTabWidget));
+        QButtonGroup *handLGroup = new QButtonGroup(poseTabWidget);
+        *handLGroupPtr = handLGroup;
+        l->addLayout(chipRow(poseTabWidget, handLGroup, {
+            i18n("Relax."), i18n("Punho"), i18n("Apontar"), i18n("Segurar"), i18n("Aberta")
+        }, 0));
+        QObject::connect(handLGroup, &QButtonGroup::idClicked, d, [vp](int id) {
+            vp->pose.handPoseL = static_cast<NanquimModel3d::HandPose>(qBound(0, id, 4));
+            vp->applyPoseAndUpload();
+        });
+
+        l->addWidget(nqLabel(i18n("Mão direita"), "nqSmall", poseTabWidget));
+        QButtonGroup *handRGroup = new QButtonGroup(poseTabWidget);
+        *handRGroupPtr = handRGroup;
+        l->addLayout(chipRow(poseTabWidget, handRGroup, {
+            i18n("Relax."), i18n("Punho"), i18n("Apontar"), i18n("Segurar"), i18n("Aberta")
+        }, 0));
+        QObject::connect(handRGroup, &QButtonGroup::idClicked, d, [vp](int id) {
+            vp->pose.handPoseR = static_cast<NanquimModel3d::HandPose>(qBound(0, id, 4));
+            vp->applyPoseAndUpload();
+        });
+
+        l->addStretch(1);
+    }
+
+    *syncRigFn = [vp, slHead, slShoulder, slLeg, poseTabWidget]() {
+        const bool hasRig = vp->model.valid && vp->model.skinned && vp->model.rig.hasBodyRig();
+        if (slHead) slHead->setEnabled(hasRig);
+        if (slShoulder) slShoulder->setEnabled(hasRig);
+        if (slLeg) slLeg->setEnabled(hasRig);
+        if (poseTabWidget) poseTabWidget->setEnabled(hasRig);
+    };
+
+    // ==================== ABA 3: LUZ E ESTILO ====================
+    {
+        QVBoxLayout *l = nullptr;
+        QWidget *host = makeTabScroll(l);
+        l->addWidget(nqLabel(i18n("Estilo visual"), "nqItem", host));
+
+        QButtonGroup *styleGroup = new QButtonGroup(host);
+        l->addLayout(chipRow(host, styleGroup, {
+            i18n("Argila suave"), i18n("3 Tons Mangá"), i18n("Linha azul")
+        }, 0));
+        QObject::connect(styleGroup, &QButtonGroup::idClicked, d, [vp](int id) {
+            vp->renderStyle = static_cast<NanquimModel3d::RenderStyle>(qBound(0, id, 2));
+            vp->update();
+        });
+
+        l->addWidget(nqDivider(host));
+        l->addWidget(nqLabel(i18n("Direção da luz (arraste na esfera)"), "nqItem", host));
+
+        QHBoxLayout *lightRow = new QHBoxLayout();
+        lightRow->setSpacing(12);
+        NanquimModel3d::LightSphereWidget *sphere = new NanquimModel3d::LightSphereWidget(host);
+        sphere->onLightChanged = [vp](const QVector3D &dir) {
+            vp->lightDir = dir;
+            vp->update();
+        };
+        QVBoxLayout *lightInfo = new QVBoxLayout();
+        lightInfo->setSpacing(8);
+        QLabel *ltip = nqLabel(i18n("Arraste dentro do círculo para luz frontal ou na borda para contraluz."), "nqSmall", host);
+        ltip->setWordWrap(true);
+        QCheckBox *chkRim = new QCheckBox(i18n("Luz de recorte (contraluz)"), host);
+        chkRim->setChecked(true);
+        QObject::connect(chkRim, &QCheckBox::toggled, d, [vp](bool on) {
+            vp->rimLight = on;
+            vp->update();
+        });
+        lightInfo->addWidget(ltip);
+        lightInfo->addWidget(chkRim);
+        lightInfo->addStretch(1);
+        lightRow->addWidget(sphere);
+        lightRow->addLayout(lightInfo, 1);
+        l->addLayout(lightRow);
+
+        l->addWidget(nqDivider(host));
+        QHBoxLayout *lensRow = new QHBoxLayout();
+        lensRow->setSpacing(8);
+        QLabel *ll = nqLabel(i18n("Lente"), "nqSmall", host);
+        ll->setFixedWidth(52);
+        QSlider *slLens = new QSlider(Qt::Horizontal, host);
+        slLens->setRange(18, 85);
+        slLens->setValue(40);
+        slLens->setProperty("nanquimSliderUnit", QStringLiteral(" mm"));
+        QLabel *vlLens = nqLabel(QStringLiteral("40 mm"), "nqSmall", host);
+        vlLens->setFixedWidth(50);
+        vlLens->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        QObject::connect(slLens, &QSlider::valueChanged, d, [vp, vlLens](int v) {
+            vp->focalMm = float(v);
+            vlLens->setText(QStringLiteral("%1 mm").arg(v));
+            vp->update();
+        });
+        lensRow->addWidget(ll);
+        lensRow->addWidget(slLens, 1);
+        lensRow->addWidget(vlLens);
+        l->addLayout(lensRow);
+        l->addStretch(1);
+    }
+
+    QObject::connect(tabGroup, &QButtonGroup::idClicked, tabs, &QStackedWidget::setCurrentIndex);
+
+    // --- Rodapé: Cancelar | Mandar p/ Referência | Aplicar rascunho azul ---
+    QHBoxLayout *foot = new QHBoxLayout();
+    foot->setSpacing(10);
+    QPushButton *cancelBtn = nqButton(i18n("Cancelar"), d, "nqGhost");
+    QPushButton *refBtn    = nqButton(i18n("Mandar p/ Referência"), d);
+    QPushButton *stampBtn  = nqButton(i18n("Aplicar rascunho azul"), d, "nqPrimary");
+    foot->addWidget(cancelBtn);
+    foot->addStretch(1);
+    foot->addWidget(refBtn);
+    foot->addWidget(stampBtn);
+    root->addLayout(foot);
+
+    QObject::connect(cancelBtn, &QPushButton::clicked, d, &QDialog::reject);
+
+    QObject::connect(refBtn, &QPushButton::clicked, d, [mwGuard, d, vp]() {
+        if (!mwGuard || !vp->model.valid) return;
+        const QImage snap = vp->captureCleanReference();
+        if (snap.isNull()) return;
+        const QString dirPath = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QStringLiteral("/subview-3d");
+        QDir().mkpath(dirPath);
+        const QString filePath = dirPath + QStringLiteral("/ref3d_%1.png").arg(QDateTime::currentMSecsSinceEpoch());
+        if (snap.save(filePath, "PNG")) {
+            d->accept();
+            if (auto *sv = ensureSubView(mwGuard)) {
+                sv->addImages({filePath});
+                sv->setUserOpen(true);
+                sv->clampInsideParent();
+                sv->show();
+                sv->raise();
+                syncFocusPanelButtons(mwGuard);
+            }
+            showToast(mwGuard, i18n("Ângulo 3D enviado para a Janela de Referência"));
+        }
+    });
+
+    QObject::connect(stampBtn, &QPushButton::clicked, d, [mwGuard, d, vp]() {
+        if (!mwGuard || !vp->model.valid) return;
+        KisView *v = mwGuard->activeView();
+        KisViewManager *m = mwGuard->viewManager();
+        if (!v || !v->image() || !m) return;
+        KisImageSP imgSp = v->image();
+
+        KisSelectionSP activeSel = m->selection();
+        if (!activeSel) activeSel = imgSp->globalSelection();
+        QRect target = imgSp->bounds();
+        bool clipped = false;
+        if (activeSel) {
+            const QRect sr = activeSel->selectedExactRect().intersected(imgSp->bounds());
+            if (sr.width() >= 16 && sr.height() >= 16) {
+                target = sr;
+                clipped = true;
+            }
+        }
+        if (target.isEmpty()) return;
+
+        const QImage stampImg = vp->captureBlueDraft(target.size());
+        d->accept();
+        if (stampImg.isNull()) return;
+
+        KisPaintLayerSP layer = new KisPaintLayer(imgSp, i18n("Rascunho azul — Modelo 3D"), OPACITY_OPAQUE_U8);
+        if (clipped) {
+            KisPaintDeviceSP tmp = new KisPaintDevice(imgSp->colorSpace());
+            tmp->convertFromQImage(stampImg, nullptr, target.x(), target.y());
+            KisPainter painter(layer->paintDevice(), activeSel);
+            painter.bitBlt(target.x(), target.y(), tmp, target.x(), target.y(), target.width(), target.height());
+            painter.end();
+        } else {
+            layer->paintDevice()->convertFromQImage(stampImg, nullptr, target.x(), target.y());
+        }
+
+        KisNodeSP active = m->activeNode();
+        KisNodeSP parent = (active && active->parent()) ? active->parent() : KisNodeSP(imgSp->root());
+        KisNodeSP above = (active && active->parent()) ? active : parent->lastChild();
+        KisNodeCommandsAdapter adapter(m);
+        adapter.addNode(layer, parent, above);
+        showToast(mwGuard, i18n("Modelo 3D aplicado em rascunho azul (ignorado ao exportar)"));
+    });
+
+    // Carrega o modelo Masculino assim que o diálogo abrir
+    QTimer::singleShot(0, d, [loadBundled]() {
+        loadBundled(QStringLiteral("Male_Base_Rigged.glb"), QStringLiteral("Masculino"));
+    });
     d->open();
 }
 
