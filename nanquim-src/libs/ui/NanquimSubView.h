@@ -79,16 +79,18 @@ public:
             return;
         }
         QImage img = mirrorH ? m_src.mirrored(true, false) : m_src;
+        const bool hasAlpha = img.hasAlphaChannel();
         if (grayscale) {
-            img = img.convertToFormat(QImage::Format_ARGB32);
+            img = img.convertToFormat(hasAlpha ? QImage::Format_ARGB32 : QImage::Format_RGB32);
             for (int y = 0; y < img.height(); ++y) {
                 QRgb *row = reinterpret_cast<QRgb*>(img.scanLine(y));
                 for (int x = 0; x < img.width(); ++x) {
-                    const int a = qAlpha(row[x]);
                     const int g = qGray(row[x]);
-                    row[x] = qRgba(g, g, g, a);
+                    row[x] = hasAlpha ? qRgba(g, g, g, qAlpha(row[x])) : qRgb(g, g, g);
                 }
             }
+        } else if (!hasAlpha && img.format() != QImage::Format_RGB32) {
+            img = img.convertToFormat(QImage::Format_RGB32);
         }
         m_display = img;
         update();
