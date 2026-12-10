@@ -67,8 +67,70 @@ enum HandPose {
     HandFist = 1,
     HandPoint = 2,
     HandHold = 3,
-    HandOpen = 4
+    HandOpen = 4,
+    HandPeace = 5
 };
+
+struct HandState {
+    int preset = HandRelaxed;
+    // Curvatura individual dos 4 dedos (0 = reto, 1 = fechado): [0]=indicador, [1]=médio, [2]=anelar, [3]=mínimo
+    float fingerCurl[4] = {0.22f, 0.26f, 0.30f, 0.35f};
+    float spread = 0.08f;       // -0.20 (unidos) .. 1.0 (leque aberto)
+    float thumbOppose = 0.28f;  // 0..1 (rotação da base do polegar sobre a palma)
+    float thumbCurl = 0.20f;    // 0..1 (dobra das falanges do polegar)
+    float wristTwistDeg = 0.0f; // -90..+90 (pronação / supinação do punho)
+
+    float averageFingerCurl() const
+    {
+        return 0.25f * (fingerCurl[0] + fingerCurl[1] + fingerCurl[2] + fingerCurl[3]);
+    }
+};
+
+inline HandState handPreset(HandPose hp)
+{
+    HandState h;
+    h.preset = int(hp);
+    switch (hp) {
+    case HandFist:
+        h.fingerCurl[0] = 0.96f; h.fingerCurl[1] = 1.00f; h.fingerCurl[2] = 1.00f; h.fingerCurl[3] = 0.98f;
+        h.spread = -0.10f;
+        h.thumbOppose = 0.95f;
+        h.thumbCurl = 0.85f;
+        break;
+    case HandPoint:
+        h.fingerCurl[0] = 0.04f; h.fingerCurl[1] = 0.95f; h.fingerCurl[2] = 0.98f; h.fingerCurl[3] = 0.98f;
+        h.spread = 0.05f;
+        h.thumbOppose = 0.88f;
+        h.thumbCurl = 0.72f;
+        break;
+    case HandHold:
+        h.fingerCurl[0] = 0.62f; h.fingerCurl[1] = 0.66f; h.fingerCurl[2] = 0.70f; h.fingerCurl[3] = 0.74f;
+        h.spread = 0.06f;
+        h.thumbOppose = 0.78f;
+        h.thumbCurl = 0.45f;
+        break;
+    case HandOpen:
+        h.fingerCurl[0] = 0.02f; h.fingerCurl[1] = 0.02f; h.fingerCurl[2] = 0.02f; h.fingerCurl[3] = 0.03f;
+        h.spread = 0.65f;
+        h.thumbOppose = 0.10f;
+        h.thumbCurl = 0.05f;
+        break;
+    case HandPeace:
+        h.fingerCurl[0] = 0.03f; h.fingerCurl[1] = 0.05f; h.fingerCurl[2] = 0.96f; h.fingerCurl[3] = 0.98f;
+        h.spread = 0.35f;
+        h.thumbOppose = 0.90f;
+        h.thumbCurl = 0.78f;
+        break;
+    case HandRelaxed:
+    default:
+        h.fingerCurl[0] = 0.22f; h.fingerCurl[1] = 0.26f; h.fingerCurl[2] = 0.30f; h.fingerCurl[3] = 0.36f;
+        h.spread = 0.08f;
+        h.thumbOppose = 0.28f;
+        h.thumbCurl = 0.20f;
+        break;
+    }
+    return h;
+}
 
 enum HandleId {
     HHead = 0,
@@ -151,8 +213,8 @@ struct PoseParams {
     QVector3D headRot;
     QVector3D pelvisShift; // deslocamento vertical/lateral (ex.: agachar/sentar)
 
-    HandPose handPoseL = HandRelaxed;
-    HandPose handPoseR = HandRelaxed;
+    HandState handL = handPreset(HandRelaxed);
+    HandState handR = handPreset(HandRelaxed);
 
     // 3 controles simples de proporção
     float headScale = 1.0f;      // 0.80..1.25 (~8,5 a 6,5 cabeças)
@@ -163,8 +225,8 @@ struct PoseParams {
     {
         handOffsetL = handOffsetR = footOffsetL = footOffsetR = QVector3D();
         pelvisRot = chestRot = headRot = pelvisShift = QVector3D();
-        handPoseL = HandRelaxed;
-        handPoseR = HandRelaxed;
+        handL = handPreset(HandRelaxed);
+        handR = handPreset(HandRelaxed);
     }
 
     void mirrorPose()
@@ -181,7 +243,7 @@ struct PoseParams {
         chestRot = flipRot(chestRot);
         headRot = flipRot(headRot);
         pelvisShift = flipX(pelvisShift);
-        std::swap(handPoseL, handPoseR);
+        std::swap(handL, handR);
     }
 };
 
@@ -196,8 +258,8 @@ inline PoseParams posePreset(int id)
         p.handOffsetL = QVector3D(-0.10f, -0.06f, 0.06f);
         p.handOffsetR = QVector3D(0.14f, 0.05f, 0.10f);
         p.footOffsetR = QVector3D(0.06f, 0.0f, 0.14f);
-        p.handPoseL = HandRelaxed;
-        p.handPoseR = HandRelaxed;
+        p.handL = handPreset(HandRelaxed);
+        p.handR = handPreset(HandRelaxed);
         return p;
     }
     if (id == 2) {
@@ -210,8 +272,8 @@ inline PoseParams posePreset(int id)
         p.footOffsetL = QVector3D(-0.04f, 0.20f, -0.40f);
         p.footOffsetR = QVector3D(0.04f, 0.24f, 0.42f);
         p.pelvisShift = QVector3D(0.0f, -0.10f, 0.0f);
-        p.handPoseL = HandFist;
-        p.handPoseR = HandFist;
+        p.handL = handPreset(HandFist);
+        p.handR = handPreset(HandFist);
         return p;
     }
     if (id == 3) {
@@ -224,8 +286,9 @@ inline PoseParams posePreset(int id)
         p.footOffsetR = QVector3D(-0.04f, 0.0f, 0.32f);
         p.footOffsetL = QVector3D(0.08f, 0.0f, -0.28f);
         p.pelvisShift = QVector3D(0.0f, -0.12f, 0.0f);
-        p.handPoseR = HandFist;
-        p.handPoseL = HandFist;
+        p.handR = handPreset(HandFist);
+        p.handR.wristTwistDeg = 45.0f;
+        p.handL = handPreset(HandFist);
         return p;
     }
     if (id == 4) {
@@ -238,8 +301,8 @@ inline PoseParams posePreset(int id)
         p.footOffsetL = QVector3D(-0.02f, 0.0f, 0.24f);
         p.footOffsetR = QVector3D(0.04f, 0.0f, -0.20f);
         p.pelvisShift = QVector3D(0.0f, -0.09f, 0.0f);
-        p.handPoseL = HandFist;
-        p.handPoseR = HandFist;
+        p.handL = handPreset(HandFist);
+        p.handR = handPreset(HandFist);
         return p;
     }
     if (id == 5) {
@@ -252,8 +315,8 @@ inline PoseParams posePreset(int id)
         p.footOffsetL = QVector3D(-0.05f, 0.0f, 0.38f);
         p.footOffsetR = QVector3D(0.05f, 0.0f, 0.36f);
         p.pelvisShift = QVector3D(0.0f, -0.44f, 0.0f);
-        p.handPoseL = HandRelaxed;
-        p.handPoseR = HandRelaxed;
+        p.handL = handPreset(HandRelaxed);
+        p.handR = handPreset(HandRelaxed);
         return p;
     }
     // 0: Neutro / A-pose natural
@@ -710,46 +773,134 @@ public:
                          bindFootR + pp.footOffsetR, QVector3D(-0.12f, 0.10f, 1.0f));
         }
 
-        // 5. Poses de mão (5 dedos x 3 falanges)
-        auto applyHand = [&](int handNode, const int fingers[5][3], HandPose hp, float sideSign) {
+        // 5. Sistema anatômico das mãos: giro do punho, base ortonormal da palma, 4 dedos (leque + dobra) e polegar (oposição + dobra)
+        auto applyHand = [&](int lowerArmNode, int handNode, const int fingers[5][3], const HandState &hs, float sideSign) {
             if (handNode < 0) return;
-            float curls[5] = {15.0f, 22.0f, 26.0f, 30.0f, 34.0f}; // Relaxed
-            if (hp == HandFist) {
-                curls[0] = 48.0f; curls[1] = 82.0f; curls[2] = 86.0f; curls[3] = 88.0f; curls[4] = 88.0f;
-            } else if (hp == HandPoint) {
-                curls[0] = 45.0f; curls[1] = 4.0f;  curls[2] = 82.0f; curls[3] = 86.0f; curls[4] = 86.0f;
-            } else if (hp == HandHold) {
-                curls[0] = 36.0f; curls[1] = 56.0f; curls[2] = 60.0f; curls[3] = 64.0f; curls[4] = 66.0f;
-            } else if (hp == HandOpen) {
-                curls[0] = 0.0f;  curls[1] = 0.0f;  curls[2] = 0.0f;  curls[3] = 0.0f;  curls[4] = 0.0f;
+
+            // 5a. Pronação / supinação do punho ao redor do eixo real do antebraço
+            if (lowerArmNode >= 0 && std::abs(hs.wristTwistDeg) > 0.2f) {
+                QVector3D forearmAxis = nodeWorldPos(handNode) - nodeWorldPos(lowerArmNode);
+                if (forearmAxis.lengthSquared() > 1e-6f) {
+                    forearmAxis.normalize();
+                    rotateAroundPivot(handNode, QQuaternion::fromAxisAndAngle(forearmAxis, hs.wristTwistDeg * sideSign));
+                }
             }
-            // Direção aproximada da palma em espaço-mundo usando a rotação atual da mão
+
+            // 5b. Base ortonormal real da palma em espaço-mundo (calculada a partir dos ossos posados)
+            const QVector3D pHand = nodeWorldPos(handNode);
             const QMatrix4x4 handDelta = nodes[handNode].worldPosed * nodes[handNode].worldBind.inverted();
-            const QVector3D palmIn = handDelta.mapVector(QVector3D(-sideSign, 0.0f, 0.25f)).normalized();
-            for (int f = 0; f < 5; ++f) {
-                const float deg = curls[f];
-                if (deg < 0.5f) continue;
+
+            QVector3D palmDir;
+            if (fingers[2][0] >= 0) {
+                palmDir = nodeWorldPos(fingers[2][0]) - pHand;
+            } else if (fingers[1][0] >= 0) {
+                palmDir = nodeWorldPos(fingers[1][0]) - pHand;
+            } else {
+                palmDir = handDelta.mapVector(QVector3D(0.0f, -1.0f, 0.0f));
+            }
+            if (palmDir.lengthSquared() < 1e-6f) return;
+            palmDir.normalize();
+
+            QVector3D across; // aponta do mínimo (pinky) para o indicador (index)
+            if (fingers[1][0] >= 0 && fingers[4][0] >= 0) {
+                across = nodeWorldPos(fingers[1][0]) - nodeWorldPos(fingers[4][0]);
+            } else {
+                across = handDelta.mapVector(QVector3D(0.0f, 0.0f, 1.0f));
+            }
+            if (across.lengthSquared() < 1e-6f) return;
+            across.normalize();
+
+            // Normal apontando para DENTRO da palma (verificada para mão esq. e dir.)
+            QVector3D palmIn = (sideSign > 0.0f)
+                ? QVector3D::crossProduct(palmDir, across)
+                : QVector3D::crossProduct(across, palmDir);
+            if (palmIn.lengthSquared() < 1e-6f) return;
+            palmIn.normalize();
+
+            // Re-ortogonaliza 'across' para formar base perfeita {palmDir, across, palmIn}
+            across = (sideSign > 0.0f)
+                ? QVector3D::crossProduct(palmIn, palmDir)
+                : QVector3D::crossProduct(palmDir, palmIn);
+            across.normalize();
+
+            // 5c. Os 4 dedos (index=1, middle=2, ring=3, pinky=4)
+            const float spreadWeights[4] = { +1.00f, +0.20f, -0.45f, -1.15f };
+            const bool isPeaceV = (hs.fingerCurl[0] < 0.25f && hs.fingerCurl[1] < 0.25f
+                                   && hs.fingerCurl[2] > 0.65f && hs.fingerCurl[3] > 0.65f);
+            for (int i = 0; i < 4; ++i) {
+                const int f = i + 1;
+                const int n0 = fingers[f][0];
+                if (n0 < 0) continue;
+
+                // Abertura em leque (abdução/adução) apenas na junta base (MCP)
+                float spreadDeg = hs.spread * 16.0f * spreadWeights[i];
+                if (isPeaceV) {
+                    if (i == 0) spreadDeg += 13.0f;
+                    else if (i == 1) spreadDeg -= 9.0f;
+                }
+                if (std::abs(spreadDeg) > 0.2f) {
+                    rotateAroundPivot(n0, QQuaternion::fromAxisAndAngle(palmIn * sideSign, spreadDeg));
+                }
+
+                // Eixo de dobradiça (flexão) fixo por dedo após o spread — nunca degenera em k=1,2!
+                QVector3D fDir0 = palmDir;
+                if (fingers[f][1] >= 0) {
+                    const QVector3D d = nodeWorldPos(fingers[f][1]) - nodeWorldPos(n0);
+                    if (d.lengthSquared() > 1e-6f) fDir0 = d.normalized();
+                }
+                QVector3D flexAxis = QVector3D::crossProduct(fDir0, palmIn);
+                if (flexAxis.lengthSquared() < 1e-6f) continue;
+                flexAxis.normalize();
+
+                const float curl = qBound(0.0f, hs.fingerCurl[i], 1.15f);
+                if (curl < 0.005f) continue;
+                // Ângulos anatômicos de flexão (MCP=86°, PIP=102°, DIP=74° em 100% -> punho cerrado limpo)
+                const float phalanxDeg[3] = { curl * 86.0f, curl * 102.0f, curl * 74.0f };
                 for (int k = 0; k < 3; ++k) {
                     const int fn = fingers[f][k];
                     if (fn < 0) continue;
-                    QVector3D fDir;
-                    if (k < 2 && fingers[f][k + 1] >= 0) {
-                        fDir = (nodeWorldPos(fingers[f][k + 1]) - nodeWorldPos(fn)).normalized();
-                    } else if (k > 0 && fingers[f][k - 1] >= 0) {
-                        fDir = (nodeWorldPos(fn) - nodeWorldPos(fingers[f][k - 1])).normalized();
-                    } else {
-                        fDir = handDelta.mapVector(QVector3D(0.0f, -1.0f, 0.0f)).normalized();
+                    rotateAroundPivot(fn, QQuaternion::fromAxisAndAngle(flexAxis, phalanxDeg[k]));
+                }
+            }
+
+            // 5d. Polegar anatômico (f = 0): oposição na base (CMC) + flexão limpa (MCP/IP) sobre a frente do punho
+            const int t0 = fingers[0][0];
+            const int t1 = fingers[0][1];
+            const int t2 = fingers[0][2];
+            if (t0 >= 0) {
+                const float opp = qBound(0.0f, hs.thumbOppose, 1.15f);
+                const float tCurl = qBound(0.0f, hs.thumbCurl, 1.15f);
+
+                // Base (CMC): gira o polegar da lateral (+across) para frente da palma (oposição)
+                // e inclina levemente para o lado palmar para apoiar sobre os dedos dobrados
+                if (opp > 0.005f) {
+                    const QQuaternion qOpp = QQuaternion::fromAxisAndAngle(palmDir * sideSign, opp * 62.0f);
+                    const QQuaternion qPalmar = QQuaternion::fromAxisAndAngle(across * (-sideSign), opp * 22.0f);
+                    rotateAroundPivot(t0, qOpp * qPalmar);
+                }
+
+                // Falanges (MCP e IP): dobram na direção da frente dos dedos dobrados (-across + palmIn)
+                if (tCurl > 0.005f && t1 >= 0) {
+                    QVector3D thumbDir = (t2 >= 0)
+                        ? (nodeWorldPos(t2) - nodeWorldPos(t1))
+                        : (nodeWorldPos(t1) - nodeWorldPos(t0));
+                    if (thumbDir.lengthSquared() > 1e-6f) {
+                        thumbDir.normalize();
+                        const QVector3D thumbTarget = (-across * 0.85f + palmIn * 0.52f).normalized();
+                        QVector3D thumbFlexAxis = QVector3D::crossProduct(thumbDir, thumbTarget);
+                        if (thumbFlexAxis.lengthSquared() > 1e-6f) {
+                            thumbFlexAxis.normalize();
+                            rotateAroundPivot(t1, QQuaternion::fromAxisAndAngle(thumbFlexAxis, tCurl * 48.0f));
+                            if (t2 >= 0) {
+                                rotateAroundPivot(t2, QQuaternion::fromAxisAndAngle(thumbFlexAxis, tCurl * 62.0f));
+                            }
+                        }
                     }
-                    QVector3D axis = QVector3D::crossProduct(fDir, palmIn);
-                    if (axis.lengthSquared() < 1e-5f) continue;
-                    axis.normalize();
-                    const float w = (k == 0) ? 0.85f : (k == 1 ? 1.0f : 0.75f);
-                    rotateAroundPivot(fn, QQuaternion::fromAxisAndAngle(axis, deg * w));
                 }
             }
         };
-        applyHand(rig.handL, rig.fingersL, pp.handPoseL, +1.0f);
-        applyHand(rig.handR, rig.fingersR, pp.handPoseR, -1.0f);
+        applyHand(rig.lowerArmL, rig.handL, rig.fingersL, pp.handL, +1.0f);
+        applyHand(rig.lowerArmR, rig.handR, rig.fingersR, pp.handR, -1.0f);
 
         // 6. Auto-aterramento: pousa o pé mais baixo em Y = 0
         const float minFootY = qMin(nodeWorldPos(rig.footL).y(), nodeWorldPos(rig.footR).y()) - 0.085f;

@@ -16366,8 +16366,7 @@ void showModel3dStudioSheet(KisMainWindow *mw)
 
     QPointer<KisMainWindow> mwGuard(mw);
     auto syncRigFn = std::make_shared<std::function<void()>>();
-    auto handLGroupPtr = std::make_shared<QPointer<QButtonGroup>>();
-    auto handRGroupPtr = std::make_shared<QPointer<QButtonGroup>>();
+    auto syncHandUiFn = std::make_shared<std::function<void()>>();
 
     auto loadBundled = [vp, mwGuard, syncRigFn](const QString &fileName, const QString &title) {
         const QString p = NanquimModel3d::resolveBundledModelPath(fileName);
@@ -16474,7 +16473,7 @@ void showModel3dStudioSheet(KisMainWindow *mw)
         for (int i = 0; i < 6; ++i) {
             QPushButton *pb = nqButton(i18n(poseNames[i]), poseTabWidget);
             pb->setStyleSheet(QStringLiteral("padding: 0 8px; min-height: 38px; font-size: 12px;"));
-            QObject::connect(pb, &QPushButton::clicked, d, [vp, i, handLGroupPtr, handRGroupPtr]() {
+            QObject::connect(pb, &QPushButton::clicked, d, [vp, i, syncHandUiFn]() {
                 const float hs = vp->pose.headScale;
                 const float ss = vp->pose.shoulderScale;
                 const float ls = vp->pose.legScale;
@@ -16487,12 +16486,7 @@ void showModel3dStudioSheet(KisMainWindow *mw)
                     vp->pitchDeg = 4.0f;
                     vp->focalMm = 24.0f;
                 }
-                if (*handLGroupPtr) {
-                    if (QAbstractButton *b = (*handLGroupPtr)->button(int(vp->pose.handPoseL))) b->setChecked(true);
-                }
-                if (*handRGroupPtr) {
-                    if (QAbstractButton *b = (*handRGroupPtr)->button(int(vp->pose.handPoseR))) b->setChecked(true);
-                }
+                if (*syncHandUiFn) (*syncHandUiFn)();
                 vp->applyPoseAndUpload();
             });
             pg->addWidget(pb, i / 3, i % 3);
@@ -16505,12 +16499,14 @@ void showModel3dStudioSheet(KisMainWindow *mw)
         QPushButton *rstBtn = nqButton(i18n("Zerar pose"), poseTabWidget);
         mirBtn->setStyleSheet(QStringLiteral("min-height: 36px; font-size: 12px;"));
         rstBtn->setStyleSheet(QStringLiteral("min-height: 36px; font-size: 12px;"));
-        QObject::connect(mirBtn, &QPushButton::clicked, d, [vp]() {
+        QObject::connect(mirBtn, &QPushButton::clicked, d, [vp, syncHandUiFn]() {
             vp->pose.mirrorPose();
+            if (*syncHandUiFn) (*syncHandUiFn)();
             vp->applyPoseAndUpload();
         });
-        QObject::connect(rstBtn, &QPushButton::clicked, d, [vp]() {
+        QObject::connect(rstBtn, &QPushButton::clicked, d, [vp, syncHandUiFn]() {
             vp->pose.resetPoseOnly();
+            if (*syncHandUiFn) (*syncHandUiFn)();
             vp->applyPoseAndUpload();
         });
         poseActs->addWidget(mirBtn, 1);
@@ -16518,25 +16514,161 @@ void showModel3dStudioSheet(KisMainWindow *mw)
         l->addLayout(poseActs);
 
         l->addWidget(nqDivider(poseTabWidget));
-        l->addWidget(nqLabel(i18n("Mão esquerda"), "nqSmall", poseTabWidget));
-        QButtonGroup *handLGroup = new QButtonGroup(poseTabWidget);
-        *handLGroupPtr = handLGroup;
-        l->addLayout(chipRow(poseTabWidget, handLGroup, {
-            i18n("Relax."), i18n("Punho"), i18n("Apontar"), i18n("Segurar"), i18n("Aberta")
+
+        // ---- Sistema intrínseco das mãos ----
+        QHBoxLayout *handHdr = new QHBoxLayout();
+        handHdr->setSpacing(6);
+        handHdr->addWidget(nqLabel(i18n("Controle das mãos"), "nqItem", poseTabWidget));
+        handHdr->addStretch(1);
+        QPushButton *copyHandBtn = nqButton(i18n("Copiar p/ outra ⇄"), poseTabWidget);
+        copyHandBtn->setStyleSheet(QStringLiteral("padding: 0 8px; min-height: 30px; font-size: 11px;"));
+        handHdr->addWidget(copyHandBtn);
+        l->addLayout(handHdr);
+
+        auto activeHand = std::make_shared<int>(0); // 0 = Esquerda, 1 = Direita
+        QButtonGroup *handSideGroup = new QButtonGroup(poseTabWidget);
+        l->addLayout(chipRow(poseTabWidget, handSideGroup, {
+            i18n("Mão esquerda"), i18n("Mão direita")
         }, 0));
-        QObject::connect(handLGroup, &QButtonGroup::idClicked, d, [vp](int id) {
-            vp->pose.handPoseL = static_cast<NanquimModel3d::HandPose>(qBound(0, id, 4));
+
+        // 6 presets anatômicos de mão em grade 3x2
+        QButtonGroup *handPresetGroup = new QButtonGroup(poseTabWidget);
+        handPresetGroup->setExclusive(true);
+        QGridLayout *hpGrid = new QGridLayout();
+        hpGrid->setSpacing(6);
+        const QStringList hpLabels = {
+            i18n("Relaxada"), i18n("Punho"), i18n("Apontar"),
+            i18n("Segurar"),  i18n("Aberta"), i18n("Paz (V)")
+        };
+        for (int i = 0; i < hpLabels.size(); ++i) {
+            QPushButton *b = new QPushButton(hpLabels[i], poseTabWidget);
+            b->setCheckable(true);
+            b->setObjectName(QStringLiteral("nqChip"));
+            b->setStyleSheet(QStringLiteral("padding: 0 6px; min-height: 34px; font-size: 12px;"));
+            if (i == 0) b->setChecked(true);
+            handPresetGroup->addButton(b, i);
+            hpGrid->addWidget(b, i / 3, i % 3);
+        }
+        l->addLayout(hpGrid);
+
+        // 5 sliders finos da mão selecionada
+        auto addHandSlider = [&](const QString &lbl, int mn, int mx, int defVal, const QString &unit,
+                                 QSlider *&outS, QLabel *&outV) {
+            QHBoxLayout *r = new QHBoxLayout();
+            r->setSpacing(6);
+            QLabel *tl = nqLabel(lbl, "nqSmall", poseTabWidget);
+            tl->setFixedWidth(92);
+            outS = new QSlider(Qt::Horizontal, poseTabWidget);
+            outS->setRange(mn, mx);
+            outS->setValue(defVal);
+            outS->setProperty("nanquimSliderUnit", unit);
+            outV = nqLabel(QStringLiteral("%1%2").arg(defVal).arg(unit), "nqSmall", poseTabWidget);
+            outV->setFixedWidth(42);
+            outV->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+            r->addWidget(tl);
+            r->addWidget(outS, 1);
+            r->addWidget(outV);
+            l->addLayout(r);
+        };
+
+        QSlider *slFingers = nullptr, *slSpread = nullptr, *slThumbOpp = nullptr, *slThumbCurl = nullptr, *slWrist = nullptr;
+        QLabel  *vlFingers = nullptr, *vlSpread = nullptr, *vlThumbOpp = nullptr, *vlThumbCurl = nullptr, *vlWrist = nullptr;
+        addHandSlider(i18n("Fechar dedos"),   0, 100, 28, QStringLiteral("%"), slFingers,   vlFingers);
+        addHandSlider(i18n("Abrir leque"),  -20, 100,  8, QStringLiteral("%"), slSpread,    vlSpread);
+        addHandSlider(i18n("Polegar (base)"), 0, 100, 28, QStringLiteral("%"), slThumbOpp,  vlThumbOpp);
+        addHandSlider(i18n("Polegar (dobra)"),0, 100, 20, QStringLiteral("%"), slThumbCurl, vlThumbCurl);
+        addHandSlider(i18n("Giro punho"),   -90,  90,  0, QStringLiteral("°"), slWrist,     vlWrist);
+
+        QPointer<QButtonGroup> hpGroupGuard(handPresetGroup);
+        QPointer<QSlider> sFin(slFingers), sSpr(slSpread), sTOpp(slThumbOpp), sTCurl(slThumbCurl), sWri(slWrist);
+        QPointer<QLabel>  vFin(vlFingers), vSpr(vlSpread), vTOpp(vlThumbOpp), vTCurl(vlThumbCurl), vWri(vlWrist);
+
+        *syncHandUiFn = [vp, activeHand, hpGroupGuard, sFin, sSpr, sTOpp, sTCurl, sWri,
+                         vFin, vSpr, vTOpp, vTCurl, vWri]() {
+            if (!vp) return;
+            const NanquimModel3d::HandState &h = (*activeHand == 0) ? vp->pose.handL : vp->pose.handR;
+            if (hpGroupGuard) {
+                if (QAbstractButton *b = hpGroupGuard->button(qBound(0, h.preset, 5))) {
+                    const QSignalBlocker blk(hpGroupGuard);
+                    b->setChecked(true);
+                }
+            }
+            auto setSl = [](const QPointer<QSlider> &s, const QPointer<QLabel> &v, int val, const QString &u) {
+                if (s) {
+                    const QSignalBlocker blk(s);
+                    s->setValue(val);
+                }
+                if (v) v->setText(QStringLiteral("%1%2").arg(val).arg(u));
+            };
+            setSl(sFin,   vFin,   qRound(h.averageFingerCurl() * 100.0f), QStringLiteral("%"));
+            setSl(sSpr,   vSpr,   qRound(h.spread * 100.0f),              QStringLiteral("%"));
+            setSl(sTOpp,  vTOpp,  qRound(h.thumbOppose * 100.0f),         QStringLiteral("%"));
+            setSl(sTCurl, vTCurl, qRound(h.thumbCurl * 100.0f),           QStringLiteral("%"));
+            setSl(sWri,   vWri,   qRound(h.wristTwistDeg),                QStringLiteral("°"));
+        };
+
+        QObject::connect(handSideGroup, &QButtonGroup::idClicked, d, [activeHand, syncHandUiFn](int id) {
+            *activeHand = (id == 1) ? 1 : 0;
+            if (*syncHandUiFn) (*syncHandUiFn)();
+        });
+
+        QObject::connect(copyHandBtn, &QPushButton::clicked, d, [vp, activeHand, mwGuard]() {
+            if (!vp) return;
+            if (*activeHand == 0) vp->pose.handR = vp->pose.handL;
+            else vp->pose.handL = vp->pose.handR;
+            vp->applyPoseAndUpload();
+            if (mwGuard) showToast(mwGuard, i18n("Pose da mão copiada para o outro lado"));
+        });
+
+        QObject::connect(handPresetGroup, &QButtonGroup::idClicked, d, [vp, activeHand, syncHandUiFn](int id) {
+            if (!vp) return;
+            NanquimModel3d::HandState &h = (*activeHand == 0) ? vp->pose.handL : vp->pose.handR;
+            const float keepWrist = h.wristTwistDeg;
+            h = NanquimModel3d::handPreset(static_cast<NanquimModel3d::HandPose>(qBound(0, id, 5)));
+            h.wristTwistDeg = keepWrist;
+            if (*syncHandUiFn) (*syncHandUiFn)();
             vp->applyPoseAndUpload();
         });
 
-        l->addWidget(nqLabel(i18n("Mão direita"), "nqSmall", poseTabWidget));
-        QButtonGroup *handRGroup = new QButtonGroup(poseTabWidget);
-        *handRGroupPtr = handRGroup;
-        l->addLayout(chipRow(poseTabWidget, handRGroup, {
-            i18n("Relax."), i18n("Punho"), i18n("Apontar"), i18n("Segurar"), i18n("Aberta")
-        }, 0));
-        QObject::connect(handRGroup, &QButtonGroup::idClicked, d, [vp](int id) {
-            vp->pose.handPoseR = static_cast<NanquimModel3d::HandPose>(qBound(0, id, 4));
+        QObject::connect(slFingers, &QSlider::valueChanged, d, [vp, activeHand, vFin](int val) {
+            if (!vp) return;
+            NanquimModel3d::HandState &h = (*activeHand == 0) ? vp->pose.handL : vp->pose.handR;
+            const float c = val / 100.0f;
+            // Cascata natural: indicador levemente menos fechado que mínimo, salvo em 0% ou 100%
+            const float edge = 1.0f - std::abs(2.0f * c - 1.0f);
+            h.fingerCurl[0] = qBound(0.0f, c - 0.05f * edge, 1.0f);
+            h.fingerCurl[1] = qBound(0.0f, c,                1.0f);
+            h.fingerCurl[2] = qBound(0.0f, c + 0.03f * edge, 1.0f);
+            h.fingerCurl[3] = qBound(0.0f, c + 0.06f * edge, 1.0f);
+            if (vFin) vFin->setText(QStringLiteral("%1%").arg(val));
+            vp->applyPoseAndUpload();
+        });
+        QObject::connect(slSpread, &QSlider::valueChanged, d, [vp, activeHand, vSpr](int val) {
+            if (!vp) return;
+            NanquimModel3d::HandState &h = (*activeHand == 0) ? vp->pose.handL : vp->pose.handR;
+            h.spread = val / 100.0f;
+            if (vSpr) vSpr->setText(QStringLiteral("%1%").arg(val));
+            vp->applyPoseAndUpload();
+        });
+        QObject::connect(slThumbOpp, &QSlider::valueChanged, d, [vp, activeHand, vTOpp](int val) {
+            if (!vp) return;
+            NanquimModel3d::HandState &h = (*activeHand == 0) ? vp->pose.handL : vp->pose.handR;
+            h.thumbOppose = val / 100.0f;
+            if (vTOpp) vTOpp->setText(QStringLiteral("%1%").arg(val));
+            vp->applyPoseAndUpload();
+        });
+        QObject::connect(slThumbCurl, &QSlider::valueChanged, d, [vp, activeHand, vTCurl](int val) {
+            if (!vp) return;
+            NanquimModel3d::HandState &h = (*activeHand == 0) ? vp->pose.handL : vp->pose.handR;
+            h.thumbCurl = val / 100.0f;
+            if (vTCurl) vTCurl->setText(QStringLiteral("%1%").arg(val));
+            vp->applyPoseAndUpload();
+        });
+        QObject::connect(slWrist, &QSlider::valueChanged, d, [vp, activeHand, vWri](int val) {
+            if (!vp) return;
+            NanquimModel3d::HandState &h = (*activeHand == 0) ? vp->pose.handL : vp->pose.handR;
+            h.wristTwistDeg = float(val);
+            if (vWri) vWri->setText(QStringLiteral("%1°").arg(val));
             vp->applyPoseAndUpload();
         });
 
