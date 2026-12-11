@@ -407,6 +407,10 @@ protected:
             return QStringLiteral("%1 px").arg(qRound(px));
         }
         const QString unit = sl->property("nanquimSliderUnit").toString();
+        const double scale = sl->property("nanquimSliderScale").toDouble();
+        if (scale > 0.0) {
+            return QStringLiteral("%1%2").arg(v * scale, 0, 'f', 1).arg(unit);
+        }
         if (!unit.isEmpty()) {
             return QStringLiteral("%1%2").arg(v).arg(unit);
         }
