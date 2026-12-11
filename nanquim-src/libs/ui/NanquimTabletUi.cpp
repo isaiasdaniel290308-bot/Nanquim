@@ -15627,32 +15627,37 @@ void showScene3dSheet(KisMainWindow *mw)
     vp->frameAspect = double(initRect.width()) / qMax(1, initRect.height());
     leftCol->addWidget(vp, 1);
 
+    auto syncCamUi = std::make_shared<std::function<void()>>();
+
     QHBoxLayout *dragBar = new QHBoxLayout();
     dragBar->setSpacing(6);
     QButtonGroup *dragGroup = new QButtonGroup(d);
     dragBar->addLayout(chipRow(d, dragGroup, {
-        i18n("Girar câmera"),
-        i18n("Mover câmera"),
+        i18n("Girar"),
+        i18n("Mover"),
         i18n("Arrastar bloco")
     }, 0));
     dragBar->addStretch(1);
 
-    auto addCamShot = [&](const QString &lbl, double yaw, double pitch, double eyeY) {
+    auto addCamShot = [&](const QString &lbl, double pitch, double focal, double fish, double roll) {
         QPushButton *b = nqButton(lbl, d);
-        b->setStyleSheet(QStringLiteral("padding: 0 10px; min-height: 36px; font-size: 12px;"));
-        QObject::connect(b, &QPushButton::clicked, d, [vp, yaw, pitch, eyeY]() {
-            vp->camera.yawDeg = yaw;
+        b->setStyleSheet(QStringLiteral("padding: 0 9px; min-height: 36px; font-size: 12px;"));
+        QObject::connect(b, &QPushButton::clicked, d, [vp, syncCamUi, pitch, focal, fish, roll]() {
             vp->camera.pitchDeg = pitch;
-            vp->camera.target.y = eyeY;
+            vp->camera.focalMm = focal;
+            vp->camera.fisheye = fish;
+            vp->camera.rollDeg = roll;
             vp->update();
+            if (*syncCamUi) (*syncCamUi)();
             if (vp->onCameraChanged) vp->onCameraChanged();
         });
         dragBar->addWidget(b);
     };
-    addCamShot(i18n("Olhos"),   32.0,   4.0, 1.55);
-    addCamShot(i18n("De cima"), 36.0,  28.0, 1.00);
-    addCamShot(i18n("De baixo"),26.0, -18.0, 1.85);
-    addCamShot(i18n("1 Ponto"),  0.0,   5.0, 1.50);
+    addCamShot(i18n("Olhos"),          4.0, 35.0, 0.00,   0.0);
+    addCamShot(i18n("Contra-pl."),   -26.0, 22.0, 0.00,   0.0);
+    addCamShot(i18n("Plongée"),       36.0, 24.0, 0.00,   0.0);
+    addCamShot(i18n("Olho de Peixe"),-14.0, 20.0, 0.82, -10.0);
+    addCamShot(i18n("Holandês"),     -12.0, 22.0, 0.24, -18.0);
     leftCol->addLayout(dragBar);
     body->addLayout(leftCol, 1);
 
@@ -15660,9 +15665,9 @@ void showScene3dSheet(KisMainWindow *mw)
         vp->tool = static_cast<NanquimScene3d::Scene3dViewport::DragTool>(qBound(0, id, 2));
     });
 
-    // --- Coluna direita: cenas prontas, lente, blocos e guias ---
+    // --- Coluna direita: cenas NY + clássicas, câmera/olho de peixe, blocos urbanos e guias ---
     QScrollArea *sideScroll = new QScrollArea(d);
-    sideScroll->setFixedWidth(366);
+    sideScroll->setFixedWidth(374);
     sideScroll->setWidgetResizable(true);
     sideScroll->setFrameShape(QFrame::NoFrame);
     sideScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -15672,46 +15677,140 @@ void showScene3dSheet(KisMainWindow *mw)
     QWidget *sideHost = new QWidget(sideScroll);
     QVBoxLayout *side = new QVBoxLayout(sideHost);
     side->setContentsMargins(2, 0, 8, 4);
-    side->setSpacing(10);
+    side->setSpacing(9);
     sideScroll->setWidget(sideHost);
     body->addWidget(sideScroll);
 
-    side->addWidget(nqLabel(i18n("Cena de partida"), "nqItem", sideHost));
     QButtonGroup *presetGroup = new QButtonGroup(sideHost);
-    side->addLayout(chipRow(sideHost, presetGroup, {
-        i18n("Quarto"), i18n("Rua"), i18n("Corredor"), i18n("Escada"), i18n("Treino")
-    }, 0));
+    presetGroup->setExclusive(true);
 
-    side->addWidget(nqLabel(i18n("Lente da câmera"), "nqItem", sideHost));
+    auto addPresetChip = [&](QGridLayout *grid, int row, int col, int id, const QString &lbl, bool checked) {
+        QPushButton *b = new QPushButton(lbl, sideHost);
+        b->setCheckable(true);
+        b->setObjectName(QStringLiteral("nqChip"));
+        b->setStyleSheet(QStringLiteral("padding: 0 6px; min-height: 34px; font-size: 12px;"));
+        if (checked) b->setChecked(true);
+        presetGroup->addButton(b, id);
+        grid->addWidget(b, row, col);
+    };
+
+    side->addWidget(nqLabel(i18n("Cenários de Cidade (Nova York)"), "nqItem", sideHost));
+    QGridLayout *nyGrid = new QGridLayout();
+    nyGrid->setSpacing(5);
+    addPresetChip(nyGrid, 0, 0, 5, i18n("Avenida NY"),   true);
+    addPresetChip(nyGrid, 0, 1, 6, i18n("Beco NY"),      false);
+    addPresetChip(nyGrid, 0, 2, 7, i18n("Rooftop NY"),   false);
+    addPresetChip(nyGrid, 1, 0, 8, i18n("Esquina NY"),   false);
+    addPresetChip(nyGrid, 1, 1, 9, i18n("Voo / Queda"),  false);
+    side->addLayout(nyGrid);
+
+    side->addWidget(nqLabel(i18n("Cenários clássicos"), "nqSmall", sideHost));
+    QGridLayout *clGrid = new QGridLayout();
+    clGrid->setSpacing(5);
+    addPresetChip(clGrid, 0, 0, 0, i18n("Quarto"),   false);
+    addPresetChip(clGrid, 0, 1, 1, i18n("Rua"),      false);
+    addPresetChip(clGrid, 0, 2, 2, i18n("Corredor"), false);
+    addPresetChip(clGrid, 1, 0, 3, i18n("Escada"),   false);
+    addPresetChip(clGrid, 1, 1, 4, i18n("Treino"),   false);
+    side->addLayout(clGrid);
+
+    side->addWidget(nqDivider(sideHost));
+    side->addWidget(nqLabel(i18n("Lente e Perspectiva"), "nqItem", sideHost));
     QButtonGroup *lensGroup = new QButtonGroup(sideHost);
     side->addLayout(chipRow(sideHost, lensGroup, {
-        i18n("24 mm Mangá"), i18n("35 mm Cinema"), i18n("50 mm Natural")
-    }, 0));
+        i18n("18 mm"), i18n("24 mm"), i18n("35 mm"), i18n("50 mm")
+    }, 1));
+
+    auto makeCamSlider = [&](const QString &lbl, int mn, int mx, int defVal, const QString &unit,
+                             QSlider *&outS, QLabel *&outV) {
+        QHBoxLayout *r = new QHBoxLayout();
+        r->setSpacing(6);
+        QLabel *tl = nqLabel(lbl, "nqSmall", sideHost);
+        tl->setFixedWidth(88);
+        outS = new QSlider(Qt::Horizontal, sideHost);
+        outS->setRange(mn, mx);
+        outS->setValue(defVal);
+        outS->setFocusPolicy(Qt::NoFocus);
+        outS->setProperty("nanquimSliderUnit", unit);
+        outV = nqLabel(QStringLiteral("%1%2").arg(defVal).arg(unit), "nqSmall", sideHost);
+        outV->setFixedWidth(44);
+        outV->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        r->addWidget(tl);
+        r->addWidget(outS, 1);
+        r->addWidget(outV);
+        side->addLayout(r);
+    };
+
+    QSlider *slFish = nullptr, *slRoll = nullptr;
+    QLabel  *vlFish = nullptr, *vlRoll = nullptr;
+    makeCamSlider(i18n("Olho de Peixe"), 0, 100, 0, QStringLiteral("%"), slFish, vlFish);
+    makeCamSlider(i18n("Giro câmera"), -45,  45, 0, QStringLiteral("°"), slRoll, vlRoll);
+
+    QPointer<QButtonGroup> lensGroupGuard(lensGroup);
+    QPointer<QSlider> sFishGuard(slFish), sRollGuard(slRoll);
+    QPointer<QLabel>  vFishGuard(vlFish), vRollGuard(vlRoll);
+    *syncCamUi = [vp, lensGroupGuard, sFishGuard, sRollGuard, vFishGuard, vRollGuard]() {
+        if (!vp) return;
+        const int fPct = qRound(vp->camera.fisheye * 100.0);
+        const int rDeg = qRound(vp->camera.rollDeg);
+        if (sFishGuard) { QSignalBlocker b(sFishGuard); sFishGuard->setValue(fPct); }
+        if (vFishGuard) vFishGuard->setText(QStringLiteral("%1%").arg(fPct));
+        if (sRollGuard) { QSignalBlocker b(sRollGuard); sRollGuard->setValue(rDeg); }
+        if (vRollGuard) vRollGuard->setText(QStringLiteral("%1°").arg(rDeg));
+        if (lensGroupGuard) {
+            int idx = 1;
+            if (vp->camera.focalMm <= 20.5) idx = 0;
+            else if (vp->camera.focalMm <= 29.0) idx = 1;
+            else if (vp->camera.focalMm <= 42.0) idx = 2;
+            else idx = 3;
+            if (QAbstractButton *lb = lensGroupGuard->button(idx)) {
+                QSignalBlocker b(lensGroupGuard);
+                lb->setChecked(true);
+            }
+        }
+    };
+
+    QObject::connect(slFish, &QSlider::valueChanged, d, [vp, vFishGuard](int v) {
+        vp->camera.fisheye = v / 100.0;
+        if (vFishGuard) vFishGuard->setText(QStringLiteral("%1%").arg(v));
+        vp->update();
+    });
+    QObject::connect(slRoll, &QSlider::valueChanged, d, [vp, vRollGuard](int v) {
+        vp->camera.rollDeg = double(v);
+        if (vRollGuard) vRollGuard->setText(QStringLiteral("%1°").arg(v));
+        vp->update();
+    });
 
     side->addWidget(nqDivider(sideHost));
 
-    // Adicionar / editar blocos
+    // Adicionar / editar blocos urbanos e clássicos
     QLabel *selTitle = nqLabel(i18n("Bloco selecionado"), "nqItem", sideHost);
     side->addWidget(selTitle);
 
     QGridLayout *addGrid = new QGridLayout();
-    addGrid->setSpacing(6);
+    addGrid->setSpacing(5);
     struct SpawnDef { const char *label; NanquimScene3d::ObjectKind kind; double w, h, dep; const char *name; };
     const SpawnDef spawns[] = {
-        {"+ Caixa",       NanquimScene3d::KindBox,      1.2, 1.0, 1.2, "Caixa"},
-        {"+ Parede/Vão",  NanquimScene3d::KindWallOpen, 3.2, 2.7, 0.18,"Parede"},
-        {"+ Escada",      NanquimScene3d::KindStairs,   1.8, 2.0, 2.8, "Escada"},
-        {"+ Coluna",      NanquimScene3d::KindCylinder, 0.35,3.2, 0.35,"Coluna"},
-        {"+ Telhado",     NanquimScene3d::KindRoof,     2.4, 1.1, 3.0, "Telhado"},
-        {"+ Escala 1,7m", NanquimScene3d::KindHuman,    0.45,1.70,0.28,"Escala 1,70m"},
+        {"+ Prédio NY",    NanquimScene3d::KindBuilding,   5.6, 16.0, 6.4, "Prédio NY"},
+        {"+ Esc. Incênd.", NanquimScene3d::KindFireEscape, 2.4, 10.5, 0.9, "Esc. incêndio"},
+        {"+ Cx. d'Água",   NanquimScene3d::KindWaterTower, 2.6,  5.6, 2.6, "Caixa d'água"},
+        {"+ Táxi",         NanquimScene3d::KindTaxi,       1.85, 1.50,4.4, "Táxi"},
+        {"+ Outdoor",      NanquimScene3d::KindBillboard,  4.0,  3.2, 0.24,"Outdoor"},
+        {"+ Escala 1,7m",  NanquimScene3d::KindHuman,      0.45, 1.70,0.28,"Escala 1,70m"},
+        {"+ Caixa",        NanquimScene3d::KindBox,        1.6,  1.2, 1.6, "Caixa"},
+        {"+ Parede/Vão",   NanquimScene3d::KindWallOpen,   3.2,  2.7, 0.18,"Parede"},
+        {"+ Escada",       NanquimScene3d::KindStairs,     1.8,  2.0, 2.8, "Escada"},
+        {"+ Poste/Col.",   NanquimScene3d::KindCylinder,   0.26, 4.8, 0.26,"Poste"},
+        {"+ Telhado",      NanquimScene3d::KindRoof,       2.6,  1.2, 3.2, "Telhado"},
     };
 
     auto syncInspector = std::make_shared<std::function<void()>>();
 
-    for (int i = 0; i < 6; ++i) {
+    constexpr int kSpawnCount = int(sizeof(spawns) / sizeof(spawns[0]));
+    for (int i = 0; i < kSpawnCount; ++i) {
         const SpawnDef sp = spawns[i];
         QPushButton *b = nqButton(i18n(sp.label), sideHost);
-        b->setStyleSheet(QStringLiteral("padding: 0 8px; min-height: 40px; font-size: 13px;"));
+        b->setStyleSheet(QStringLiteral("padding: 0 6px; min-height: 36px; font-size: 12px;"));
         QObject::connect(b, &QPushButton::clicked, d, [vp, sp, syncInspector]() {
             NanquimScene3d::SceneObject obj;
             obj.kind = sp.kind;
@@ -15734,9 +15833,9 @@ void showScene3dSheet(KisMainWindow *mw)
     QHBoxLayout *objActions = new QHBoxLayout();
     objActions->setSpacing(6);
     QPushButton *rotBtn = nqButton(i18n("Girar 45°"), sideHost);
-    rotBtn->setStyleSheet(QStringLiteral("min-height: 40px; padding: 0 12px; font-size: 13px;"));
+    rotBtn->setStyleSheet(QStringLiteral("min-height: 38px; padding: 0 12px; font-size: 12px;"));
     QPushButton *delBtn = nqButton(i18n("Apagar bloco"), sideHost, "nqDanger");
-    delBtn->setStyleSheet(QStringLiteral("min-height: 40px; padding: 0 12px; font-size: 13px;"));
+    delBtn->setStyleSheet(QStringLiteral("min-height: 38px; padding: 0 12px; font-size: 12px;"));
     objActions->addWidget(rotBtn, 1);
     objActions->addWidget(delBtn, 1);
     side->addLayout(objActions);
@@ -15760,10 +15859,10 @@ void showScene3dSheet(KisMainWindow *mw)
 
     QSlider *slW = nullptr, *slH = nullptr, *slD = nullptr, *slY = nullptr;
     QLabel *vlW = nullptr, *vlH = nullptr, *vlD = nullptr, *vlY = nullptr;
-    makeDimRow(i18n("Largura"),   15, 1200, slW, vlW);
-    makeDimRow(i18n("Altura"),    15, 1000, slH, vlH);
-    makeDimRow(i18n("Profund."),  15, 1200, slD, vlD);
-    makeDimRow(i18n("Elevação"),   0,  600, slY, vlY);
+    makeDimRow(i18n("Largura"),   15, 2000, slW, vlW);
+    makeDimRow(i18n("Altura"),    15, 3500, slH, vlH);
+    makeDimRow(i18n("Profund."),  15, 2000, slD, vlD);
+    makeDimRow(i18n("Elevação"),-800, 2800, slY, vlY);
 
     *syncInspector = [vp, selTitle, slW, slH, slD, slY, vlW, vlH, vlD, vlY, rotBtn, delBtn]() {
         const bool has = (vp->selectedIndex >= 0 && vp->selectedIndex < vp->objects.size());
@@ -15826,26 +15925,26 @@ void showScene3dSheet(KisMainWindow *mw)
         if (*syncInspector) (*syncInspector)();
     });
 
-    QObject::connect(presetGroup, &QButtonGroup::idClicked, d, [vp, lensGroup, syncInspector](int id) {
+    QObject::connect(presetGroup, &QButtonGroup::idClicked, d, [vp, syncInspector, syncCamUi](int id) {
         NanquimScene3d::loadPreset(id, vp->objects, vp->camera);
         vp->selectedIndex = vp->objects.isEmpty() ? -1 : 0;
-        if (QAbstractButton *lb = lensGroup->button(0)) lb->setChecked(true);
         vp->update();
         if (*syncInspector) (*syncInspector)();
+        if (*syncCamUi) (*syncCamUi)();
     });
 
     QObject::connect(lensGroup, &QButtonGroup::idClicked, d, [vp](int id) {
-        const double lenses[] = {24.0, 35.0, 50.0};
-        vp->camera.focalMm = lenses[qBound(0, id, 2)];
+        const double lenses[] = {18.0, 24.0, 35.0, 50.0};
+        vp->camera.focalMm = lenses[qBound(0, id, 3)];
         vp->update();
     });
 
     side->addWidget(nqDivider(sideHost));
     side->addWidget(nqLabel(i18n("Guias de perspectiva"), "nqItem", sideHost));
 
-    QCheckBox *chkHoriz = new QCheckBox(i18n("Linha do horizonte e pontos de fuga"), sideHost);
+    QCheckBox *chkHoriz = new QCheckBox(i18n("Linha do horizonte e pontos de fuga (5 PF no Olho de Peixe)"), sideHost);
     chkHoriz->setChecked(true);
-    QCheckBox *chkGrid = new QCheckBox(i18n("Grade de 1 metro no chão"), sideHost);
+    QCheckBox *chkGrid = new QCheckBox(i18n("Grade métrica no chão"), sideHost);
     chkGrid->setChecked(true);
     QCheckBox *chkSolid = new QCheckBox(i18n("Ocultar linhas de trás (sólido)"), sideHost);
     chkSolid->setChecked(true);
@@ -15860,6 +15959,7 @@ void showScene3dSheet(KisMainWindow *mw)
     side->addStretch(1);
 
     (*syncInspector)();
+    (*syncCamUi)();
 
     // --- Rodapé: Só guias (para treinar mão livre) ou Rascunho azul completo ---
     QHBoxLayout *foot = new QHBoxLayout();
