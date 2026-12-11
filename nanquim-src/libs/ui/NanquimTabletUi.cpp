@@ -15791,16 +15791,17 @@ void showScene3dSheet(KisMainWindow *mw)
     addGrid->setSpacing(5);
     struct SpawnDef { const char *label; NanquimScene3d::ObjectKind kind; double w, h, dep; const char *name; };
     const SpawnDef spawns[] = {
-        {"+ Prédio NY",    NanquimScene3d::KindBuilding,   5.6, 16.0, 6.4, "Prédio NY"},
-        {"+ Esc. Incênd.", NanquimScene3d::KindFireEscape, 2.4, 10.5, 0.9, "Esc. incêndio"},
+        {"+ Prédio NY",    NanquimScene3d::KindBuilding,   5.8, 18.0, 7.2, "Prédio NY"},
+        {"+ Esc. Incênd.", NanquimScene3d::KindFireEscape, 2.6, 11.5, 0.92,"Esc. incêndio"},
         {"+ Cx. d'Água",   NanquimScene3d::KindWaterTower, 2.6,  5.6, 2.6, "Caixa d'água"},
-        {"+ Táxi",         NanquimScene3d::KindTaxi,       1.85, 1.50,4.4, "Táxi"},
-        {"+ Outdoor",      NanquimScene3d::KindBillboard,  4.0,  3.2, 0.24,"Outdoor"},
+        {"+ Táxi NY",      NanquimScene3d::KindTaxi,       1.85, 1.52,4.4, "Táxi NY"},
+        {"+ Outdoor",      NanquimScene3d::KindBillboard,  4.4,  3.4, 0.25,"Outdoor"},
+        {"+ Semáforo NY",  NanquimScene3d::KindStreetLamp, 2.8,  5.6, 0.24,"Semáforo NY"},
+        {"+ Faixa/Rua",    NanquimScene3d::KindCrosswalk,  9.0,  0.05,3.2, "Faixa pedestre"},
         {"+ Escala 1,7m",  NanquimScene3d::KindHuman,      0.45, 1.70,0.28,"Escala 1,70m"},
-        {"+ Caixa",        NanquimScene3d::KindBox,        1.6,  1.2, 1.6, "Caixa"},
-        {"+ Parede/Vão",   NanquimScene3d::KindWallOpen,   3.2,  2.7, 0.18,"Parede"},
-        {"+ Escada",       NanquimScene3d::KindStairs,     1.8,  2.0, 2.8, "Escada"},
-        {"+ Poste/Col.",   NanquimScene3d::KindCylinder,   0.26, 4.8, 0.26,"Poste"},
+        {"+ Caixa/Calç.",  NanquimScene3d::KindBox,        2.4,  0.18,6.0, "Calçada/Bloco"},
+        {"+ Parede/Vão",   NanquimScene3d::KindWallOpen,   3.2,  2.8, 0.18,"Parede"},
+        {"+ Escada",       NanquimScene3d::KindStairs,     2.0,  2.2, 3.0, "Escada"},
         {"+ Telhado",      NanquimScene3d::KindRoof,       2.6,  1.2, 3.2, "Telhado"},
     };
 
@@ -15859,10 +15860,10 @@ void showScene3dSheet(KisMainWindow *mw)
 
     QSlider *slW = nullptr, *slH = nullptr, *slD = nullptr, *slY = nullptr;
     QLabel *vlW = nullptr, *vlH = nullptr, *vlD = nullptr, *vlY = nullptr;
-    makeDimRow(i18n("Largura"),   15, 2000, slW, vlW);
-    makeDimRow(i18n("Altura"),    15, 3500, slH, vlH);
-    makeDimRow(i18n("Profund."),  15, 2000, slD, vlD);
-    makeDimRow(i18n("Elevação"),-800, 2800, slY, vlY);
+    makeDimRow(i18n("Largura"),   10, 3200, slW, vlW);
+    makeDimRow(i18n("Altura"),     3, 3800, slH, vlH);
+    makeDimRow(i18n("Profund."),  10, 3200, slD, vlD);
+    makeDimRow(i18n("Elevação"),-1200,3200, slY, vlY);
 
     *syncInspector = [vp, selTitle, slW, slH, slD, slY, vlW, vlH, vlD, vlY, rotBtn, delBtn]() {
         const bool has = (vp->selectedIndex >= 0 && vp->selectedIndex < vp->objects.size());
