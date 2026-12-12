@@ -16217,7 +16217,7 @@ void showScene3dSheet(KisMainWindow *mw)
     camLay->addWidget(nqLabel(i18n("Modo de câmera"), "nqItem", camHost));
     QHBoxLayout *fpRow = new QHBoxLayout();
     fpRow->setSpacing(6);
-    QPushButton *fpToggleBtn = nqChip(i18n("1ª Pessoa (1,65 m)"), camHost);
+    QPushButton *fpToggleBtn = nqChip(i18n("1ª Pessoa (1,65 m)"), camHost, nullptr, -1);
     fpToggleBtn->setStyleSheet(QStringLiteral("min-height: 34px; padding: 0 8px; font-size: 12px;"));
     QPushButton *eyeHumanBtn = nqButton(i18n("Olho do Manequim"), camHost);
     eyeHumanBtn->setToolTip(i18n("Posiciona a câmera na altura dos olhos do manequim selecionado"));
