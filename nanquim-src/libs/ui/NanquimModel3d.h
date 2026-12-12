@@ -1,0 +1,1568 @@
+/*
+ *  SPDX-FileCopyrightText: 2026 Nanquim
+ *
+ *  SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+#ifndef NANQUIM_MODEL_3D_H
+#define NANQUIM_MODEL_3D_H
+
+#include <QOpenGLWidget>
+#include <QOpenGLFunctions>
+#include <QOpenGLShaderProgram>
+#include <QOpenGLBuffer>
+#include <QMatrix4x4>
+#include <QVector3D>
+#include <QVector4D>
+#include <QQuaternion>
+#include <QWidget>
+#include <QPainter>
+#include <QPainterPath>
+#include <QMouseEvent>
+#include <QWheelEvent>
+#include <QTouchEvent>
+#include <QFile>
+#include <QFileInfo>
+#include <QDir>
+#include <QStandardPaths>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonArray>
+#include <QImage>
+#include <QLineF>
+#include <QFontMetrics>
+#include <QVector>
+#include <QMap>
+#include <QString>
+#include <QtMath>
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <functional>
+#include "NanquimTheme.h"
+
+/**
+ * Nanquim: Estúdio 3D Intuitivo para modelos glTF 2.0 (.glb) com rig humano.
+ *
+ * Projetado para rodar a 60 FPS no Android (OpenGL ES 2.0/3.0) sem bibliotecas externas:
+ *  - Leitor glTF 2.0 (.glb) nativo com deduplicação de vértices e suporte a uint8/uint16/uint32
+ *  - Skinning leve em CPU (compatível com rigs de 186 a 359+ ossos sem estourar uniforms da GPU)
+ *  - IK analítico de 2 ossos em espaço-mundo: puxe a mão ou o pé com a S Pen e o membro dobra sozinho
+ *  - 7 alças limpas na tela + 6 poses prontas + Espelhar (⇄) + 5 poses de mão independentes (Esq./Dir.)
+ *  - 3 sliders simples de proporção (Cabeças, Ombros, Pernas)
+ *  - 3 estilos visuais em shader (Argila suave, 3 Tons de Mangá, Linha azul) + Esfera de luz 360° + Rim light
+ *  - Exporta direto para a Janela de Referência (Sub View) ou carimba Rascunho Azul transparente
+ */
+namespace NanquimModel3d
+{
+
+enum RenderStyle {
+    StyleClay = 0,
+    StyleToon3 = 1,
+    StyleBlueLine = 2
+};
+
+enum HandPose {
+    HandRelaxed = 0,
+    HandFist = 1,
+    HandPoint = 2,
+    HandHold = 3,
+    HandOpen = 4,
+    HandPeace = 5
+};
+
+struct HandState {
+    int preset = HandRelaxed;
+    // Curvatura individual dos 4 dedos (0 = reto, 1 = fechado): [0]=indicador, [1]=médio, [2]=anelar, [3]=mínimo
+    float fingerCurl[4] = {0.22f, 0.26f, 0.30f, 0.35f};
+    float spread = 0.08f;       // -0.20 (unidos) .. 1.0 (leque aberto)
+    float thumbOppose = 0.28f;  // 0..1 (rotação da base do polegar sobre a palma)
+    float thumbCurl = 0.20f;    // 0..1 (dobra das falanges do polegar)
+    float wristTwistDeg = 0.0f; // -90..+90 (pronação / supinação do punho)
+
+    float averageFingerCurl() const
+    {
+        return 0.25f * (fingerCurl[0] + fingerCurl[1] + fingerCurl[2] + fingerCurl[3]);
+    }
+};
+
+inline HandState handPreset(HandPose hp)
+{
+    HandState h;
+    h.preset = int(hp);
+    switch (hp) {
+    case HandFist:
+        h.fingerCurl[0] = 0.96f; h.fingerCurl[1] = 1.00f; h.fingerCurl[2] = 1.00f; h.fingerCurl[3] = 0.98f;
+        h.spread = -0.10f;
+        h.thumbOppose = 0.95f;
+        h.thumbCurl = 0.85f;
+        break;
+    case HandPoint:
+        h.fingerCurl[0] = 0.04f; h.fingerCurl[1] = 0.95f; h.fingerCurl[2] = 0.98f; h.fingerCurl[3] = 0.98f;
+        h.spread = 0.05f;
+        h.thumbOppose = 0.88f;
+        h.thumbCurl = 0.72f;
+        break;
+    case HandHold:
+        h.fingerCurl[0] = 0.62f; h.fingerCurl[1] = 0.66f; h.fingerCurl[2] = 0.70f; h.fingerCurl[3] = 0.74f;
+        h.spread = 0.06f;
+        h.thumbOppose = 0.78f;
+        h.thumbCurl = 0.45f;
+        break;
+    case HandOpen:
+        h.fingerCurl[0] = 0.02f; h.fingerCurl[1] = 0.02f; h.fingerCurl[2] = 0.02f; h.fingerCurl[3] = 0.03f;
+        h.spread = 0.65f;
+        h.thumbOppose = 0.10f;
+        h.thumbCurl = 0.05f;
+        break;
+    case HandPeace:
+        h.fingerCurl[0] = 0.03f; h.fingerCurl[1] = 0.05f; h.fingerCurl[2] = 0.96f; h.fingerCurl[3] = 0.98f;
+        h.spread = 0.35f;
+        h.thumbOppose = 0.90f;
+        h.thumbCurl = 0.78f;
+        break;
+    case HandRelaxed:
+    default:
+        h.fingerCurl[0] = 0.22f; h.fingerCurl[1] = 0.26f; h.fingerCurl[2] = 0.30f; h.fingerCurl[3] = 0.36f;
+        h.spread = 0.08f;
+        h.thumbOppose = 0.28f;
+        h.thumbCurl = 0.20f;
+        break;
+    }
+    return h;
+}
+
+enum HandleId {
+    HHead = 0,
+    HChest = 1,
+    HPelvis = 2,
+    HHandL = 3,
+    HHandR = 4,
+    HFootL = 5,
+    HFootR = 6,
+    HCount = 7
+};
+
+inline QString handleDisplayName(int id)
+{
+    switch (id) {
+    case HHead:   return QStringLiteral("Cabeça");
+    case HChest:  return QStringLiteral("Tronco");
+    case HPelvis: return QStringLiteral("Quadril");
+    case HHandL:  return QStringLiteral("Mão Esq.");
+    case HHandR:  return QStringLiteral("Mão Dir.");
+    case HFootL:  return QStringLiteral("Pé Esq.");
+    case HFootR:  return QStringLiteral("Pé Dir.");
+    default:      return QStringLiteral("Alça");
+    }
+}
+
+struct NodeData {
+    QString name;
+    int parent = -1;
+    QVector<int> children;
+    QMatrix4x4 localBind;
+    QMatrix4x4 worldBind;
+    QMatrix4x4 worldPosed;
+};
+
+struct VertexGpu {
+    float px, py, pz;
+    float nx, ny, nz;
+};
+
+struct RigBoneMap {
+    int pelvis = -1;
+    QVector<int> spines; // spine_01..05
+    int neck = -1;
+    int head = -1;
+    int clavL = -1, upperArmL = -1, lowerArmL = -1, handL = -1;
+    int clavR = -1, upperArmR = -1, lowerArmR = -1, handR = -1;
+    int thighL = -1, calfL = -1, footL = -1;
+    int thighR = -1, calfR = -1, footR = -1;
+    // 5 dedos x 3 falanges para cada mão: [0]=thumb, [1]=index, [2]=middle, [3]=ring, [4]=pinky
+    int fingersL[5][3];
+    int fingersR[5][3];
+
+    RigBoneMap()
+    {
+        for (int f = 0; f < 5; ++f) {
+            for (int k = 0; k < 3; ++k) {
+                fingersL[f][k] = -1;
+                fingersR[f][k] = -1;
+            }
+        }
+    }
+
+    bool hasBodyRig() const
+    {
+        return pelvis >= 0 && upperArmL >= 0 && lowerArmL >= 0 && handL >= 0
+            && upperArmR >= 0 && lowerArmR >= 0 && handR >= 0;
+    }
+};
+
+struct PoseParams {
+    // Alvos de IK relativos à posição em bind-pose (em metros, espaço-mundo)
+    QVector3D handOffsetL;
+    QVector3D handOffsetR;
+    QVector3D footOffsetL;
+    QVector3D footOffsetR;
+    // Rotações simples do tronco/cabeça/quadril (graus: yaw=Y, pitch=X, roll=Z)
+    QVector3D pelvisRot;
+    QVector3D chestRot;
+    QVector3D headRot;
+    QVector3D pelvisShift; // deslocamento vertical/lateral (ex.: agachar/sentar)
+
+    HandState handL = handPreset(HandRelaxed);
+    HandState handR = handPreset(HandRelaxed);
+
+    // 3 controles simples de proporção
+    float headScale = 1.0f;      // 0.80..1.25 (~8,5 a 6,5 cabeças)
+    float shoulderScale = 1.0f;  // 0.82..1.22
+    float legScale = 1.0f;       // 0.85..1.18
+
+    void resetPoseOnly()
+    {
+        handOffsetL = handOffsetR = footOffsetL = footOffsetR = QVector3D();
+        pelvisRot = chestRot = headRot = pelvisShift = QVector3D();
+        handL = handPreset(HandRelaxed);
+        handR = handPreset(HandRelaxed);
+    }
+
+    void mirrorPose()
+    {
+        auto flipX = [](const QVector3D &v) { return QVector3D(-v.x(), v.y(), v.z()); };
+        auto flipRot = [](const QVector3D &r) { return QVector3D(-r.x(), r.y(), -r.z()); };
+        const QVector3D tmpH = handOffsetL;
+        handOffsetL = flipX(handOffsetR);
+        handOffsetR = flipX(tmpH);
+        const QVector3D tmpF = footOffsetL;
+        footOffsetL = flipX(footOffsetR);
+        footOffsetR = flipX(tmpF);
+        pelvisRot = flipRot(pelvisRot);
+        chestRot = flipRot(chestRot);
+        headRot = flipRot(headRot);
+        pelvisShift = flipX(pelvisShift);
+        std::swap(handL, handR);
+    }
+};
+
+inline PoseParams posePreset(int id)
+{
+    PoseParams p;
+    if (id == 1) {
+        // 1: Contrapposto (em pé relaxado)
+        p.pelvisRot = QVector3D(-8.0f, 0.0f, -5.0f);
+        p.chestRot  = QVector3D(12.0f, -3.0f, 6.0f);
+        p.headRot   = QVector3D(-10.0f, -4.0f, -4.0f);
+        p.handOffsetL = QVector3D(-0.10f, -0.06f, 0.06f);
+        p.handOffsetR = QVector3D(0.14f, 0.05f, 0.10f);
+        p.footOffsetR = QVector3D(0.06f, 0.0f, 0.14f);
+        p.handL = handPreset(HandRelaxed);
+        p.handR = handPreset(HandRelaxed);
+        return p;
+    }
+    if (id == 2) {
+        // 2: Corrida / Ação
+        p.pelvisRot = QVector3D(-16.0f, 14.0f, 0.0f);
+        p.chestRot  = QVector3D(24.0f, 16.0f, 0.0f);
+        p.headRot   = QVector3D(-8.0f, -20.0f, 0.0f);
+        p.handOffsetL = QVector3D(-0.14f, 0.24f, 0.34f);
+        p.handOffsetR = QVector3D(0.14f, 0.14f, -0.32f);
+        p.footOffsetL = QVector3D(-0.04f, 0.20f, -0.40f);
+        p.footOffsetR = QVector3D(0.04f, 0.24f, 0.42f);
+        p.pelvisShift = QVector3D(0.0f, -0.10f, 0.0f);
+        p.handL = handPreset(HandFist);
+        p.handR = handPreset(HandFist);
+        return p;
+    }
+    if (id == 3) {
+        // 3: Soco em escorço (punho direito avançando para a câmera)
+        p.pelvisRot = QVector3D(-26.0f, 8.0f, 0.0f);
+        p.chestRot  = QVector3D(42.0f, 12.0f, -4.0f);
+        p.headRot   = QVector3D(-16.0f, -12.0f, 3.0f);
+        p.handOffsetR = QVector3D(0.32f, 0.36f, 0.56f);
+        p.handOffsetL = QVector3D(-0.18f, 0.22f, -0.18f);
+        p.footOffsetR = QVector3D(-0.04f, 0.0f, 0.32f);
+        p.footOffsetL = QVector3D(0.08f, 0.0f, -0.28f);
+        p.pelvisShift = QVector3D(0.0f, -0.12f, 0.0f);
+        p.handR = handPreset(HandFist);
+        p.handR.wristTwistDeg = 45.0f;
+        p.handL = handPreset(HandFist);
+        return p;
+    }
+    if (id == 4) {
+        // 4: Guarda de luta
+        p.pelvisRot = QVector3D(-24.0f, 6.0f, 0.0f);
+        p.chestRot  = QVector3D(14.0f, 10.0f, -3.0f);
+        p.headRot   = QVector3D(10.0f, -8.0f, 3.0f);
+        p.handOffsetL = QVector3D(-0.18f, 0.36f, 0.32f);
+        p.handOffsetR = QVector3D(0.24f, 0.38f, 0.24f);
+        p.footOffsetL = QVector3D(-0.02f, 0.0f, 0.24f);
+        p.footOffsetR = QVector3D(0.04f, 0.0f, -0.20f);
+        p.pelvisShift = QVector3D(0.0f, -0.09f, 0.0f);
+        p.handL = handPreset(HandFist);
+        p.handR = handPreset(HandFist);
+        return p;
+    }
+    if (id == 5) {
+        // 5: Sentado
+        p.pelvisRot = QVector3D(0.0f, -6.0f, 0.0f);
+        p.chestRot  = QVector3D(6.0f, 10.0f, 0.0f);
+        p.headRot   = QVector3D(-6.0f, -6.0f, 0.0f);
+        p.handOffsetL = QVector3D(-0.16f, -0.02f, 0.28f);
+        p.handOffsetR = QVector3D(0.16f, -0.02f, 0.28f);
+        p.footOffsetL = QVector3D(-0.05f, 0.0f, 0.38f);
+        p.footOffsetR = QVector3D(0.05f, 0.0f, 0.36f);
+        p.pelvisShift = QVector3D(0.0f, -0.44f, 0.0f);
+        p.handL = handPreset(HandRelaxed);
+        p.handR = handPreset(HandRelaxed);
+        return p;
+    }
+    // 0: Neutro / A-pose natural
+    return p;
+}
+
+class GltfModel
+{
+public:
+    bool valid = false;
+    bool skinned = false;
+    QString title;
+    QVector3D bboxMin = QVector3D(-0.3f, 0.0f, -0.2f);
+    QVector3D bboxMax = QVector3D(0.3f, 1.7f, 0.2f);
+
+    QVector<QVector3D> bindPos;
+    QVector<QVector3D> bindNorm;
+    QVector<uint16_t> jointIdx;   // 4 por vértice
+    QVector<float> jointWeight;   // 4 por vértice
+
+    QVector<uint32_t> indices32;
+    QVector<uint16_t> indices16;
+    bool useU16Indices = true;
+
+    QVector<VertexGpu> gpuVerts;  // posição + normal deformadas atuais
+
+    QVector<NodeData> nodes;
+    QVector<int> roots;
+    QVector<int> skinJointNodes;
+    QVector<QMatrix4x4> invBindMats;
+    RigBoneMap rig;
+
+    static QMatrix4x4 nodeLocalMatrix(const QJsonObject &nd)
+    {
+        QMatrix4x4 m;
+        if (nd.contains(QLatin1String("matrix"))) {
+            const QJsonArray a = nd.value(QLatin1String("matrix")).toArray();
+            if (a.size() == 16) {
+                float d[16];
+                for (int i = 0; i < 16; ++i) d[i] = float(a[i].toDouble());
+                // glTF é column-major, QMatrix4x4::data() também é column-major
+                std::memcpy(m.data(), d, sizeof(d));
+                return m;
+            }
+        }
+        if (nd.contains(QLatin1String("translation"))) {
+            const QJsonArray t = nd.value(QLatin1String("translation")).toArray();
+            if (t.size() == 3) m.translate(float(t[0].toDouble()), float(t[1].toDouble()), float(t[2].toDouble()));
+        }
+        if (nd.contains(QLatin1String("rotation"))) {
+            const QJsonArray r = nd.value(QLatin1String("rotation")).toArray();
+            if (r.size() == 4) {
+                // glTF quaternion: [x, y, z, w] -> QQuaternion(scalar=w, x, y, z)
+                m.rotate(QQuaternion(float(r[3].toDouble()), float(r[0].toDouble()),
+                                     float(r[1].toDouble()), float(r[2].toDouble())));
+            }
+        }
+        if (nd.contains(QLatin1String("scale"))) {
+            const QJsonArray s = nd.value(QLatin1String("scale")).toArray();
+            if (s.size() == 3) m.scale(float(s[0].toDouble()), float(s[1].toDouble()), float(s[2].toDouble()));
+        }
+        return m;
+    }
+
+    bool loadFromGlb(const QString &filePath, const QString &displayTitle)
+    {
+        *this = GltfModel();
+        title = displayTitle;
+        QFile f(filePath);
+        if (!f.open(QIODevice::ReadOnly)) return false;
+        const QByteArray raw = f.readAll();
+        if (raw.size() < 28) return false;
+
+        const char *ptr = raw.constData();
+        uint32_t magic = 0, version = 0, totalLen = 0;
+        std::memcpy(&magic, ptr, 4);
+        std::memcpy(&version, ptr + 4, 4);
+        std::memcpy(&totalLen, ptr + 8, 4);
+        if (magic != 0x46546C67u || version != 2u) return false; // "glTF"
+
+        uint32_t jsonLen = 0, jsonType = 0;
+        std::memcpy(&jsonLen, ptr + 12, 4);
+        std::memcpy(&jsonType, ptr + 16, 4);
+        if (jsonType != 0x4E4F534Au || int(20 + jsonLen + 8) > raw.size()) return false; // "JSON"
+
+        const QJsonDocument jdoc = QJsonDocument::fromJson(QByteArray(ptr + 20, int(jsonLen)));
+        if (!jdoc.isObject()) return false;
+        const QJsonObject doc = jdoc.object();
+
+        const int binHeaderOff = int(20 + jsonLen);
+        uint32_t binLen = 0, binType = 0;
+        std::memcpy(&binLen, ptr + binHeaderOff, 4);
+        std::memcpy(&binType, ptr + binHeaderOff + 4, 4);
+        if (binType != 0x004E4942u) return false; // "BIN\0"
+        const char *binBase = ptr + binHeaderOff + 8;
+        const int binAvail = raw.size() - (binHeaderOff + 8);
+        if (binAvail <= 0) return false;
+
+        const QJsonArray accessors = doc.value(QLatin1String("accessors")).toArray();
+        const QJsonArray bufferViews = doc.value(QLatin1String("bufferViews")).toArray();
+        const QJsonArray meshes = doc.value(QLatin1String("meshes")).toArray();
+        if (meshes.isEmpty()) return false;
+
+        auto accessorPtr = [&](int accIdx, int &count, int &compType, int &stride) -> const char* {
+            if (accIdx < 0 || accIdx >= accessors.size()) return nullptr;
+            const QJsonObject acc = accessors[accIdx].toObject();
+            const int bvIdx = acc.value(QLatin1String("bufferView")).toInt(-1);
+            if (bvIdx < 0 || bvIdx >= bufferViews.size()) return nullptr;
+            const QJsonObject bv = bufferViews[bvIdx].toObject();
+            count = acc.value(QLatin1String("count")).toInt(0);
+            compType = acc.value(QLatin1String("componentType")).toInt(0);
+            const int offset = bv.value(QLatin1String("byteOffset")).toInt(0) + acc.value(QLatin1String("byteOffset")).toInt(0);
+            stride = bv.value(QLatin1String("byteStride")).toInt(0);
+            if (offset < 0 || offset >= binAvail) return nullptr;
+            return binBase + offset;
+        };
+
+        // Carrega todas as primitives da primeira malha (deduplicando se compartilharem o mesmo POSITION)
+        const QJsonArray prims = meshes[0].toObject().value(QLatin1String("primitives")).toArray();
+        QMap<int, uint32_t> posAccToBaseVertex;
+
+        bboxMin = QVector3D(1e9f, 1e9f, 1e9f);
+        bboxMax = QVector3D(-1e9f, -1e9f, -1e9f);
+
+        for (const QJsonValue &pv : prims) {
+            const QJsonObject prim = pv.toObject();
+            const QJsonObject attrs = prim.value(QLatin1String("attributes")).toObject();
+            const int posAcc = attrs.value(QLatin1String("POSITION")).toInt(-1);
+            const int normAcc = attrs.value(QLatin1String("NORMAL")).toInt(-1);
+            const int jAcc = attrs.value(QLatin1String("JOINTS_0")).toInt(-1);
+            const int wAcc = attrs.value(QLatin1String("WEIGHTS_0")).toInt(-1);
+            const int idxAcc = prim.value(QLatin1String("indices")).toInt(-1);
+            if (posAcc < 0) continue;
+
+            uint32_t baseVert = 0;
+            if (posAccToBaseVertex.contains(posAcc)) {
+                baseVert = posAccToBaseVertex.value(posAcc);
+            } else {
+                int pCount = 0, pType = 0, pStride = 0;
+                const char *pPtr = accessorPtr(posAcc, pCount, pType, pStride);
+                if (!pPtr || pCount <= 0 || pType != 5126) continue;
+                if (pStride <= 0) pStride = 12;
+
+                int nCount = 0, nType = 0, nStride = 0;
+                const char *nPtr = accessorPtr(normAcc, nCount, nType, nStride);
+                if (nStride <= 0) nStride = 12;
+
+                int jCount = 0, jType = 0, jStride = 0;
+                const char *jPtr = accessorPtr(jAcc, jCount, jType, jStride);
+                if (jStride <= 0) jStride = (jType == 5121) ? 4 : 8;
+
+                int wCount = 0, wType = 0, wStride = 0;
+                const char *wPtr = accessorPtr(wAcc, wCount, wType, wStride);
+                if (wStride <= 0) wStride = 16;
+
+                baseVert = uint32_t(bindPos.size());
+                posAccToBaseVertex.insert(posAcc, baseVert);
+                bindPos.reserve(bindPos.size() + pCount);
+                bindNorm.reserve(bindNorm.size() + pCount);
+                const bool primSkinned = (jPtr && wPtr && jCount == pCount && wCount == pCount);
+                if (primSkinned) {
+                    skinned = true;
+                    jointIdx.reserve(jointIdx.size() + pCount * 4);
+                    jointWeight.reserve(jointWeight.size() + pCount * 4);
+                }
+
+                for (int i = 0; i < pCount; ++i) {
+                    float px[3];
+                    std::memcpy(px, pPtr + i * pStride, 12);
+                    const QVector3D v(px[0], px[1], px[2]);
+                    bindPos.push_back(v);
+                    bboxMin.setX(qMin(bboxMin.x(), v.x()));
+                    bboxMin.setY(qMin(bboxMin.y(), v.y()));
+                    bboxMin.setZ(qMin(bboxMin.z(), v.z()));
+                    bboxMax.setX(qMax(bboxMax.x(), v.x()));
+                    bboxMax.setY(qMax(bboxMax.y(), v.y()));
+                    bboxMax.setZ(qMax(bboxMax.z(), v.z()));
+
+                    if (nPtr && i < nCount && nType == 5126) {
+                        float nx[3];
+                        std::memcpy(nx, nPtr + i * nStride, 12);
+                        bindNorm.push_back(QVector3D(nx[0], nx[1], nx[2]).normalized());
+                    } else {
+                        bindNorm.push_back(QVector3D(0.0f, 1.0f, 0.0f));
+                    }
+
+                    if (primSkinned) {
+                        uint16_t ji[4] = {0, 0, 0, 0};
+                        if (jType == 5121) {
+                            const uint8_t *b = reinterpret_cast<const uint8_t*>(jPtr + i * jStride);
+                            for (int k = 0; k < 4; ++k) ji[k] = b[k];
+                        } else if (jType == 5123) {
+                            std::memcpy(ji, jPtr + i * jStride, 8);
+                        }
+                        float jw[4] = {1.0f, 0.0f, 0.0f, 0.0f};
+                        if (wType == 5126) std::memcpy(jw, wPtr + i * wStride, 16);
+                        const float sum = jw[0] + jw[1] + jw[2] + jw[3];
+                        const float invSum = (sum > 1e-5f) ? (1.0f / sum) : 1.0f;
+                        for (int k = 0; k < 4; ++k) {
+                            jointIdx.push_back(ji[k]);
+                            jointWeight.push_back(jw[k] * invSum);
+                        }
+                    }
+                }
+            }
+
+            if (idxAcc >= 0) {
+                int iCount = 0, iType = 0, iStride = 0;
+                const char *iPtr = accessorPtr(idxAcc, iCount, iType, iStride);
+                if (!iPtr || iCount <= 0) continue;
+                indices32.reserve(indices32.size() + iCount);
+                if (iType == 5125) {
+                    const uint32_t *u = reinterpret_cast<const uint32_t*>(iPtr);
+                    for (int i = 0; i < iCount; ++i) indices32.push_back(baseVert + u[i]);
+                } else if (iType == 5123) {
+                    const uint16_t *u = reinterpret_cast<const uint16_t*>(iPtr);
+                    for (int i = 0; i < iCount; ++i) indices32.push_back(baseVert + u[i]);
+                } else if (iType == 5121) {
+                    const uint8_t *u = reinterpret_cast<const uint8_t*>(iPtr);
+                    for (int i = 0; i < iCount; ++i) indices32.push_back(baseVert + u[i]);
+                }
+            }
+        }
+
+        if (bindPos.isEmpty() || indices32.isEmpty()) return false;
+
+        useU16Indices = (bindPos.size() <= 65535);
+        if (useU16Indices) {
+            indices16.resize(indices32.size());
+            for (int i = 0; i < indices32.size(); ++i) indices16[i] = uint16_t(indices32[i]);
+        }
+
+        // Carrega nós e esqueleto (se houver)
+        const QJsonArray jNodes = doc.value(QLatin1String("nodes")).toArray();
+        nodes.resize(jNodes.size());
+        for (int i = 0; i < jNodes.size(); ++i) {
+            const QJsonObject nd = jNodes[i].toObject();
+            nodes[i].name = nd.value(QLatin1String("name")).toString();
+            nodes[i].localBind = nodeLocalMatrix(nd);
+            const QJsonArray ch = nd.value(QLatin1String("children")).toArray();
+            for (const QJsonValue &cv : ch) {
+                const int cid = cv.toInt(-1);
+                if (cid >= 0 && cid < nodes.size()) {
+                    nodes[i].children.push_back(cid);
+                    nodes[cid].parent = i;
+                }
+            }
+        }
+        for (int i = 0; i < nodes.size(); ++i) {
+            if (nodes[i].parent < 0) roots.push_back(i);
+        }
+
+        std::function<void(int, const QMatrix4x4&)> computeBindWorld = [&](int idx, const QMatrix4x4 &pm) {
+            nodes[idx].worldBind = pm * nodes[idx].localBind;
+            nodes[idx].worldPosed = nodes[idx].worldBind;
+            for (int c : nodes[idx].children) computeBindWorld(c, nodes[idx].worldBind);
+        };
+        for (int r : roots) computeBindWorld(r, QMatrix4x4());
+
+        const QJsonArray skins = doc.value(QLatin1String("skins")).toArray();
+        if (skinned && !skins.isEmpty()) {
+            const QJsonObject sk = skins[0].toObject();
+            const QJsonArray jArr = sk.value(QLatin1String("joints")).toArray();
+            skinJointNodes.reserve(jArr.size());
+            for (const QJsonValue &jv : jArr) skinJointNodes.push_back(jv.toInt(-1));
+
+            const int ibmAcc = sk.value(QLatin1String("inverseBindMatrices")).toInt(-1);
+            int mCount = 0, mType = 0, mStride = 0;
+            const char *mPtr = accessorPtr(ibmAcc, mCount, mType, mStride);
+            invBindMats.resize(skinJointNodes.size());
+            if (mPtr && mCount == skinJointNodes.size() && mType == 5126) {
+                if (mStride <= 0) mStride = 64;
+                for (int i = 0; i < mCount; ++i) {
+                    std::memcpy(invBindMats[i].data(), mPtr + i * mStride, 64);
+                }
+            } else {
+                for (int i = 0; i < skinJointNodes.size(); ++i) {
+                    const int nid = skinJointNodes[i];
+                    if (nid >= 0 && nid < nodes.size()) invBindMats[i] = nodes[nid].worldBind.inverted();
+                }
+            }
+            mapRigBones();
+        } else {
+            skinned = false;
+        }
+
+        // Inicializa vértices GPU na bind pose
+        gpuVerts.resize(bindPos.size());
+        for (int i = 0; i < bindPos.size(); ++i) {
+            gpuVerts[i] = {bindPos[i].x(), bindPos[i].y(), bindPos[i].z(),
+                           bindNorm[i].x(), bindNorm[i].y(), bindNorm[i].z()};
+        }
+        valid = true;
+        return true;
+    }
+
+    QVector3D nodeWorldPos(int nid) const
+    {
+        if (nid < 0 || nid >= nodes.size()) return QVector3D();
+        return nodes[nid].worldPosed.column(3).toVector3D();
+    }
+
+    QVector3D nodeBindPos(int nid) const
+    {
+        if (nid < 0 || nid >= nodes.size()) return QVector3D();
+        return nodes[nid].worldBind.column(3).toVector3D();
+    }
+
+    // Aplica pose (tronco + IK de 2 ossos em espaço-mundo + dedos + proporções) e recalcula skinning CPU
+    void applyPose(const PoseParams &pp)
+    {
+        if (!valid || !skinned || !rig.hasBodyRig()) return;
+
+        // 1. Reseta todos os nós para a bind-pose
+        for (NodeData &nd : nodes) nd.worldPosed = nd.worldBind;
+
+        // Helper: aplica rotação/translação em espaço-mundo num osso e propaga para todos os descendentes
+        std::function<void(int, const QMatrix4x4&)> applyDeltaSubtree = [&](int nid, const QMatrix4x4 &delta) {
+            if (nid < 0 || nid >= nodes.size()) return;
+            nodes[nid].worldPosed = delta * nodes[nid].worldPosed;
+            for (int c : nodes[nid].children) applyDeltaSubtree(c, delta);
+        };
+
+        auto rotateAroundPivot = [&](int nid, const QQuaternion &q) {
+            if (nid < 0 || nid >= nodes.size()) return;
+            const QVector3D p = nodeWorldPos(nid);
+            QMatrix4x4 d;
+            d.translate(p);
+            d.rotate(q);
+            d.translate(-p);
+            applyDeltaSubtree(nid, d);
+        };
+
+        auto scaleAroundPivot = [&](int nid, const QVector3D &sc) {
+            if (nid < 0 || nid >= nodes.size()) return;
+            const QVector3D p = nodeWorldPos(nid);
+            QMatrix4x4 d;
+            d.translate(p);
+            d.scale(sc);
+            d.translate(-p);
+            applyDeltaSubtree(nid, d);
+        };
+
+        // 2. Proporções simples (antes de posar, direto sobre a bind-pose)
+        if (std::abs(pp.headScale - 1.0f) > 0.005f && rig.head >= 0) {
+            scaleAroundPivot(rig.head, QVector3D(pp.headScale, pp.headScale, pp.headScale));
+        }
+        if (std::abs(pp.shoulderScale - 1.0f) > 0.005f) {
+            const float dx = (pp.shoulderScale - 1.0f) * 0.14f;
+            QMatrix4x4 ml, mr;
+            ml.translate(dx, 0.0f, 0.0f);
+            mr.translate(-dx, 0.0f, 0.0f);
+            if (rig.upperArmL >= 0) applyDeltaSubtree(rig.upperArmL, ml);
+            if (rig.upperArmR >= 0) applyDeltaSubtree(rig.upperArmR, mr);
+        }
+        if (std::abs(pp.legScale - 1.0f) > 0.005f) {
+            if (rig.thighL >= 0) scaleAroundPivot(rig.thighL, QVector3D(1.0f, pp.legScale, 1.0f));
+            if (rig.thighR >= 0) scaleAroundPivot(rig.thighR, QVector3D(1.0f, pp.legScale, 1.0f));
+        }
+
+        // Guarda alvos de bind-pose dos membros (já com proporções aplicadas)
+        const QVector3D bindHandL = nodeWorldPos(rig.handL);
+        const QVector3D bindHandR = nodeWorldPos(rig.handR);
+        const QVector3D bindFootL = nodeWorldPos(rig.footL);
+        const QVector3D bindFootR = nodeWorldPos(rig.footR);
+
+        // 3. Deslocamento e rotação do quadril, coluna e cabeça
+        if (!pp.pelvisShift.isNull()) {
+            QMatrix4x4 t;
+            t.translate(pp.pelvisShift);
+            applyDeltaSubtree(rig.pelvis, t);
+        }
+        auto eulerWorld = [](const QVector3D &deg) {
+            return QQuaternion::fromAxisAndAngle(0, 1, 0, deg.x())
+                 * QQuaternion::fromAxisAndAngle(1, 0, 0, deg.y())
+                 * QQuaternion::fromAxisAndAngle(0, 0, 1, deg.z());
+        };
+        if (!pp.pelvisRot.isNull()) {
+            rotateAroundPivot(rig.pelvis, eulerWorld(pp.pelvisRot));
+        }
+        if (!pp.chestRot.isNull() && !rig.spines.isEmpty()) {
+            const float invN = 1.0f / float(rig.spines.size());
+            const QQuaternion stepQ = eulerWorld(pp.chestRot * invN);
+            for (int sp : rig.spines) rotateAroundPivot(sp, stepQ);
+        }
+        if (!pp.headRot.isNull()) {
+            if (rig.neck >= 0) rotateAroundPivot(rig.neck, eulerWorld(pp.headRot * 0.45f));
+            if (rig.head >= 0) rotateAroundPivot(rig.head, eulerWorld(pp.headRot * 0.55f));
+        }
+
+        // 4. IK analítico de 2 ossos em espaço-mundo (braços e pernas)
+        auto solve2BoneIK = [&](int nUpper, int nLower, int nEnd, const QVector3D &target, const QVector3D &poleDir) {
+            if (nUpper < 0 || nLower < 0 || nEnd < 0) return;
+            const QVector3D A = nodeWorldPos(nUpper);
+            const QVector3D B = nodeWorldPos(nLower);
+            const QVector3D C = nodeWorldPos(nEnd);
+            const float L1 = (B - A).length();
+            const float L2 = (C - B).length();
+            if (L1 < 1e-4f || L2 < 1e-4f) return;
+
+            QVector3D toT = target - A;
+            float dist = toT.length();
+            const float minD = std::abs(L1 - L2) + 0.015f;
+            const float maxD = (L1 + L2) - 0.004f;
+            if (dist < 1e-4f) {
+                toT = QVector3D(0.0f, -1.0f, 0.0f);
+                dist = minD;
+            }
+            const QVector3D dir = toT / dist;
+            dist = qBound(minD, dist, maxD);
+
+            // Eixo perpendicular ao plano do braço/perna apontando para o pole vector (cotovelo/joelho)
+            QVector3D bendDir = poleDir - dir * QVector3D::dotProduct(poleDir, dir);
+            if (bendDir.lengthSquared() < 1e-5f) {
+                bendDir = QVector3D::crossProduct(dir, QVector3D(0, 1, 0));
+                if (bendDir.lengthSquared() < 1e-5f) bendDir = QVector3D(0, 0, 1);
+            }
+            bendDir.normalize();
+
+            const float cosA = qBound(-1.0f, (L1 * L1 + dist * dist - L2 * L2) / (2.0f * L1 * dist), 1.0f);
+            const float sinA = std::sqrt(qMax(0.0f, 1.0f - cosA * cosA));
+            const QVector3D newB = A + dir * (L1 * cosA) + bendDir * (L1 * sinA);
+            const QVector3D newC = A + dir * dist;
+
+            const QVector3D oldU = (B - A).normalized();
+            const QVector3D newU = (newB - A).normalized();
+            const QQuaternion qU = QQuaternion::rotationTo(oldU, newU);
+            rotateAroundPivot(nUpper, qU);
+
+            const QVector3D curB = nodeWorldPos(nLower);
+            const QVector3D curC = nodeWorldPos(nEnd);
+            const QVector3D oldL = (curC - curB).normalized();
+            const QVector3D newL = (newC - curB).normalized();
+            const QQuaternion qL = QQuaternion::rotationTo(oldL, newL);
+            rotateAroundPivot(nLower, qL);
+        };
+
+        // Braços: cotovelo dobra naturalmente para trás e levemente para fora
+        if (!pp.handOffsetL.isNull()) {
+            solve2BoneIK(rig.upperArmL, rig.lowerArmL, rig.handL,
+                         bindHandL + pp.handOffsetL, QVector3D(0.35f, -0.25f, -1.0f));
+        }
+        if (!pp.handOffsetR.isNull()) {
+            solve2BoneIK(rig.upperArmR, rig.lowerArmR, rig.handR,
+                         bindHandR + pp.handOffsetR, QVector3D(-0.35f, -0.25f, -1.0f));
+        }
+        // Pernas: joelho dobra naturalmente para a frente (+Z)
+        if (!pp.footOffsetL.isNull() || !pp.pelvisShift.isNull() || !pp.pelvisRot.isNull()) {
+            solve2BoneIK(rig.thighL, rig.calfL, rig.footL,
+                         bindFootL + pp.footOffsetL, QVector3D(0.12f, 0.10f, 1.0f));
+        }
+        if (!pp.footOffsetR.isNull() || !pp.pelvisShift.isNull() || !pp.pelvisRot.isNull()) {
+            solve2BoneIK(rig.thighR, rig.calfR, rig.footR,
+                         bindFootR + pp.footOffsetR, QVector3D(-0.12f, 0.10f, 1.0f));
+        }
+
+        // 5. Sistema anatômico das mãos: giro do punho, base ortonormal da palma, 4 dedos (leque + dobra) e polegar (oposição + dobra)
+        auto applyHand = [&](int lowerArmNode, int handNode, const int fingers[5][3], const HandState &hs, float sideSign) {
+            if (handNode < 0) return;
+
+            // 5a. Pronação / supinação do punho ao redor do eixo real do antebraço
+            if (lowerArmNode >= 0 && std::abs(hs.wristTwistDeg) > 0.2f) {
+                QVector3D forearmAxis = nodeWorldPos(handNode) - nodeWorldPos(lowerArmNode);
+                if (forearmAxis.lengthSquared() > 1e-6f) {
+                    forearmAxis.normalize();
+                    rotateAroundPivot(handNode, QQuaternion::fromAxisAndAngle(forearmAxis, hs.wristTwistDeg * sideSign));
+                }
+            }
+
+            // 5b. Base ortonormal real da palma em espaço-mundo (calculada a partir dos ossos posados)
+            const QVector3D pHand = nodeWorldPos(handNode);
+            const QMatrix4x4 handDelta = nodes[handNode].worldPosed * nodes[handNode].worldBind.inverted();
+
+            QVector3D palmDir;
+            if (fingers[2][0] >= 0) {
+                palmDir = nodeWorldPos(fingers[2][0]) - pHand;
+            } else if (fingers[1][0] >= 0) {
+                palmDir = nodeWorldPos(fingers[1][0]) - pHand;
+            } else {
+                palmDir = handDelta.mapVector(QVector3D(0.0f, -1.0f, 0.0f));
+            }
+            if (palmDir.lengthSquared() < 1e-6f) return;
+            palmDir.normalize();
+
+            QVector3D across; // aponta do mínimo (pinky) para o indicador (index)
+            if (fingers[1][0] >= 0 && fingers[4][0] >= 0) {
+                across = nodeWorldPos(fingers[1][0]) - nodeWorldPos(fingers[4][0]);
+            } else {
+                across = handDelta.mapVector(QVector3D(0.0f, 0.0f, 1.0f));
+            }
+            if (across.lengthSquared() < 1e-6f) return;
+            across.normalize();
+
+            // Normal apontando para DENTRO da palma (verificada para mão esq. e dir.)
+            QVector3D palmIn = (sideSign > 0.0f)
+                ? QVector3D::crossProduct(palmDir, across)
+                : QVector3D::crossProduct(across, palmDir);
+            if (palmIn.lengthSquared() < 1e-6f) return;
+            palmIn.normalize();
+
+            // Re-ortogonaliza 'across' para formar base perfeita {palmDir, across, palmIn}
+            across = (sideSign > 0.0f)
+                ? QVector3D::crossProduct(palmIn, palmDir)
+                : QVector3D::crossProduct(palmDir, palmIn);
+            across.normalize();
+
+            // 5c. Os 4 dedos (index=1, middle=2, ring=3, pinky=4)
+            const float spreadWeights[4] = { +1.00f, +0.20f, -0.45f, -1.15f };
+            const bool isPeaceV = (hs.fingerCurl[0] < 0.25f && hs.fingerCurl[1] < 0.25f
+                                   && hs.fingerCurl[2] > 0.65f && hs.fingerCurl[3] > 0.65f);
+            for (int i = 0; i < 4; ++i) {
+                const int f = i + 1;
+                const int n0 = fingers[f][0];
+                if (n0 < 0) continue;
+
+                // Abertura em leque (abdução/adução) apenas na junta base (MCP)
+                float spreadDeg = hs.spread * 16.0f * spreadWeights[i];
+                if (isPeaceV) {
+                    if (i == 0) spreadDeg += 13.0f;
+                    else if (i == 1) spreadDeg -= 9.0f;
+                }
+                if (std::abs(spreadDeg) > 0.2f) {
+                    rotateAroundPivot(n0, QQuaternion::fromAxisAndAngle(palmIn * sideSign, spreadDeg));
+                }
+
+                // Eixo de dobradiça (flexão) fixo por dedo após o spread — nunca degenera em k=1,2!
+                QVector3D fDir0 = palmDir;
+                if (fingers[f][1] >= 0) {
+                    const QVector3D d = nodeWorldPos(fingers[f][1]) - nodeWorldPos(n0);
+                    if (d.lengthSquared() > 1e-6f) fDir0 = d.normalized();
+                }
+                QVector3D flexAxis = QVector3D::crossProduct(fDir0, palmIn);
+                if (flexAxis.lengthSquared() < 1e-6f) continue;
+                flexAxis.normalize();
+
+                const float curl = qBound(0.0f, hs.fingerCurl[i], 1.15f);
+                if (curl < 0.005f) continue;
+                // Ângulos anatômicos de flexão (MCP=86°, PIP=102°, DIP=74° em 100% -> punho cerrado limpo)
+                const float phalanxDeg[3] = { curl * 86.0f, curl * 102.0f, curl * 74.0f };
+                for (int k = 0; k < 3; ++k) {
+                    const int fn = fingers[f][k];
+                    if (fn < 0) continue;
+                    rotateAroundPivot(fn, QQuaternion::fromAxisAndAngle(flexAxis, phalanxDeg[k]));
+                }
+            }
+
+            // 5d. Polegar anatômico (f = 0): oposição na base (CMC) + flexão limpa (MCP/IP) sobre a frente do punho
+            const int t0 = fingers[0][0];
+            const int t1 = fingers[0][1];
+            const int t2 = fingers[0][2];
+            if (t0 >= 0) {
+                const float opp = qBound(0.0f, hs.thumbOppose, 1.15f);
+                const float tCurl = qBound(0.0f, hs.thumbCurl, 1.15f);
+
+                // Base (CMC): gira o polegar da lateral (+across) para frente da palma (oposição)
+                // e inclina levemente para o lado palmar para apoiar sobre os dedos dobrados
+                if (opp > 0.005f) {
+                    const QQuaternion qOpp = QQuaternion::fromAxisAndAngle(palmDir * sideSign, opp * 62.0f);
+                    const QQuaternion qPalmar = QQuaternion::fromAxisAndAngle(across * (-sideSign), opp * 22.0f);
+                    rotateAroundPivot(t0, qOpp * qPalmar);
+                }
+
+                // Falanges (MCP e IP): dobram na direção da frente dos dedos dobrados (-across + palmIn)
+                if (tCurl > 0.005f && t1 >= 0) {
+                    QVector3D thumbDir = (t2 >= 0)
+                        ? (nodeWorldPos(t2) - nodeWorldPos(t1))
+                        : (nodeWorldPos(t1) - nodeWorldPos(t0));
+                    if (thumbDir.lengthSquared() > 1e-6f) {
+                        thumbDir.normalize();
+                        const QVector3D thumbTarget = (-across * 0.85f + palmIn * 0.52f).normalized();
+                        QVector3D thumbFlexAxis = QVector3D::crossProduct(thumbDir, thumbTarget);
+                        if (thumbFlexAxis.lengthSquared() > 1e-6f) {
+                            thumbFlexAxis.normalize();
+                            rotateAroundPivot(t1, QQuaternion::fromAxisAndAngle(thumbFlexAxis, tCurl * 48.0f));
+                            if (t2 >= 0) {
+                                rotateAroundPivot(t2, QQuaternion::fromAxisAndAngle(thumbFlexAxis, tCurl * 62.0f));
+                            }
+                        }
+                    }
+                }
+            }
+        };
+        applyHand(rig.lowerArmL, rig.handL, rig.fingersL, pp.handL, +1.0f);
+        applyHand(rig.lowerArmR, rig.handR, rig.fingersR, pp.handR, -1.0f);
+
+        // 6. Auto-aterramento: pousa o pé mais baixo em Y = 0
+        const float minFootY = qMin(nodeWorldPos(rig.footL).y(), nodeWorldPos(rig.footR).y()) - 0.085f;
+        if (std::abs(minFootY) > 0.002f) {
+            QMatrix4x4 lift;
+            lift.translate(0.0f, -minFootY, 0.0f);
+            for (NodeData &nd : nodes) nd.worldPosed = lift * nd.worldPosed;
+        }
+
+        // 7. Linear Blend Skinning (LBS) otimizado na CPU
+        const int nJoints = skinJointNodes.size();
+        QVector<QMatrix4x4> skinMats(nJoints);
+        for (int j = 0; j < nJoints; ++j) {
+            const int nid = skinJointNodes[j];
+            if (nid >= 0 && nid < nodes.size()) {
+                skinMats[j] = nodes[nid].worldPosed * invBindMats[j];
+            }
+        }
+
+        const int nVerts = bindPos.size();
+        for (int i = 0; i < nVerts; ++i) {
+            const QVector3D &bp = bindPos[i];
+            const QVector3D &bn = bindNorm[i];
+            const int base = i * 4;
+            float px = 0.0f, py = 0.0f, pz = 0.0f;
+            float nx = 0.0f, ny = 0.0f, nz = 0.0f;
+            for (int k = 0; k < 4; ++k) {
+                const float w = jointWeight[base + k];
+                if (w <= 1e-4f) continue;
+                const int j = jointIdx[base + k];
+                if (j < 0 || j >= nJoints) continue;
+                const float *m = skinMats[j].constData(); // column-major
+                px += w * (m[0] * bp.x() + m[4] * bp.y() + m[8]  * bp.z() + m[12]);
+                py += w * (m[1] * bp.x() + m[5] * bp.y() + m[9]  * bp.z() + m[13]);
+                pz += w * (m[2] * bp.x() + m[6] * bp.y() + m[10] * bp.z() + m[14]);
+                nx += w * (m[0] * bn.x() + m[4] * bn.y() + m[8]  * bn.z());
+                ny += w * (m[1] * bn.x() + m[5] * bn.y() + m[9]  * bn.z());
+                nz += w * (m[2] * bn.x() + m[6] * bn.y() + m[10] * bn.z());
+            }
+            const float nLen = std::sqrt(nx * nx + ny * ny + nz * nz);
+            const float invN = (nLen > 1e-5f) ? (1.0f / nLen) : 1.0f;
+            gpuVerts[i] = {px, py, pz, nx * invN, ny * invN, nz * invN};
+        }
+    }
+
+private:
+    void mapRigBones()
+    {
+        rig = RigBoneMap();
+        auto findBone = [&](const QString &exactLower) -> int {
+            for (int i = 0; i < nodes.size(); ++i) {
+                if (nodes[i].name.toLower() == exactLower) return i;
+            }
+            return -1;
+        };
+        rig.pelvis = findBone(QStringLiteral("pelvis"));
+        for (int s = 1; s <= 5; ++s) {
+            const int id = findBone(QStringLiteral("spine_0%1").arg(s));
+            if (id >= 0) rig.spines.push_back(id);
+        }
+        rig.neck = findBone(QStringLiteral("neck_01"));
+        rig.head = findBone(QStringLiteral("head"));
+        rig.clavL = findBone(QStringLiteral("clavicle_l"));
+        rig.upperArmL = findBone(QStringLiteral("upperarm_l"));
+        rig.lowerArmL = findBone(QStringLiteral("lowerarm_l"));
+        rig.handL = findBone(QStringLiteral("hand_l"));
+        rig.clavR = findBone(QStringLiteral("clavicle_r"));
+        rig.upperArmR = findBone(QStringLiteral("upperarm_r"));
+        rig.lowerArmR = findBone(QStringLiteral("lowerarm_r"));
+        rig.handR = findBone(QStringLiteral("hand_r"));
+        rig.thighL = findBone(QStringLiteral("thigh_l"));
+        rig.calfL = findBone(QStringLiteral("calf_l"));
+        rig.footL = findBone(QStringLiteral("foot_l"));
+        rig.thighR = findBone(QStringLiteral("thigh_r"));
+        rig.calfR = findBone(QStringLiteral("calf_r"));
+        rig.footR = findBone(QStringLiteral("foot_r"));
+
+        const char *fNames[5] = {"thumb", "index", "middle", "ring", "pinky"};
+        for (int f = 0; f < 5; ++f) {
+            for (int k = 0; k < 3; ++k) {
+                rig.fingersL[f][k] = findBone(QStringLiteral("%1_0%2_l").arg(QLatin1String(fNames[f])).arg(k + 1));
+                rig.fingersR[f][k] = findBone(QStringLiteral("%1_0%2_r").arg(QLatin1String(fNames[f])).arg(k + 1));
+            }
+        }
+    }
+};
+
+// Esfera de luz interativa 360° (arraste para girar a luz principal, borda = contraluz)
+class LightSphereWidget : public QWidget
+{
+public:
+    explicit LightSphereWidget(QWidget *parent = nullptr) : QWidget(parent)
+    {
+        setFixedSize(112, 112);
+        setFocusPolicy(Qt::NoFocus);
+    }
+
+    QVector3D lightDir = QVector3D(-0.45f, 0.60f, 0.66f).normalized();
+    std::function<void(const QVector3D &)> onLightChanged;
+
+protected:
+    void updateFromPos(const QPoint &pt)
+    {
+        const float r = width() * 0.40f;
+        const float nx = (pt.x() - width() * 0.5f) / r;
+        const float ny = -(pt.y() - height() * 0.5f) / r;
+        const float d2 = nx * nx + ny * ny;
+        if (d2 <= 1.0f) {
+            lightDir = QVector3D(nx, ny, std::sqrt(qMax(0.0f, 1.0f - d2))).normalized();
+        } else {
+            const float len = std::sqrt(d2);
+            const float back = qMin(len - 1.0f, 1.0f);
+            lightDir = QVector3D(nx / len, ny / len, -back).normalized();
+        }
+        update();
+        if (onLightChanged) onLightChanged(lightDir);
+    }
+
+    void mousePressEvent(QMouseEvent *e) override { m_drag = true; updateFromPos(e->pos()); e->accept(); }
+    void mouseMoveEvent(QMouseEvent *e) override { if (m_drag) { updateFromPos(e->pos()); e->accept(); } }
+    void mouseReleaseEvent(QMouseEvent *e) override { m_drag = false; e->accept(); }
+
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter g(this);
+        g.setRenderHint(QPainter::Antialiasing, true);
+        const NanquimTheme::Palette &pal = NanquimTheme::palette();
+        const QPointF c(width() * 0.5, height() * 0.5);
+        const qreal R = width() * 0.40;
+
+        g.setPen(QPen(pal.line, 1.0));
+        g.setBrush(pal.bg);
+        g.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 12, 12);
+
+        // Esfera sombreada
+        QRadialGradient rg(c + QPointF(lightDir.x() * R * 0.55, -lightDir.y() * R * 0.55), R * 1.45);
+        rg.setColorAt(0.0, QColor(0xf6, 0xf3, 0xea));
+        rg.setColorAt(0.55, QColor(0x9a, 0x97, 0x90));
+        rg.setColorAt(1.0, QColor(0x36, 0x35, 0x32));
+        g.setPen(QPen(pal.border2, 1.2));
+        g.setBrush(rg);
+        g.drawEllipse(c, R, R);
+
+        // Indicador da direção da luz (dourado na frente, ciano em contraluz)
+        const bool back = (lightDir.z() < 0.0f);
+        const qreal mult = back ? 1.08 : 0.92;
+        const QPointF lp(c.x() + lightDir.x() * R * mult, c.y() - lightDir.y() * R * mult);
+        g.setPen(QPen(QColor(0x1f, 0x1e, 0x1b), 2.0));
+        g.setBrush(back ? pal.accentLight : QColor(0xff, 0xd4, 0x60));
+        g.drawEllipse(lp, 6.5, 6.5);
+    }
+
+private:
+    bool m_drag = false;
+};
+
+class Model3dViewport : public QOpenGLWidget, protected QOpenGLFunctions
+{
+public:
+    explicit Model3dViewport(QWidget *parent = nullptr)
+        : QOpenGLWidget(parent)
+    {
+        setMinimumSize(460, 380);
+        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+        setAttribute(Qt::WA_AcceptTouchEvents, true);
+        setFocusPolicy(Qt::StrongFocus);
+        for (int i = 0; i < HCount; ++i) m_handleScreen[i] = QPointF(-9999, -9999);
+    }
+
+    ~Model3dViewport() override
+    {
+        makeCurrent();
+        m_vbo.destroy();
+        m_ebo.destroy();
+        delete m_prog;
+        m_prog = nullptr;
+        doneCurrent();
+    }
+
+    GltfModel model;
+    PoseParams pose;
+    RenderStyle renderStyle = StyleClay;
+    QVector3D lightDir = QVector3D(-0.45f, 0.60f, 0.66f).normalized();
+    bool rimLight = true;
+    bool showHandles = true;
+    int selectedHandle = HHandR;
+
+    // Câmera orbital intuitiva
+    float yawDeg = 22.0f;
+    float pitchDeg = 8.0f;
+    float dist = 3.2f;
+    float focalMm = 40.0f;
+    QVector3D target = QVector3D(0.0f, 0.92f, 0.0f);
+
+    std::function<void()> onPoseChanged;
+
+    bool loadModel(const QString &path, const QString &displayTitle)
+    {
+        if (!model.loadFromGlb(path, displayTitle)) return false;
+        pose = PoseParams();
+        frameModel();
+        if (model.skinned) model.applyPose(pose);
+        m_buffersDirty = true;
+        m_vertsDirty = true;
+        update();
+        return true;
+    }
+
+    void frameModel()
+    {
+        const QVector3D center = (model.bboxMin + model.bboxMax) * 0.5f;
+        const float h = qMax(0.2f, model.bboxMax.y() - model.bboxMin.y());
+        target = QVector3D(center.x(), center.y(), center.z());
+        dist = h * 1.95f;
+        yawDeg = 22.0f;
+        pitchDeg = 8.0f;
+        focalMm = 40.0f;
+        update();
+    }
+
+    void applyPoseAndUpload()
+    {
+        if (model.valid && model.skinned) {
+            model.applyPose(pose);
+            m_vertsDirty = true;
+        }
+        update();
+    }
+
+    // Captura imagem limpa (sem alças IK) para mandar à Janela de Referência
+    QImage captureCleanReference()
+    {
+        const bool prev = showHandles;
+        showHandles = false;
+        repaint();
+        QImage img = grabFramebuffer();
+        showHandles = prev;
+        update();
+        return img;
+    }
+
+    // Captura carimbo Rascunho Azul com fundo 100% transparente
+    QImage captureBlueDraft(const QSize &targetSize)
+    {
+        const bool prevH = showHandles;
+        const RenderStyle prevS = renderStyle;
+        showHandles = false;
+        renderStyle = StyleBlueLine;
+        repaint();
+        QImage fb = grabFramebuffer().convertToFormat(QImage::Format_ARGB32);
+        showHandles = prevH;
+        renderStyle = prevS;
+        update();
+        if (fb.isNull()) return QImage();
+
+        // Converte fundo branco em transparência limpa (Non-Photo Blue #2472d6)
+        for (int y = 0; y < fb.height(); ++y) {
+            QRgb *row = reinterpret_cast<QRgb*>(fb.scanLine(y));
+            for (int x = 0; x < fb.width(); ++x) {
+                const int r = qRed(row[x]);
+                const int g = qGreen(row[x]);
+                const int b = qBlue(row[x]);
+                const int darkness = 255 - qMin(r, qMin(g, b));
+                const int alpha = qBound(0, (darkness - 12) * 2, 245);
+                row[x] = (alpha < 6) ? qRgba(0, 0, 0, 0) : qRgba(0x24, 0x72, 0xd6, alpha);
+            }
+        }
+        if (targetSize.isValid() && targetSize.width() >= 16 && targetSize.height() >= 16) {
+            QImage out(targetSize, QImage::Format_ARGB32);
+            out.fill(Qt::transparent);
+            const QImage scaled = fb.scaled(targetSize, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+            QPainter p(&out);
+            p.drawImage((targetSize.width() - scaled.width()) / 2,
+                        (targetSize.height() - scaled.height()) / 2, scaled);
+            return out;
+        }
+        return fb;
+    }
+
+protected:
+    void initializeGL() override
+    {
+        initializeOpenGLFunctions();
+        glEnable(GL_DEPTH_TEST);
+        glDisable(GL_CULL_FACE);
+
+        const char *vsSrc =
+            "#ifdef GL_ES\nprecision highp float;\n#endif\n"
+            "attribute vec3 aPos;\n"
+            "attribute vec3 aNorm;\n"
+            "uniform mat4 uMvp;\n"
+            "uniform vec3 uCamPos;\n"
+            "varying vec3 vNorm;\n"
+            "varying vec3 vView;\n"
+            "void main() {\n"
+            "  gl_Position = uMvp * vec4(aPos, 1.0);\n"
+            "  vNorm = normalize(aNorm);\n"
+            "  vView = normalize(uCamPos - aPos);\n"
+            "}\n";
+
+        const char *fsSrc =
+            "#ifdef GL_ES\nprecision mediump float;\n#endif\n"
+            "varying vec3 vNorm;\n"
+            "varying vec3 vView;\n"
+            "uniform vec3 uLight;\n"
+            "uniform float uRim;\n"
+            "uniform int uStyle;\n"
+            "void main() {\n"
+            "  vec3 N = normalize(vNorm);\n"
+            "  vec3 V = normalize(vView);\n"
+            "  if (dot(N, V) < 0.0) N = -N;\n"
+            "  vec3 L = normalize(uLight);\n"
+            "  float ndl = max(dot(N, L), 0.0);\n"
+            "  float ndv = clamp(dot(N, V), 0.0, 1.0);\n"
+            "  float rim = uRim * pow(1.0 - ndv, 2.8) * max(0.25, -dot(N, L) * 0.5 + 0.5);\n"
+            "  if (uStyle == 2) {\n"
+            "    // Linha azul (silhueta + quebra de plano)\n"
+            "    float edge = 1.0 - smoothstep(0.14, 0.34, ndv);\n"
+            "    float crease = (1.0 - smoothstep(0.0, 0.12, abs(ndl - 0.18))) * 0.45;\n"
+            "    float ink = clamp(edge + crease, 0.0, 1.0);\n"
+            "    vec3 col = mix(vec3(0.985, 0.98, 0.965), vec3(0.14, 0.45, 0.84), ink);\n"
+            "    gl_FragColor = vec4(col, 1.0);\n"
+            "    return;\n"
+            "  }\n"
+            "  if (uStyle == 1) {\n"
+            "    // 3 Tons de Mangá (cel-shading nítido)\n"
+            "    float tone = (ndl > 0.52) ? 0.94 : ((ndl > 0.16) ? 0.66 : 0.36);\n"
+            "    tone = clamp(tone + rim * 0.35, 0.0, 1.0);\n"
+            "    float sil = 1.0 - smoothstep(0.12, 0.24, ndv);\n"
+            "    vec3 col = mix(vec3(tone, tone * 0.99, tone * 0.96), vec3(0.14, 0.14, 0.16), sil * 0.78);\n"
+            "    gl_FragColor = vec4(col, 1.0);\n"
+            "    return;\n"
+            "  }\n"
+            "  // Argila suave (studio clay)\n"
+            "  float hemi = 0.22 + 0.16 * (N.y * 0.5 + 0.5);\n"
+            "  float diff = ndl * 0.76;\n"
+            "  float val = clamp(hemi + diff + rim * 0.42, 0.0, 1.0);\n"
+            "  vec3 col = vec3(val * 0.94, val * 0.92, val * 0.89);\n"
+            "  gl_FragColor = vec4(col, 1.0);\n"
+            "}\n";
+
+        m_prog = new QOpenGLShaderProgram(this);
+        m_prog->addShaderFromSourceCode(QOpenGLShader::Vertex, vsSrc);
+        m_prog->addShaderFromSourceCode(QOpenGLShader::Fragment, fsSrc);
+        m_prog->link();
+
+        m_vbo.create();
+        m_ebo.create();
+        m_glReady = true;
+    }
+
+    QMatrix4x4 computeMvp(QVector3D &outCamPos) const
+    {
+        const float yr = qDegreesToRadians(yawDeg);
+        const float pr = qDegreesToRadians(pitchDeg);
+        outCamPos = target + QVector3D(
+            dist * std::sin(yr) * std::cos(pr),
+            dist * std::sin(pr),
+            dist * std::cos(yr) * std::cos(pr));
+
+        QMatrix4x4 view;
+        view.lookAt(outCamPos, target, QVector3D(0.0f, 1.0f, 0.0f));
+
+        QMatrix4x4 proj;
+        const float fovY = float(qRadiansToDegrees(2.0 * std::atan(12.0 / qBound(16.0f, focalMm, 120.0f))));
+        const float aspect = float(width()) / qMax(1.0f, float(height()));
+        proj.perspective(fovY, aspect, 0.05f, 40.0f);
+        return proj * view;
+    }
+
+    QPointF projectWorld(const QMatrix4x4 &mvp, const QVector3D &wp, bool &ok) const
+    {
+        const QVector4D clip = mvp * QVector4D(wp, 1.0f);
+        if (clip.w() <= 0.02f) { ok = false; return QPointF(-9999, -9999); }
+        ok = true;
+        const float nx = clip.x() / clip.w();
+        const float ny = clip.y() / clip.w();
+        return QPointF((nx * 0.5f + 0.5f) * width(), (0.5f - ny * 0.5f) * height());
+    }
+
+    void paintGL() override
+    {
+        if (!m_glReady || !m_prog) return;
+        if (renderStyle == StyleBlueLine) {
+            glClearColor(0.985f, 0.98f, 0.965f, 1.0f);
+        } else {
+            glClearColor(0.16f, 0.157f, 0.145f, 1.0f);
+        }
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        glEnable(GL_DEPTH_TEST);
+
+        QVector3D camPos;
+        const QMatrix4x4 mvp = computeMvp(camPos);
+
+        if (model.valid && !model.gpuVerts.isEmpty()) {
+            if (m_buffersDirty) {
+                m_vbo.bind();
+                m_vbo.allocate(model.gpuVerts.constData(), model.gpuVerts.size() * int(sizeof(VertexGpu)));
+                m_ebo.bind();
+                if (model.useU16Indices) {
+                    m_ebo.allocate(model.indices16.constData(), model.indices16.size() * int(sizeof(uint16_t)));
+                } else {
+                    m_ebo.allocate(model.indices32.constData(), model.indices32.size() * int(sizeof(uint32_t)));
+                }
+                m_buffersDirty = false;
+                m_vertsDirty = false;
+            } else if (m_vertsDirty) {
+                m_vbo.bind();
+                m_vbo.write(0, model.gpuVerts.constData(), model.gpuVerts.size() * int(sizeof(VertexGpu)));
+                m_vertsDirty = false;
+            }
+
+            m_prog->bind();
+            m_vbo.bind();
+            m_ebo.bind();
+
+            const QVector3D camF = (target - camPos).normalized();
+            const QVector3D camR = QVector3D::crossProduct(camF, QVector3D(0, 1, 0)).normalized();
+            const QVector3D camU = QVector3D::crossProduct(camR, camF).normalized();
+            const QVector3D worldLight = (camR * lightDir.x() + camU * lightDir.y() - camF * lightDir.z()).normalized();
+
+            m_prog->setUniformValue("uMvp", mvp);
+            m_prog->setUniformValue("uCamPos", camPos);
+            m_prog->setUniformValue("uLight", worldLight);
+            m_prog->setUniformValue("uRim", rimLight ? 1.0f : 0.0f);
+            m_prog->setUniformValue("uStyle", int(renderStyle));
+
+            const int posLoc = m_prog->attributeLocation("aPos");
+            const int normLoc = m_prog->attributeLocation("aNorm");
+            m_prog->enableAttributeArray(posLoc);
+            m_prog->enableAttributeArray(normLoc);
+            m_prog->setAttributeBuffer(posLoc, GL_FLOAT, 0, 3, sizeof(VertexGpu));
+            m_prog->setAttributeBuffer(normLoc, GL_FLOAT, 3 * sizeof(float), 3, sizeof(VertexGpu));
+
+            if (model.useU16Indices) {
+                glDrawElements(GL_TRIANGLES, model.indices16.size(), GL_UNSIGNED_SHORT, nullptr);
+            } else {
+                glDrawElements(GL_TRIANGLES, model.indices32.size(), GL_UNSIGNED_INT, nullptr);
+            }
+
+            m_prog->disableAttributeArray(posLoc);
+            m_prog->disableAttributeArray(normLoc);
+            m_ebo.release();
+            m_vbo.release();
+            m_prog->release();
+        }
+
+        // Desenha as 7 alças IK limpas e badge por cima com QPainter
+        glDisable(GL_DEPTH_TEST);
+        QPainter g(this);
+        g.setRenderHint(QPainter::Antialiasing, true);
+        const NanquimTheme::Palette &pal = NanquimTheme::palette();
+
+        if (showHandles && model.valid && model.skinned && model.rig.hasBodyRig()) {
+            const int nodeIds[HCount] = {
+                model.rig.head,
+                model.rig.spines.isEmpty() ? model.rig.pelvis : model.rig.spines.last(),
+                model.rig.pelvis,
+                model.rig.handL,
+                model.rig.handR,
+                model.rig.footL,
+                model.rig.footR
+            };
+            for (int i = 0; i < HCount; ++i) {
+                bool ok = false;
+                QVector3D wp = model.nodeWorldPos(nodeIds[i]);
+                if (i == HHead) wp += QVector3D(0.0f, 0.14f, 0.0f);
+                const QPointF sp = projectWorld(mvp, wp, ok);
+                m_handleScreen[i] = ok ? sp : QPointF(-9999, -9999);
+                if (!ok) continue;
+
+                const bool sel = (i == selectedHandle);
+                const qreal r = sel ? 10.5 : 7.5;
+                g.setPen(QPen(QColor(0, 0, 0, 150), 3.0));
+                g.setBrush(Qt::NoBrush);
+                g.drawEllipse(sp, r + 1.5, r + 1.5);
+                g.setPen(QPen(Qt::white, sel ? 2.4 : 1.6));
+                g.setBrush(sel ? pal.accentLight : QColor(0x2e, 0x35, 0x42, 210));
+                g.drawEllipse(sp, r, r);
+            }
+        }
+
+        if (showHandles) {
+            const QString badge = model.valid
+                ? QStringLiteral("%1 · Lente %2 mm%3")
+                    .arg(model.title)
+                    .arg(qRound(focalMm))
+                    .arg(model.skinned ? QStringLiteral(" · Puxe uma alça ou gire fora") : QStringLiteral(" · Arraste para girar"))
+                : QStringLiteral("Nenhum modelo carregado (toque em Abrir .glb)");
+            QFont f = font();
+            f.setPixelSize(12);
+            f.setWeight(QFont::DemiBold);
+            g.setFont(f);
+            const int tw = QFontMetrics(f).horizontalAdvance(badge) + 22;
+            const QRectF pill(12, height() - 36, qMin(tw, width() - 24), 26);
+            QColor bg = pal.surface;
+            bg.setAlpha(228);
+            g.setPen(QPen(pal.line, 1.0));
+            g.setBrush(bg);
+            g.drawRoundedRect(pill, 8, 8);
+            g.setPen(QColor(0xee, 0xea, 0xe0));
+            g.drawText(pill, Qt::AlignCenter, badge);
+        }
+        g.end();
+    }
+
+    int hitTestHandle(const QPointF &pt) const
+    {
+        if (!showHandles || !model.skinned) return -1;
+        int best = -1;
+        double bestD = 28.0;
+        for (int i = 0; i < HCount; ++i) {
+            const double d = QLineF(pt, m_handleScreen[i]).length();
+            if (d < bestD) { bestD = d; best = i; }
+        }
+        return best;
+    }
+
+    bool event(QEvent *e) override
+    {
+        if (e->type() == QEvent::TouchBegin || e->type() == QEvent::TouchUpdate || e->type() == QEvent::TouchEnd) {
+            QTouchEvent *te = static_cast<QTouchEvent*>(e);
+            const auto pts = te->touchPoints();
+            if (pts.size() >= 2) {
+                const QPointF c0 = (pts[0].pos() + pts[1].pos()) * 0.5;
+                const double span = QLineF(pts[0].pos(), pts[1].pos()).length();
+                if (!m_twoFinger) {
+                    m_twoFinger = true;
+                    m_dragging = false;
+                    m_draggingHandle = -1;
+                    m_lastTouchCenter = c0;
+                    m_lastTouchSpan = qMax(12.0, span);
+                } else {
+                    const QPointF d = c0 - m_lastTouchCenter;
+                    m_lastTouchCenter = c0;
+                    if (span > 12.0 && m_lastTouchSpan > 12.0) {
+                        dist = qBound(0.25f, float(dist * (m_lastTouchSpan / span)), 12.0f);
+                        m_lastTouchSpan = span;
+                    }
+                    QVector3D camPos;
+                    computeMvp(camPos);
+                    const QVector3D camF = (target - camPos).normalized();
+                    const QVector3D camR = QVector3D::crossProduct(camF, QVector3D(0, 1, 0)).normalized();
+                    const QVector3D camU = QVector3D::crossProduct(camR, camF).normalized();
+                    const float panS = dist * 0.0020f;
+                    target += -camR * float(d.x() * panS) + camU * float(d.y() * panS);
+                    update();
+                }
+                if (e->type() == QEvent::TouchEnd) m_twoFinger = false;
+                e->accept();
+                return true;
+            }
+            if (e->type() == QEvent::TouchEnd) m_twoFinger = false;
+        }
+        return QOpenGLWidget::event(e);
+    }
+
+    void mousePressEvent(QMouseEvent *e) override
+    {
+        if (m_twoFinger || e->button() != Qt::LeftButton) return;
+        m_lastPos = e->pos();
+        m_dragging = true;
+        m_draggingHandle = hitTestHandle(e->pos());
+        if (m_draggingHandle >= 0) {
+            selectedHandle = m_draggingHandle;
+            update();
+            if (onPoseChanged) onPoseChanged();
+        }
+        e->accept();
+    }
+
+    void mouseMoveEvent(QMouseEvent *e) override
+    {
+        if (!m_dragging || m_twoFinger) return;
+        const QPointF d = e->pos() - m_lastPos;
+        m_lastPos = e->pos();
+
+        if (m_draggingHandle >= 0 && model.skinned) {
+            QVector3D camPos;
+            computeMvp(camPos);
+            const QVector3D camF = (target - camPos).normalized();
+            const QVector3D camR = QVector3D::crossProduct(camF, QVector3D(0, 1, 0)).normalized();
+            const QVector3D camU = QVector3D::crossProduct(camR, camF).normalized();
+            const float moveScale = dist * 0.0024f;
+            const QVector3D worldDelta = camR * float(d.x() * moveScale) - camU * float(d.y() * moveScale);
+
+            if (m_draggingHandle == HHandL) {
+                pose.handOffsetL += worldDelta;
+            } else if (m_draggingHandle == HHandR) {
+                pose.handOffsetR += worldDelta;
+            } else if (m_draggingHandle == HFootL) {
+                pose.footOffsetL += worldDelta;
+            } else if (m_draggingHandle == HFootR) {
+                pose.footOffsetR += worldDelta;
+            } else if (m_draggingHandle == HHead) {
+                pose.headRot.setX(qBound(-65.0f, pose.headRot.x() + float(d.x() * 0.45), 65.0f));
+                pose.headRot.setY(qBound(-55.0f, pose.headRot.y() + float(d.y() * 0.45), 55.0f));
+            } else if (m_draggingHandle == HChest) {
+                pose.chestRot.setX(qBound(-65.0f, pose.chestRot.x() + float(d.x() * 0.40), 65.0f));
+                pose.chestRot.setY(qBound(-45.0f, pose.chestRot.y() + float(d.y() * 0.35), 55.0f));
+            } else if (m_draggingHandle == HPelvis) {
+                pose.pelvisRot.setX(qBound(-75.0f, pose.pelvisRot.x() + float(d.x() * 0.45), 75.0f));
+                pose.pelvisShift.setY(qBound(-0.55f, pose.pelvisShift.y() - float(d.y() * moveScale), 0.25f));
+            }
+            applyPoseAndUpload();
+            if (onPoseChanged) onPoseChanged();
+            e->accept();
+            return;
+        }
+
+        // Fora das alças: gira a câmera ao redor do modelo
+        yawDeg -= float(d.x() * 0.45);
+        pitchDeg = qBound(-78.0f, pitchDeg + float(d.y() * 0.35), 78.0f);
+        update();
+        e->accept();
+    }
+
+    void mouseReleaseEvent(QMouseEvent *e) override
+    {
+        m_dragging = false;
+        m_draggingHandle = -1;
+        e->accept();
+    }
+
+    void wheelEvent(QWheelEvent *e) override
+    {
+        const float step = (e->angleDelta().y() > 0) ? 0.89f : 1.12f;
+        dist = qBound(0.25f, dist * step, 12.0f);
+        update();
+        e->accept();
+    }
+
+private:
+    QOpenGLShaderProgram *m_prog = nullptr;
+    QOpenGLBuffer m_vbo = QOpenGLBuffer(QOpenGLBuffer::VertexBuffer);
+    QOpenGLBuffer m_ebo = QOpenGLBuffer(QOpenGLBuffer::IndexBuffer);
+    bool m_glReady = false;
+    bool m_buffersDirty = false;
+    bool m_vertsDirty = false;
+
+    QPointF m_handleScreen[HCount];
+    QPointF m_lastPos;
+    bool m_dragging = false;
+    int m_draggingHandle = -1;
+    bool m_twoFinger = false;
+    QPointF m_lastTouchCenter;
+    double m_lastTouchSpan = 0.0;
+};
+
+inline QString resolveBundledModelPath(const QString &fileName)
+{
+    const QStringList candidates = {
+        QStringLiteral("assets:/modelos-3d/") + fileName,
+        QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QStringLiteral("/modelos-3d/") + fileName,
+        QStringLiteral("assets/modelos-3d/") + fileName
+    };
+    for (const QString &p : candidates) {
+        if (QFile::exists(p)) return p;
+    }
+    return QString();
+}
+
+} // namespace NanquimModel3d
+
+#endif
