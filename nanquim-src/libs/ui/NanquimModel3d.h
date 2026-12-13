@@ -251,12 +251,16 @@ inline PoseParams posePreset(int id)
 {
     PoseParams p;
     if (id == 1) {
-        // 1: Contrapposto (em pé relaxado)
-        p.pelvisRot = QVector3D(-8.0f, 0.0f, -5.0f);
-        p.chestRot  = QVector3D(12.0f, -3.0f, 6.0f);
-        p.headRot   = QVector3D(-10.0f, -4.0f, -4.0f);
+        // 1: Contrapposto (em pé relaxado): peso na perna esquerda, perna direita livre.
+        // O quadril sobe do lado do apoio (+8°), os ombros inclinam para o lado oposto (~-7°),
+        // a pelve vai para cima do pé de apoio e a cabeça volta quase a prumo.
+        p.pelvisRot = QVector3D(-8.0f, 0.0f, 8.0f);
+        p.chestRot  = QVector3D(12.0f, -3.0f, -15.0f);
+        p.headRot   = QVector3D(-10.0f, -4.0f, 6.0f);
+        p.pelvisShift = QVector3D(0.045f, -0.01f, 0.0f);
         p.handOffsetL = QVector3D(-0.10f, -0.06f, 0.06f);
         p.handOffsetR = QVector3D(0.14f, 0.05f, 0.10f);
+        p.footOffsetL = QVector3D(-0.06f, 0.0f, 0.0f);
         p.footOffsetR = QVector3D(0.06f, 0.0f, 0.14f);
         p.handL = handPreset(HandRelaxed);
         p.handR = handPreset(HandRelaxed);
