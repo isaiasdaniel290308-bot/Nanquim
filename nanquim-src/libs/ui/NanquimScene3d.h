@@ -701,13 +701,21 @@ inline void buildObjectGeometry(const SceneObject &obj, int idx,
         topFace.normal = norm3(cross3(topFace.verts[1] - topFace.verts[0], topFace.verts[2] - topFace.verts[0]));
         faces.push_back(topFace);
 
+        // Tampa inferior: sem ela o cilindro fica oco visto de baixo (contra-plongée)
+        Face3D botFace;
+        botFace.objIndex = idx;
+        botFace.tone = ToneSteelDark;
+        for (int i = 0; i < N; ++i) botFace.verts.push_back(bot[i]);
+        botFace.normal = norm3(cross3(botFace.verts[1] - botFace.verts[0], botFace.verts[2] - botFace.verts[0]));
+        faces.push_back(botFace);
+
         for (int i = 0; i < N; ++i) {
             const int j = (i + 1) % N;
             Face3D side;
             side.objIndex = idx;
             side.tone = ToneSteelDark;
             side.verts = {bot[i], bot[j], top[j], top[i]};
-            side.normal = norm3(cross3(bot[j] - bot[i], top[i] - bot[i]));
+            side.normal = norm3(cross3(top[i] - bot[i], bot[j] - bot[i])); // para fora
             faces.push_back(side);
 
             edges.push_back({bot[i], bot[j], idx, false});
@@ -917,6 +925,14 @@ inline void buildObjectGeometry(const SceneObject &obj, int idx,
                     }
                     constexpr int SEG = 8;
                     const Vec3 inTank = localToWorld(obj, ox, py + legH + tankH * 0.5, oz);
+                    {
+                        QVector<Vec3> tankBase;
+                        for (int s = 0; s < SEG; ++s) {
+                            const double a = (2.0 * M_PI * s) / SEG;
+                            tankBase.push_back(localToWorld(obj, ox + std::cos(a) * tw * 0.5, py + legH, oz + std::sin(a) * tw * 0.5));
+                        }
+                        pushSolidFace(tankBase, inTank, ToneWoodCedar);
+                    }
                     const Vec3 apex = localToWorld(obj, ox, py + legH + tankH + 0.85, oz);
                     for (int s = 0; s < SEG; ++s) {
                         const double a0 = (2.0 * M_PI * s) / SEG;
@@ -1041,6 +1057,8 @@ inline void buildObjectGeometry(const SceneObject &obj, int idx,
 
                 // Cornija superior acompanhando o chanfro
                 pushSolidFace({capB[i], capB[j], capT[j], capT[i]}, localToWorld(obj, -hx * 0.15, obj.h + 0.14, -hz * 0.15), ToneLimestone);
+                // Face de baixo do beiral da cornija (vista em contra-plongée)
+                pushSolidFace({top[i], top[j], capB[j], capB[i]}, localToWorld(obj, -hx * 0.15, obj.h + 0.14, -hz * 0.15), ToneLimestone);
                 edges.push_back({capT[i], capT[j], idx, false});
             }
             pushSolidFace(capT, inside, ToneLimestone);
@@ -1598,13 +1616,21 @@ inline void buildObjectGeometry(const SceneObject &obj, int idx,
         const Vec3 finial = localToWorld(obj, 0.0, legH + tankH + coneH + 0.45, 0.0);
         edges.push_back({apex, finial, idx, false});
 
+        // Fundo do tanque: visível de baixo, entre as pernas da treliça
+        Face3D tankBottom;
+        tankBottom.objIndex = idx;
+        tankBottom.tone = ToneWoodCedar;
+        for (int i = 0; i < N; ++i) tankBottom.verts.push_back(bot[i]);
+        tankBottom.normal = norm3(cross3(tankBottom.verts[1] - tankBottom.verts[0], tankBottom.verts[2] - tankBottom.verts[0]));
+        faces.push_back(tankBottom);
+
         for (int i = 0; i < N; ++i) {
             const int j = (i + 1) % N;
             Face3D side;
             side.objIndex = idx;
             side.tone = ToneWoodCedar;
             side.verts = {bot[i], bot[j], top[j], top[i]};
-            side.normal = norm3(cross3(bot[j] - bot[i], top[i] - bot[i]));
+            side.normal = norm3(cross3(top[i] - bot[i], bot[j] - bot[i])); // para fora
             for (double f : {0.20, 0.50, 0.80}) {
                 const Vec3 h0 = bot[i] + (top[i] - bot[i]) * f;
                 const Vec3 h1 = bot[j] + (top[j] - bot[j]) * f;
@@ -1633,9 +1659,18 @@ inline void buildObjectGeometry(const SceneObject &obj, int idx,
             cone.objIndex = idx;
             cone.tone = ToneSteelDark;
             cone.verts = {eave[i], eave[j], apex};
-            cone.normal = norm3(cross3(eave[j] - eave[i], apex - eave[i]));
+            cone.normal = norm3(cross3(apex - eave[i], eave[j] - eave[i])); // para fora
             if (i == 0) cone.details.push_back({apex, finial, false, false});
             faces.push_back(cone);
+
+            // Face de baixo do beiral do cone (aparece olhando de baixo)
+            Face3D eaveUnder;
+            eaveUnder.objIndex = idx;
+            eaveUnder.tone = ToneSteelDark;
+            eaveUnder.verts = {top[i], top[j], eave[j], eave[i]};
+            eaveUnder.normal = norm3(cross3(eaveUnder.verts[1] - eaveUnder.verts[0], eaveUnder.verts[3] - eaveUnder.verts[0]));
+            if (eaveUnder.normal.y > 0.0) eaveUnder.normal = eaveUnder.normal * -1.0;
+            faces.push_back(eaveUnder);
             edges.push_back({eave[i], eave[j], idx, false});
             edges.push_back({eave[i], apex, idx, i % 2 == 1});
         }
@@ -2362,6 +2397,7 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
             int objIndex = -1;
             int faceIndex = -1;
             bool groundSlab = false;
+            int tier = 2; // ordem de desenho: 0 = começa abaixo do piso, 1 = laje de chão, 2 = resto
         };
         QVector<DrawFace> drawFaces;
         drawFaces.reserve(allFaces.size());
@@ -2377,11 +2413,16 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
             if (!pf.clipPolygon(fc.verts, sp, avgZ)) continue;
             if (!cullRect.intersects(sp.boundingRect())) continue;
             const double nl = qBound(0.0, dot3(fc.normal, sunDir) * 0.54 + 0.46, 1.0);
-            drawFaces.push_back({sp, avgZ, nl, fc.objIndex, fi, isGroundSlabObj(fc.objIndex)});
+            const bool slab = isGroundSlabObj(fc.objIndex);
+            // Objetos que começam abaixo do piso (skyline do Terraço/Rooftop, y negativo) vão antes das
+            // lajes: assim o piso cobre a parte de baixo deles em vez de ser coberto por ela.
+            const bool belowFloor = !slab && fc.objIndex >= 0 && fc.objIndex < objects.size()
+                && objects[fc.objIndex].y < -0.25;
+            drawFaces.push_back({sp, avgZ, nl, fc.objIndex, fi, slab, belowFloor ? 0 : (slab ? 1 : 2)});
         }
 
         std::sort(drawFaces.begin(), drawFaces.end(), [](const DrawFace &a, const DrawFace &b) {
-            if (a.groundSlab != b.groundSlab) return a.groundSlab;
+            if (a.tier != b.tier) return a.tier < b.tier;
             return a.depth > b.depth;
         });
 
@@ -2423,7 +2464,7 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
             const bool rectilinear = (pf.fisheye <= 0.02);
             const double subtleCutDepth = fastDrag ? 16.0 : 44.0;
             for (const DrawFace &df : drawFaces) {
-                if (!shadowsDrawn && !df.groundSlab) {
+                if (!shadowsDrawn && df.tier == 2) {
                     emitCastShadows();
                     shadowsDrawn = true;
                 }
