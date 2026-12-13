@@ -2397,6 +2397,7 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
             int objIndex = -1;
             int faceIndex = -1;
             bool groundSlab = false;
+            int tier = 2; // ordem de desenho: 0 = começa abaixo do piso, 1 = laje de chão, 2 = resto
         };
         QVector<DrawFace> drawFaces;
         drawFaces.reserve(allFaces.size());
@@ -2412,11 +2413,16 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
             if (!pf.clipPolygon(fc.verts, sp, avgZ)) continue;
             if (!cullRect.intersects(sp.boundingRect())) continue;
             const double nl = qBound(0.0, dot3(fc.normal, sunDir) * 0.54 + 0.46, 1.0);
-            drawFaces.push_back({sp, avgZ, nl, fc.objIndex, fi, isGroundSlabObj(fc.objIndex)});
+            const bool slab = isGroundSlabObj(fc.objIndex);
+            // Objetos que começam abaixo do piso (skyline do Terraço/Rooftop, y negativo) vão antes das
+            // lajes: assim o piso cobre a parte de baixo deles em vez de ser coberto por ela.
+            const bool belowFloor = !slab && fc.objIndex >= 0 && fc.objIndex < objects.size()
+                && objects[fc.objIndex].y < -0.25;
+            drawFaces.push_back({sp, avgZ, nl, fc.objIndex, fi, slab, belowFloor ? 0 : (slab ? 1 : 2)});
         }
 
         std::sort(drawFaces.begin(), drawFaces.end(), [](const DrawFace &a, const DrawFace &b) {
-            if (a.groundSlab != b.groundSlab) return a.groundSlab;
+            if (a.tier != b.tier) return a.tier < b.tier;
             return a.depth > b.depth;
         });
 
@@ -2458,7 +2464,7 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
             const bool rectilinear = (pf.fisheye <= 0.02);
             const double subtleCutDepth = fastDrag ? 16.0 : 44.0;
             for (const DrawFace &df : drawFaces) {
-                if (!shadowsDrawn && !df.groundSlab) {
+                if (!shadowsDrawn && df.tier == 2) {
                     emitCastShadows();
                     shadowsDrawn = true;
                 }
