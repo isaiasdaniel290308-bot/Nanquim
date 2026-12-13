@@ -2446,13 +2446,33 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
             }
         };
 
+        // Com objetos abaixo do piso (skyline do Terraço/Rooftop), as sombras projetadas ficam
+        // recortadas na área das lajes, para não vazarem por cima dos prédios lá embaixo.
+        bool hasBelowFloor = false;
+        QPainterPath floorClip;
+        floorClip.setFillRule(Qt::WindingFill);
+        if (drawCastShadows) {
+            for (const DrawFace &df : drawFaces) {
+                if (df.tier == 0) hasBelowFloor = true;
+                else if (df.tier == 1) floorClip.addPolygon(df.screenPoly);
+            }
+        }
+
         auto emitCastShadows = [&]() {
             if (!drawCastShadows || shadowPath.isEmpty()) return;
+            const bool clipToFloor = hasBelowFloor && !floorClip.isEmpty();
+            if (clipToFloor) {
+                g.save();
+                g.setClipPath(floorClip, Qt::IntersectClip);
+            }
             g.setPen(Qt::NoPen);
             g.setBrush(opt.draftStamp
                 ? QColor(draftShade.red(), draftShade.green(), draftShade.blue(), activePass == PassShadowsOnly ? 68 : 42)
                 : QColor(0x20, 0x28, 0x38, 46));
             g.drawPath(shadowPath);
+            if (clipToFloor) {
+                g.restore();
+            }
         };
 
         if (opt.occludeHidden) {
