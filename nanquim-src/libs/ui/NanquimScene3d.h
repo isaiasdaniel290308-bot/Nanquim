@@ -33,6 +33,7 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <queue>
 #include "NanquimTheme.h"
 
 /**
@@ -2398,6 +2399,11 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
             int faceIndex = -1;
             bool groundSlab = false;
             int tier = 2; // ordem de desenho: 0 = começa abaixo do piso, 1 = laje de chão, 2 = resto
+            int slabTopCm = 0;      // lajes: altura do topo em cm (a mais alta é desenhada por cima)
+            double styleDepth = 0.0; // profundidade da face inteira (neblina, espessura e cor não variam por pedaço)
+            bool tiled = false;     // pedaço de uma face grande subdividida só para a ordenação
+            quint8 border = 0x0F;   // arestas do pedaço que pertencem ao contorno da face original
+            Vec3 tv[4];             // cantos do pedaço (3D)
         };
         QVector<DrawFace> drawFaces;
         drawFaces.reserve(allFaces.size());
@@ -2416,15 +2422,191 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
             const bool slab = isGroundSlabObj(fc.objIndex);
             // Objetos que começam abaixo do piso (skyline do Terraço/Rooftop, y negativo) vão antes das
             // lajes: assim o piso cobre a parte de baixo deles em vez de ser coberto por ela.
-            const bool belowFloor = !slab && fc.objIndex >= 0 && fc.objIndex < objects.size()
-                && objects[fc.objIndex].y < -0.25;
-            drawFaces.push_back({sp, avgZ, nl, fc.objIndex, fi, slab, belowFloor ? 0 : (slab ? 1 : 2)});
+            const bool validObj = fc.objIndex >= 0 && fc.objIndex < objects.size();
+            const bool belowFloor = !slab && validObj && objects[fc.objIndex].y < -0.25;
+            DrawFace base;
+            base.screenPoly = sp;
+            base.depth = avgZ;
+            base.shade = nl;
+            base.objIndex = fc.objIndex;
+            base.faceIndex = fi;
+            base.groundSlab = slab;
+            base.tier = belowFloor ? 0 : (slab ? 1 : 2);
+            base.slabTopCm = validObj ? qRound((objects[fc.objIndex].y + objects[fc.objIndex].h) * 100.0) : 0;
+            base.styleDepth = avgZ;
+
+            // Faces grandes que atravessam muita profundidade (fachadas, calçadas, pisos) são ordenadas
+            // em pedaços: pela profundidade média da face inteira elas passavam à frente de objetos mais
+            // próximos. O tamanho do pedaço cresce com a distância, então faces longe quase não se dividem.
+            int nu = 1, nv = 1;
+            if (fc.verts.size() == 4) {
+                double z[4];
+                double zMin = 1e18;
+                for (int k = 0; k < 4; ++k) {
+                    z[k] = qMax(ProjectedFrame::NEAR_Z, pf.toCam(fc.verts[k]).z);
+                    zMin = qMin(zMin, z[k]);
+                }
+                const double tileDepth = qMax(1.0, zMin * 0.15);
+                const int maxTiles = fastDrag ? 6 : 12;
+                nu = qBound(1, int(std::ceil(qMax(std::abs(z[1] - z[0]), std::abs(z[2] - z[3])) / tileDepth)), maxTiles);
+                nv = qBound(1, int(std::ceil(qMax(std::abs(z[3] - z[0]), std::abs(z[2] - z[1])) / tileDepth)), maxTiles);
+            }
+            if (nu * nv == 1) {
+                drawFaces.push_back(base);
+                continue;
+            }
+            const Vec3 &q0 = fc.verts[0], &q1 = fc.verts[1], &q2 = fc.verts[2], &q3 = fc.verts[3];
+            auto bilerp = [&](double u, double v) -> Vec3 {
+                const Vec3 ab = q0 + (q1 - q0) * u;
+                const Vec3 dc = q3 + (q2 - q3) * u;
+                return ab + (dc - ab) * v;
+            };
+            QVector<Vec3> tile(4);
+            for (int iu = 0; iu < nu; ++iu) {
+                for (int iv = 0; iv < nv; ++iv) {
+                    const double u0 = double(iu) / nu, u1 = double(iu + 1) / nu;
+                    const double v0 = double(iv) / nv, v1 = double(iv + 1) / nv;
+                    tile[0] = bilerp(u0, v0);
+                    tile[1] = bilerp(u1, v0);
+                    tile[2] = bilerp(u1, v1);
+                    tile[3] = bilerp(u0, v1);
+                    DrawFace part = base;
+                    if (!pf.clipPolygon(tile, part.screenPoly, part.depth)) continue;
+                    if (!cullRect.intersects(part.screenPoly.boundingRect())) continue;
+                    part.tiled = true;
+                    part.border = quint8((iv == 0 ? 0x1 : 0) | (iu == nu - 1 ? 0x2 : 0)
+                                       | (iv == nv - 1 ? 0x4 : 0) | (iu == 0 ? 0x8 : 0));
+                    for (int k = 0; k < 4; ++k) part.tv[k] = tile[k];
+                    drawFaces.push_back(part);
+                }
+            }
         }
 
         std::sort(drawFaces.begin(), drawFaces.end(), [](const DrawFace &a, const DrawFace &b) {
             if (a.tier != b.tier) return a.tier < b.tier;
+            // Lajes quase no mesmo plano (faixa sobre o asfalto): a de topo mais alto vem por cima
+            if (a.tier == 1 && a.slabTopCm != b.slabTopCm) return a.slabTopCm < b.slabTopCm;
             return a.depth > b.depth;
         });
+
+        // Ajuste fino da ordem (camada principal) pelo teste de plano do algoritmo de Newell: quando duas
+        // faces se sobrepõem na tela e uma está inteira do lado da câmera do plano da outra, ela é desenhada
+        // depois. Resolve peças encostadas em faces grandes (escada de incêndio, marquise, placas) e faces
+        // grandes vizinhas, onde só a profundidade média erra. A profundidade decide o resto e desfaz ciclos.
+        {
+            int t2Begin = 0;
+            while (t2Begin < drawFaces.size() && drawFaces[t2Begin].tier < 2) ++t2Begin;
+            const int n = drawFaces.size() - t2Begin;
+            if (n > 1 && (!fastDrag || n <= 900)) {
+                constexpr double kPlaneTol = 0.10; // peças que entram até 10 cm na parede contam como encostadas
+                QVector<QRectF> box(n);
+                QVector<int> byLeft(n);
+                for (int k = 0; k < n; ++k) {
+                    box[k] = drawFaces[t2Begin + k].screenPoly.boundingRect();
+                    byLeft[k] = k;
+                }
+                std::sort(byLeft.begin(), byLeft.end(), [&](int a, int b) { return box[a].left() < box[b].left(); });
+                auto vertsOf = [&](const DrawFace &df, Vec3 *out) -> int {
+                    if (df.tiled) {
+                        for (int k = 0; k < 4; ++k) out[k] = df.tv[k];
+                        return 4;
+                    }
+                    const QVector<Vec3> &vv = allFaces[df.faceIndex].verts;
+                    const int cnt = qMin(vv.size(), 16);
+                    for (int k = 0; k < cnt; ++k) out[k] = vv[k];
+                    return cnt;
+                };
+                // +1: 'other' inteira do lado da câmera do plano de 'pl'; -1: inteira do outro lado; 0: indefinido
+                auto planeSide = [&](const DrawFace &pl, const DrawFace &other) -> int {
+                    Vec3 pv[16], ov[16];
+                    vertsOf(pl, pv);
+                    const int oc = vertsOf(other, ov);
+                    const Vec3 &nrm = allFaces[pl.faceIndex].normal;
+                    const double sg = (dot3(nrm, pf.camPos - pv[0]) >= 0.0) ? 1.0 : -1.0;
+                    bool allFront = true, allBack = true;
+                    double sum = 0.0;
+                    for (int k = 0; k < oc; ++k) {
+                        const double d = sg * dot3(nrm, ov[k] - pv[0]);
+                        sum += d;
+                        if (d < -kPlaneTol) allFront = false;
+                        if (d > kPlaneTol) allBack = false;
+                    }
+                    if (allFront && allBack) {
+                        const double m = sum / qMax(1, oc);
+                        return (m > 0.01) ? 1 : ((m < -0.01) ? -1 : 0);
+                    }
+                    return allFront ? 1 : (allBack ? -1 : 0);
+                };
+                QVector<QVector<int>> after(n);
+                QVector<int> indeg(n, 0);
+                for (int ai = 0; ai < n; ++ai) {
+                    const int i = byLeft[ai];
+                    for (int bj = ai + 1; bj < n; ++bj) {
+                        const int j = byLeft[bj];
+                        if (box[j].left() > box[i].right()) break;
+                        const QRectF ov = box[i].intersected(box[j]);
+                        if (ov.width() <= 0.5 || ov.height() <= 0.5) continue;
+                        const DrawFace &fi = drawFaces[t2Begin + i];
+                        const DrawFace &fj = drawFaces[t2Begin + j];
+                        if (fi.faceIndex == fj.faceIndex) continue;
+                        const int sji = planeSide(fi, fj); // j em relação ao plano de i
+                        const int sij = planeSide(fj, fi); // i em relação ao plano de j
+                        bool iFirst = (sji == 1 || sij == -1);
+                        bool jFirst = (sij == 1 || sji == -1);
+                        if (!iFirst && !jFirst && pf.fisheye <= 0.005) {
+                            // Faces que se atravessam (coluna entrando no teto, viga no tabuleiro): decide pela
+                            // profundidade exata dos dois planos no centro da área sobreposta na tela
+                            const QPointF c = ov.center();
+                            const Vec3 ray = pf.right * ((c.x() - pf.viewRect.center().x()) / pf.pxPerUnit)
+                                           + pf.up * (-(c.y() - pf.viewRect.center().y()) / pf.pxPerUnit) + pf.fwd;
+                            auto planeDepth = [&](const DrawFace &df) -> double {
+                                const Vec3 &nrm = allFaces[df.faceIndex].normal;
+                                const Vec3 p0 = df.tiled ? df.tv[0] : allFaces[df.faceIndex].verts[0];
+                                const double den = dot3(nrm, ray);
+                                if (std::abs(den) < 1e-9) return -1.0;
+                                return dot3(nrm, p0 - pf.camPos) / den;
+                            };
+                            const double zi = planeDepth(fi), zj = planeDepth(fj);
+                            if (zi > ProjectedFrame::NEAR_Z && zj > ProjectedFrame::NEAR_Z && std::abs(zi - zj) > 0.01) {
+                                iFirst = (zi > zj);
+                                jFirst = !iFirst;
+                            }
+                        }
+                        if (iFirst == jFirst) continue; // sem decisão (ou contraditório): fica a profundidade
+                        const int first = iFirst ? i : j;
+                        const int second = iFirst ? j : i;
+                        after[first].push_back(second);
+                        indeg[second]++;
+                    }
+                }
+                // Kahn com prioridade na ordem por profundidade (índice menor = mais ao fundo primeiro)
+                std::priority_queue<int, std::vector<int>, std::greater<int>> ready;
+                for (int k = 0; k < n; ++k) if (indeg[k] == 0) ready.push(k);
+                QVector<char> done(n, 0);
+                QVector<DrawFace> ordered;
+                ordered.reserve(n);
+                while (ordered.size() < n) {
+                    if (ready.empty()) {
+                        // Ciclo: libera a face com menos pendências (desempate pela profundidade)
+                        int best = -1;
+                        for (int k = 0; k < n; ++k) {
+                            if (!done[k] && (best < 0 || indeg[k] < indeg[best])) best = k;
+                        }
+                        indeg[best] = 0;
+                        ready.push(best);
+                    }
+                    const int k = ready.top();
+                    ready.pop();
+                    if (done[k]) continue;
+                    done[k] = 1;
+                    ordered.push_back(drawFaces[t2Begin + k]);
+                    for (int w : after[k]) {
+                        if (--indeg[w] == 0 && !done[w]) ready.push(w);
+                    }
+                }
+                for (int k = 0; k < n; ++k) drawFaces[t2Begin + k] = ordered[k];
+            }
+        }
 
         auto materialColor = [](FaceTone tn, double sh) -> QColor {
             auto c = [](double v) { return qBound(0, qRound(v), 255); };
@@ -2490,8 +2672,12 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
                 }
                 const bool isSel = (!opt.draftStamp && df.objIndex == opt.selectedIndex);
                 const Face3D &srcFace = allFaces[df.faceIndex];
-                const double depthW = qBound(0.56, 1.18 - df.depth * 0.013, 1.15);
-                const double fogT   = qBound(0.0, (df.depth - 14.0) / 48.0, 0.46);
+                const double depthW = qBound(0.56, 1.18 - df.styleDepth * 0.013, 1.15);
+                const double fogT   = qBound(0.0, (df.styleDepth - 14.0) / 48.0, 0.46);
+                // Pedaços de uma face subdividida: preenchimento sem antialias para não surgir fresta entre eles
+                // (o contorno, desenhado com antialias por cima, cobre a borda serrilhada)
+                const bool tileNoAA = df.tiled && !fastDrag;
+                if (tileNoAA) g.setRenderHint(QPainter::Antialiasing, false);
 
                 if (opt.draftStamp) {
                     g.setCompositionMode(QPainter::CompositionMode_Source);
@@ -2517,6 +2703,7 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
                     g.setBrush(fill);
                     g.drawPolygon(df.screenPoly);
                 }
+                if (tileNoAA) g.setRenderHint(QPainter::Antialiasing, true);
 
                 if (!drawLinesPass) continue;
 
@@ -2528,17 +2715,71 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
                 const double penW = (isSel ? 2.45 : 1.85 * depthW) * strokeScale;
                 g.setPen(QPen(edgeC, penW, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
                 g.setBrush(Qt::NoBrush);
-                g.drawPolygon(df.screenPoly);
+                if (!df.tiled) {
+                    g.drawPolygon(df.screenPoly);
+                } else {
+                    // Só as arestas do pedaço que ficam no contorno da face original (sem grade interna)
+                    for (int k = 0; k < 4; ++k) {
+                        if (!(df.border & (1 << k))) continue;
+                        const Vec3 &ea = df.tv[k];
+                        const Vec3 &eb = df.tv[(k + 1) % 4];
+                        if (rectilinear) {
+                            QPointF s0, s1;
+                            if (pf.clipSegment(ea, eb, s0, s1)) g.drawLine(s0, s1);
+                        } else {
+                            pf.drawWorldSegment(g, ea, eb, fastDrag ? 3 : 6);
+                        }
+                    }
+                }
 
                 // Detalhes internos em lote (batch g.drawLines) para máxima fluidez sem perder detalhes
-                const QVector<DetailSeg> &dets = srcFace.details;
+                QVector<DetailSeg> tileDets;
+                if (df.tiled && !srcFace.details.isEmpty()) {
+                    // Recorta cada detalhe no pedaço (só pelas arestas internas; o que passa do contorno
+                    // da face original continua inteiro, como antes)
+                    const Vec3 e1 = norm3(df.tv[1] - df.tv[0]);
+                    const Vec3 e2 = norm3(cross3(srcFace.normal, e1));
+                    double px[4], py[4];
+                    for (int k = 0; k < 4; ++k) {
+                        const Vec3 d = df.tv[k] - df.tv[0];
+                        px[k] = dot3(d, e1);
+                        py[k] = dot3(d, e2);
+                    }
+                    double area2 = 0.0;
+                    for (int k = 0; k < 4; ++k) area2 += px[k] * py[(k + 1) % 4] - px[(k + 1) % 4] * py[k];
+                    const double orient = (area2 >= 0.0) ? 1.0 : -1.0;
+                    for (const DetailSeg &ds : srcFace.details) {
+                        const Vec3 da = ds.a - df.tv[0], db = ds.b - df.tv[0];
+                        const double ax = dot3(da, e1), ay = dot3(da, e2);
+                        const double bx = dot3(db, e1), by = dot3(db, e2);
+                        double t0 = 0.0, t1 = 1.0;
+                        bool keep = true;
+                        for (int k = 0; k < 4 && keep; ++k) {
+                            if (df.border & (1 << k)) continue;
+                            const int k2 = (k + 1) % 4;
+                            const double ex = px[k2] - px[k], ey = py[k2] - py[k];
+                            const double fa = orient * (ex * (ay - py[k]) - ey * (ax - px[k]));
+                            const double fb = orient * (ex * (by - py[k]) - ey * (bx - px[k]));
+                            const double eps = 1e-7;
+                            if (fa < -eps && fb < -eps) { keep = false; break; }
+                            if (fa < -eps) t0 = qMax(t0, fa / (fa - fb));
+                            else if (fb < -eps) t1 = qMin(t1, fa / (fa - fb));
+                        }
+                        if (!keep || t1 <= t0) continue;
+                        DetailSeg cut = ds;
+                        cut.a = ds.a + (ds.b - ds.a) * t0;
+                        cut.b = ds.a + (ds.b - ds.a) * t1;
+                        tileDets.push_back(cut);
+                    }
+                }
+                const QVector<DetailSeg> &dets = df.tiled ? tileDets : srcFace.details;
                 if (!dets.isEmpty()) {
                     if (rectilinear) {
                         batchMain.clear();
                         batchSubtle.clear();
                         batchBright.clear();
                         for (const DetailSeg &ds : dets) {
-                            if (ds.subtle && df.depth > subtleCutDepth) continue;
+                            if (ds.subtle && df.styleDepth > subtleCutDepth) continue;
                             QPointF s0, s1;
                             if (!pf.clipSegment(ds.a, ds.b, s0, s1)) continue;
                             if (!opt.draftStamp && !isSel && ds.bright) {
@@ -2567,7 +2808,7 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
                         }
                     } else {
                         for (const DetailSeg &ds : dets) {
-                            if (ds.subtle && df.depth > subtleCutDepth) continue;
+                            if (ds.subtle && df.styleDepth > subtleCutDepth) continue;
                             QColor dc;
                             if (isSel) {
                                 dc = selCol;
@@ -2915,8 +3156,8 @@ inline void loadPreset(int presetId, QVector<SceneObject> &objs, Camera &cam)
         cam.target = {0.0, 1.75, -2.5};
         objs.push_back(makeObj(KindBox,       QStringLiteral("Plataforma"),     -3.0, 0.0, -2.0, 5.2, 1.05, 22.0, 0.0));
         objs.push_back(makeObj(KindCrosswalk, QStringLiteral("Leito trilho"),    2.2, 0.0, -2.0, 5.2, 0.05, 22.0, 0.0));
-        objs.push_back(makeObj(KindBox,       QStringLiteral("Parede azulejo"), -5.7, 0.0, -2.0, 0.28, 4.6, 22.0, 0.0));
-        objs.push_back(makeObj(KindBox,       QStringLiteral("Parede trilho"),   4.9, 0.0, -2.0, 0.28, 4.6, 22.0, 0.0));
+        objs.push_back(makeObj(KindBox,       QStringLiteral("Parede azulejo"), -5.7, 0.0, -2.0, 0.28, 4.5, 22.0, 0.0));
+        objs.push_back(makeObj(KindBox,       QStringLiteral("Parede trilho"),   4.9, 0.0, -2.0, 0.28, 4.5, 22.0, 0.0));
         objs.push_back(makeObj(KindBox,       QStringLiteral("Teto estação"),   -0.4, 4.5, -2.0,10.8, 0.35, 22.0, 0.0));
         for (int p = -2; p <= 2; ++p) {
             objs.push_back(makeObj(KindBox, QStringLiteral("Pilar aço"), -1.4, 1.05, p * 4.2, 0.34, 3.45, 0.34, 0.0));
