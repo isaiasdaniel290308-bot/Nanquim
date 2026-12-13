@@ -4098,24 +4098,31 @@ void buildBrushPanel(KisMainWindow *mw)
     root->addWidget(communityButton);
 
     auto cachedItems = std::make_shared<QVector<BrushItem>>();
+    auto cachedAllItems = std::make_shared<QVector<BrushItem>>();
     auto cachedCat = std::make_shared<QString>();
-    auto applyFilter = [model, list, empty, clearImported, searchBox, cachedItems, cachedCat]() {
+    auto applyFilter = [model, list, empty, clearImported, searchBox, title, cachedItems, cachedAllItems, cachedCat]() {
         const QString cat = *cachedCat;
         const bool isImportedTab = (cat == BRUSH_IMPORTED);
         const QString q = searchBox->text().trimmed().toLower();
         QVector<BrushItem> shown;
         if (q.isEmpty()) {
             shown = *cachedItems;
+            title->setText(i18n("Pincéis — %1", cat));
         } else {
-            shown.reserve(cachedItems->size());
-            for (const BrushItem &b : *cachedItems) {
+            // Busca global em todos os pincéis (incluindo importados e bundles), independente da aba ativa
+            if (cachedAllItems->isEmpty()) {
+                *cachedAllItems = allBrushItems();
+            }
+            shown.reserve(cachedAllItems->size());
+            for (const BrushItem &b : *cachedAllItems) {
                 if (b.name.toLower().contains(q) || b.subtitle.toLower().contains(q)) {
                     shown << b;
                 }
             }
+            title->setText(i18n("Busca global (%1)", shown.size()));
         }
-        fillBrushModel(model, shown, isImportedTab);
-        clearImported->setVisible(isImportedTab && !cachedItems->isEmpty());
+        fillBrushModel(model, shown, q.isEmpty() && isImportedTab);
+        clearImported->setVisible(q.isEmpty() && isImportedTab && !cachedItems->isEmpty());
         const bool showEmpty = shown.isEmpty() && (!q.isEmpty() || isImportedTab || cat == BRUSH_FAVORITES);
         if (!q.isEmpty() && shown.isEmpty()) {
             empty->setText(i18n("Nenhum pincel encontrado para \"%1\".", searchBox->text().trimmed()));
@@ -4129,20 +4136,24 @@ void buildBrushPanel(KisMainWindow *mw)
         list->setVisible(!showEmpty);
         empty->setVisible(showEmpty);
     };
-    auto reload = [group, title, cachedItems, cachedCat, applyFilter]() {
+    auto reload = [group, title, cachedItems, cachedAllItems, cachedCat, applyFilter]() {
         QAbstractButton *chip = group->checkedButton();
         const QString cat = chip ? chip->property("nanquimCategory").toString() : QStringLiteral("Tinta");
         title->setText(i18n("Pincéis — %1", cat));
         *cachedCat = cat;
+        cachedAllItems->clear();
         QVector<BrushItem> items;
         refreshFavoriteIds();
         const bool isImportedTab = (cat == BRUSH_IMPORTED);
         if (isImportedTab) items = importedBrushItems();
-        else if (cat == BRUSH_ALL) items = allBrushItems();
-        else if (cat == BRUSH_FAVORITES) {
+        else if (cat == BRUSH_ALL) {
+            items = allBrushItems();
+            *cachedAllItems = items;
+        } else if (cat == BRUSH_FAVORITES) {
             for (const KisPaintOpPresetSP &p : favoritePresets()) items << itemForPreset(p);
+        } else {
+            items = nanquimBrushItems(cat, false);
         }
-        else items = nanquimBrushItems(cat, false);
         *cachedItems = items;
         applyFilter();
     };
