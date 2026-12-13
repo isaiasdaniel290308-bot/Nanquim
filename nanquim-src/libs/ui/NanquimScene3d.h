@@ -28,6 +28,7 @@
 #include <QFile>
 #include <QDir>
 #include <QStandardPaths>
+#include <QElapsedTimer>
 #include <QtMath>
 #include <algorithm>
 #include <cmath>
@@ -1987,6 +1988,51 @@ inline void buildObjectGeometry(const SceneObject &obj, int idx,
     }
 }
 
+// Cache de geometria 3D: evita reconstruir milhares de faces/arestas ao girar ou dar zoom na câmera
+struct SceneGeometryCache {
+    quint64 signature = 0;
+    bool valid = false;
+    QVector<Face3D> faces;
+    QVector<Edge3D> edges;
+
+    static quint64 computeSignature(const QVector<SceneObject> &objs)
+    {
+        quint64 h = 14695981039346656037ULL;
+        auto mix = [&](quint64 v) {
+            h ^= v;
+            h *= 1099511628211ULL;
+        };
+        auto mixD = [&](double d) {
+            mix(static_cast<quint64>(qRound64(d * 10000.0)));
+        };
+        mix(static_cast<quint64>(objs.size()));
+        for (const SceneObject &o : objs) {
+            mix(static_cast<quint64>(o.kind));
+            mixD(o.x); mixD(o.y); mixD(o.z);
+            mixD(o.w); mixD(o.h); mixD(o.d);
+            mixD(o.rotY); mixD(o.tiltX);
+            mix(static_cast<quint64>(o.variant));
+            mix(static_cast<quint64>(o.subParam));
+            mix(static_cast<quint64>(o.extraFlag));
+            mixD(o.headYaw); mixD(o.headPitch); mixD(o.armRaise);
+        }
+        return h;
+    }
+
+    void ensureBuilt(const QVector<SceneObject> &objs)
+    {
+        const quint64 sig = computeSignature(objs);
+        if (valid && sig == signature) return;
+        faces.clear();
+        edges.clear();
+        for (int i = 0; i < objs.size(); ++i) {
+            buildObjectGeometry(objs[i], i, faces, edges);
+        }
+        signature = sig;
+        valid = true;
+    }
+};
+
 enum RenderPass {
     PassAll = 0,         // Tudo junto (grade + horizonte + sólidos + sombras)
     PassLinesOnly = 1,   // Somente linhas dos sólidos 3D (sem sombras nem grade)
@@ -2011,6 +2057,8 @@ struct RenderOptions {
     double sunElevationDeg = 52.0;// altura do sol (12..85°)
     int selectedIndex = -1;
     double frameAspect = 0.0;     // proporção real da página/seleção
+    bool interactiveDrag = false; // true apenas durante arraste ativo (restaura qualidade total ao soltar)
+    const SceneGeometryCache *geomCache = nullptr;
 };
 
 inline void paintScene(QPainter &g, const QRectF &bounds,
@@ -2018,7 +2066,8 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
                        const RenderOptions &opt)
 {
     g.save();
-    g.setRenderHint(QPainter::Antialiasing, true);
+    const bool fastDrag = opt.interactiveDrag && !opt.draftStamp;
+    g.setRenderHint(QPainter::Antialiasing, !fastDrag);
 
     const RenderPass activePass = opt.guidesOnly ? PassGuidesOnly : opt.pass;
     const bool drawGuidesLayer = (activePass == PassAll || activePass == PassGuidesOnly);
@@ -2253,12 +2302,17 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
             }
         }
 
-        QVector<Face3D> allFaces;
-        QVector<Edge3D> allEdges;
-        for (int i = 0; i < objects.size(); ++i) {
-            if (hiddenWall[i]) continue;
-            buildObjectGeometry(objects[i], i, allFaces, allEdges);
+        QVector<Face3D> localFaces;
+        QVector<Edge3D> localEdges;
+        const bool useCache = (opt.geomCache && opt.geomCache->valid);
+        if (!useCache) {
+            for (int i = 0; i < objects.size(); ++i) {
+                if (hiddenWall[i]) continue;
+                buildObjectGeometry(objects[i], i, localFaces, localEdges);
+            }
         }
+        const QVector<Face3D> &allFaces = useCache ? opt.geomCache->faces : localFaces;
+        const QVector<Edge3D> &allEdges = useCache ? opt.geomCache->edges : localEdges;
 
         auto isGroundSlabObj = [&](int oi) -> bool {
             if (oi < 0 || oi >= objects.size()) return false;
@@ -2270,14 +2324,14 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
 
         // Monta o path único (WindingFill) das sombras projetadas sobre o chão / calçadas / terraço
         QPainterPath shadowPath;
-        const bool drawCastShadows = drawShadowsPass && opt.showShadows
+        const bool drawCastShadows = !fastDrag && drawShadowsPass && opt.showShadows
             && (!opt.draftStamp || opt.draftShading || activePass == PassShadowsOnly)
             && (sunDir.y > 0.15);
         if (drawCastShadows) {
             shadowPath.setFillRule(Qt::WindingFill);
             QVector<Vec3> projVerts;
             for (const Face3D &fc : allFaces) {
-                if (fc.objIndex < 0 || fc.objIndex >= objects.size()) continue;
+                if (fc.objIndex < 0 || fc.objIndex >= objects.size() || hiddenWall[fc.objIndex]) continue;
                 const SceneObject &so = objects[fc.objIndex];
                 if (isGroundSlabObj(fc.objIndex) || so.y < -0.5) continue;
                 if (dot3(fc.normal, sunDir) <= 0.0) continue;
@@ -2312,13 +2366,16 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
         QVector<DrawFace> drawFaces;
         drawFaces.reserve(allFaces.size());
 
+        const QRectF cullRect = stage.adjusted(-24.0, -24.0, 24.0, 24.0);
         for (int fi = 0; fi < allFaces.size(); ++fi) {
             const Face3D &fc = allFaces[fi];
+            if (fc.objIndex >= 0 && fc.objIndex < hiddenWall.size() && hiddenWall[fc.objIndex]) continue;
             const Vec3 toCamVec = pf.camPos - fc.verts[0];
             if (dot3(fc.normal, toCamVec) <= 0.0) continue;
             QPolygonF sp;
             double avgZ = 0.0;
             if (!pf.clipPolygon(fc.verts, sp, avgZ)) continue;
+            if (!cullRect.intersects(sp.boundingRect())) continue;
             const double nl = qBound(0.0, dot3(fc.normal, sunDir) * 0.54 + 0.46, 1.0);
             drawFaces.push_back({sp, avgZ, nl, fc.objIndex, fi, isGroundSlabObj(fc.objIndex)});
         }
@@ -2359,6 +2416,12 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
 
         if (opt.occludeHidden) {
             bool shadowsDrawn = false;
+            QVector<QLineF> batchMain, batchSubtle, batchBright;
+            batchMain.reserve(64);
+            batchSubtle.reserve(64);
+            batchBright.reserve(16);
+            const bool rectilinear = (pf.fisheye <= 0.02);
+            const double subtleCutDepth = fastDrag ? 16.0 : 44.0;
             for (const DrawFace &df : drawFaces) {
                 if (!shadowsDrawn && !df.groundSlab) {
                     emitCastShadows();
@@ -2406,22 +2469,58 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
                 g.setBrush(Qt::NoBrush);
                 g.drawPolygon(df.screenPoly);
 
-                // Detalhes internos mais leves para clara leitura de silhueta vs. textura
+                // Detalhes internos em lote (batch g.drawLines) para máxima fluidez sem perder detalhes
                 const QVector<DetailSeg> &dets = srcFace.details;
-                for (const DetailSeg &ds : dets) {
-                    if (ds.subtle && df.depth > 44.0) continue;
-                    QColor dc;
-                    if (isSel) {
-                        dc = selCol;
-                    } else if (!opt.draftStamp && ds.bright) {
-                        dc = QColor(0xf4, 0xf2, 0xea, 225);
+                if (!dets.isEmpty()) {
+                    if (rectilinear) {
+                        batchMain.clear();
+                        batchSubtle.clear();
+                        batchBright.clear();
+                        for (const DetailSeg &ds : dets) {
+                            if (ds.subtle && df.depth > subtleCutDepth) continue;
+                            QPointF s0, s1;
+                            if (!pf.clipSegment(ds.a, ds.b, s0, s1)) continue;
+                            if (!opt.draftStamp && !isSel && ds.bright) {
+                                batchBright.push_back(QLineF(s0, s1));
+                            } else if (ds.subtle) {
+                                batchSubtle.push_back(QLineF(s0, s1));
+                            } else {
+                                batchMain.push_back(QLineF(s0, s1));
+                            }
+                        }
+                        if (!batchMain.isEmpty()) {
+                            QColor dc = isSel ? selCol : blueMain;
+                            if (!isSel && fogT > 0.05) dc.setAlpha(qRound(dc.alpha() * (1.0 - fogT * 0.46)));
+                            g.setPen(QPen(dc, 1.25 * depthW * strokeScale, Qt::SolidLine, Qt::RoundCap));
+                            g.drawLines(batchMain.constData(), batchMain.size());
+                        }
+                        if (!batchSubtle.isEmpty()) {
+                            QColor dc = isSel ? selCol : blueSub;
+                            if (!isSel && fogT > 0.05) dc.setAlpha(qRound(dc.alpha() * (1.0 - fogT * 0.46)));
+                            g.setPen(QPen(dc, 0.85 * depthW * strokeScale, Qt::SolidLine, Qt::RoundCap));
+                            g.drawLines(batchSubtle.constData(), batchSubtle.size());
+                        }
+                        if (!batchBright.isEmpty()) {
+                            g.setPen(QPen(QColor(0xf4, 0xf2, 0xea, 225), 1.25 * depthW * strokeScale, Qt::SolidLine, Qt::RoundCap));
+                            g.drawLines(batchBright.constData(), batchBright.size());
+                        }
                     } else {
-                        dc = ds.subtle ? blueSub : blueMain;
-                        if (fogT > 0.05) dc.setAlpha(qRound(dc.alpha() * (1.0 - fogT * 0.46)));
+                        for (const DetailSeg &ds : dets) {
+                            if (ds.subtle && df.depth > subtleCutDepth) continue;
+                            QColor dc;
+                            if (isSel) {
+                                dc = selCol;
+                            } else if (!opt.draftStamp && ds.bright) {
+                                dc = QColor(0xf4, 0xf2, 0xea, 225);
+                            } else {
+                                dc = ds.subtle ? blueSub : blueMain;
+                                if (fogT > 0.05) dc.setAlpha(qRound(dc.alpha() * (1.0 - fogT * 0.46)));
+                            }
+                            const double dw = (ds.subtle ? 0.85 : 1.25) * depthW * strokeScale;
+                            g.setPen(QPen(dc, dw, Qt::SolidLine, Qt::RoundCap));
+                            pf.drawWorldSegment(g, ds.a, ds.b, fastDrag ? 3 : 6);
+                        }
                     }
-                    const double dw = (ds.subtle ? 0.85 : 1.25) * depthW * strokeScale;
-                    g.setPen(QPen(dc, dw, Qt::SolidLine, Qt::RoundCap));
-                    pf.drawWorldSegment(g, ds.a, ds.b, 6);
                 }
             }
             if (!shadowsDrawn) {
@@ -2431,6 +2530,7 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
             emitCastShadows();
             if (drawLinesPass) {
                 for (const Edge3D &ed : allEdges) {
+                    if (ed.objIndex >= 0 && ed.objIndex < hiddenWall.size() && hiddenWall[ed.objIndex]) continue;
                     const bool isSel = (!opt.draftStamp && ed.objIndex == opt.selectedIndex);
                     g.setPen(QPen(isSel ? selCol : (ed.subtle ? blueSub : blueMain),
                                   (isSel ? 2.2 : (ed.subtle ? 0.90 : 1.45)) * strokeScale,
@@ -2469,7 +2569,7 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
                         for (int wIdx = 0; wIdx < 3; ++wIdx) {
                             const Vec3 p0 = localToWorld(pa, wireX[wIdx] * armA, pa.h - 0.22, 0.0);
                             const Vec3 p1 = localToWorld(pb, wireX[wIdx] * armB, pb.h - 0.22, 0.0);
-                            constexpr int STEPS = 8;
+                            const int STEPS = fastDrag ? 4 : 8;
                             Vec3 prevW = p0;
                             for (int st = 1; st <= STEPS; ++st) {
                                 const double t = double(st) / STEPS;
@@ -3035,6 +3135,7 @@ public:
         setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
         setAttribute(Qt::WA_AcceptTouchEvents, true);
         setFocusPolicy(Qt::StrongFocus);
+        m_uiSyncTimer.start();
         if (!loadLastScene(camera, objects)) {
             loadPreset(9, objects, camera);
         }
@@ -3106,6 +3207,8 @@ public:
         ro.sunAzimuthDeg = sunAzimuthDeg;
         ro.sunElevationDeg = sunElevationDeg;
         ro.selectedIndex = -1;
+        m_geomCache.ensureBuilt(objects);
+        ro.geomCache = &m_geomCache;
         paintScene(g, QRectF(0, 0, targetSize.width(), targetSize.height()), camera, objects, ro);
         return img;
     }
@@ -3179,21 +3282,18 @@ protected:
     int hitTestObject(const QPointF &pt) const
     {
         const ProjectedFrame pf = makeFrame(camera, activeStageRect());
+        m_geomCache.ensureBuilt(objects);
         int bestIdx = -1;
         double bestDepth = 1e18;
-        for (int i = 0; i < objects.size(); ++i) {
-            QVector<Face3D> faces;
-            QVector<Edge3D> edges;
-            buildObjectGeometry(objects[i], i, faces, edges);
-            for (const Face3D &fc : faces) {
-                if (dot3(fc.normal, pf.camPos - fc.verts[0]) <= 0.0) continue;
-                QPolygonF sp;
-                double avgZ = 0.0;
-                if (pf.clipPolygon(fc.verts, sp, avgZ) && sp.containsPoint(pt, Qt::OddEvenFill)) {
-                    if (avgZ < bestDepth) {
-                        bestDepth = avgZ;
-                        bestIdx = i;
-                    }
+        for (const Face3D &fc : m_geomCache.faces) {
+            if (fc.objIndex < 0 || fc.objIndex >= objects.size()) continue;
+            if (dot3(fc.normal, pf.camPos - fc.verts[0]) <= 0.0) continue;
+            QPolygonF sp;
+            double avgZ = 0.0;
+            if (pf.clipPolygon(fc.verts, sp, avgZ) && sp.containsPoint(pt, Qt::OddEvenFill)) {
+                if (avgZ < bestDepth) {
+                    bestDepth = avgZ;
+                    bestIdx = fc.objIndex;
                 }
             }
         }
@@ -3267,13 +3367,24 @@ protected:
                         camera.target = camera.target - r * (delta.x() * panScale) + u * (delta.y() * panScale);
                     }
                     update();
+                    if (onCameraChanged && m_uiSyncTimer.elapsed() >= 40) {
+                        m_uiSyncTimer.restart();
+                        onCameraChanged();
+                    }
+                }
+                if (e->type() == QEvent::TouchEnd) {
+                    m_twoFinger = false;
+                    update();
                     if (onCameraChanged) onCameraChanged();
                 }
-                if (e->type() == QEvent::TouchEnd) m_twoFinger = false;
                 e->accept();
                 return true;
             }
-            if (e->type() == QEvent::TouchEnd) m_twoFinger = false;
+            if (e->type() == QEvent::TouchEnd && m_twoFinger) {
+                m_twoFinger = false;
+                update();
+                if (onCameraChanged) onCameraChanged();
+            }
         }
         return QWidget::event(e);
     }
@@ -3359,7 +3470,10 @@ protected:
                 if (o.rotY < 0.0) o.rotY += 360.0;
             }
             update();
-            if (onObjectEdited) onObjectEdited();
+            if (onObjectEdited && m_uiSyncTimer.elapsed() >= 40) {
+                m_uiSyncTimer.restart();
+                onObjectEdited();
+            }
             return;
         }
 
@@ -3379,7 +3493,10 @@ protected:
                 objects[selectedIndex].x = nx;
                 objects[selectedIndex].z = nz;
                 update();
-                if (onObjectEdited) onObjectEdited();
+                if (onObjectEdited && m_uiSyncTimer.elapsed() >= 40) {
+                    m_uiSyncTimer.restart();
+                    onObjectEdited();
+                }
             }
             return;
         }
@@ -3394,16 +3511,23 @@ protected:
             camera.pitchDeg = qBound(-82.0, camera.pitchDeg + d.y() * 0.32, 82.0);
         }
         update();
-        if (onCameraChanged) onCameraChanged();
+        if (onCameraChanged && m_uiSyncTimer.elapsed() >= 40) {
+            m_uiSyncTimer.restart();
+            onCameraChanged();
+        }
     }
 
     void mouseReleaseEvent(QMouseEvent *) override
     {
+        const bool editedObj = (m_activeGizmo != GizmoNone || m_movingBlock);
+        const bool wasDrag = m_dragging;
         m_dragging = false;
         m_movingBlock = false;
         m_activeGizmo = GizmoNone;
         m_pushedMoveUndo = false;
         update();
+        if (editedObj && onObjectEdited) onObjectEdited();
+        else if (wasDrag && onCameraChanged) onCameraChanged();
     }
 
     void wheelEvent(QWheelEvent *e) override
@@ -3436,7 +3560,27 @@ protected:
         ro.sunElevationDeg = sunElevationDeg;
         ro.selectedIndex = selectedIndex;
         ro.frameAspect = frameAspect;
-        paintScene(g, rect().adjusted(2, 2, -2, -2), camera, objects, ro);
+        const bool fastDrag = (m_dragging || m_twoFinger);
+        ro.interactiveDrag = fastDrag;
+        m_geomCache.ensureBuilt(objects);
+        ro.geomCache = &m_geomCache;
+        const QRect dstRect = rect().adjusted(2, 2, -2, -2);
+        if (fastDrag && dstRect.width() >= 240 && dstRect.height() >= 180) {
+            // Renderiza em meia resolução (0.5x = 4x menos pixels na CPU) só enquanto arrasta;
+            // ao soltar o dedo, redesenha em resolução nativa 100% com AA e sombras!
+            const QSize halfSz(qMax(120, dstRect.width() / 2), qMax(90, dstRect.height() / 2));
+            if (m_dragBuf.size() != halfSz) {
+                m_dragBuf = QImage(halfSz, QImage::Format_RGB32);
+            }
+            {
+                QPainter bg(&m_dragBuf);
+                paintScene(bg, QRectF(0, 0, halfSz.width(), halfSz.height()), camera, objects, ro);
+            }
+            g.setRenderHint(QPainter::SmoothPixmapTransform, false);
+            g.drawImage(dstRect, m_dragBuf);
+        } else {
+            paintScene(g, dstRect, camera, objects, ro);
+        }
 
         // Gizmo 3D interativo sobre o objeto selecionado (apenas na prévia, nunca vai para o carimbo!)
         const GizmoPoints gp = computeGizmo();
@@ -3505,6 +3649,9 @@ private:
         QVector<SceneObject> objects;
         int selectedIndex = -1;
     };
+    mutable SceneGeometryCache m_geomCache;
+    QImage m_dragBuf;
+    QElapsedTimer m_uiSyncTimer;
     QVector<UndoSnap> m_undoStack;
     QPointF m_lastPos;
     bool m_dragging = false;
