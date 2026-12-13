@@ -28,6 +28,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonArray>
+#include <QLocale>
 #include <QImage>
 #include <QLineF>
 #include <QFontMetrics>
@@ -1061,6 +1062,594 @@ private:
     bool m_drag = false;
 };
 
+// ============================================================================================
+// Guias de anatomia (protótipo aprovado): linha de ação, volumes de construção (crânio +
+// mandíbula, caixa torácica, pelve), inclinação de ombros e quadril, eixos dos membros, régua
+// de proporção em cabeças e, no busto, o método Loomis com cortes reais da malha.
+// Os marcos são medidos uma vez no carregamento (bind-pose) e seguem os ossos posados.
+// ============================================================================================
+enum GuideFlag {
+    GuideAction = 1,
+    GuideVolumes = 2,
+    GuideTilt = 4,
+    GuideSkeleton = 8,
+    GuideRuler = 16,
+    GuideFace = 32,
+    GuideAll = 63
+};
+
+struct AnatomyGuides
+{
+    bool bodyOk = false;
+    bool headOk = false;
+    bool bustOk = false;
+
+    // Cabeça (bind-pose, metros)
+    float hX = 0.0f, top = 0.0f, chin = 0.0f, chinZ = 0.0f, H = 0.0f;
+    float brow = 0.0f, nose = 0.0f, eyes = 0.0f, hair = 0.0f;
+    float back = 0.0f, R = 0.0f, sideX = 0.0f, centerZ = 0.0f;
+    float floorY = 0.0f;
+    // Caixa torácica e pelve (bind-pose)
+    int ribBone = -1;
+    float ribRx = 0.0f, ribZ0 = 0.0f, ribZ1 = 0.0f, ribTop = 0.0f, ribBot = 0.0f;
+    float pelRx = 0.0f, pelZ0 = 0.0f, pelZ1 = 0.0f, pelTop = 0.0f, pelBot = 0.0f;
+
+    struct Seg {
+        QVector3D a, b, n;
+        int line; // 0 = linha central, 1..5 = cabelo, sobrancelha, olhos, base do nariz, queixo
+    };
+    QVector<Seg> faceSegs;
+
+    static float percentile(QVector<float> v, float p)
+    {
+        if (v.isEmpty()) return 0.0f;
+        const int k = qBound(0, int(std::round(p * (v.size() - 1))), v.size() - 1);
+        std::nth_element(v.begin(), v.begin() + k, v.end());
+        return v[k];
+    }
+
+    void measure(const GltfModel &m)
+    {
+        *this = AnatomyGuides();
+        if (!m.valid || m.bindPos.size() < 100) return;
+        const QVector<QVector3D> &V = m.bindPos;
+        const RigBoneMap &rig = m.rig;
+        const bool body = m.skinned && rig.hasBodyRig() && rig.head >= 0 && rig.neck >= 0
+            && rig.pelvis >= 0 && rig.spines.size() >= 3 && rig.thighL >= 0 && rig.thighR >= 0;
+
+        float minY = 1e9f;
+        for (const QVector3D &v : V) minY = qMin(minY, v.y());
+        floorY = minY;
+        float neckY = 0.0f;
+        if (body) {
+            hX = m.nodeBindPos(rig.head).x();
+            neckY = m.nodeBindPos(rig.neck).y();
+        }
+
+        // ---- Cabeça: topo, queixo (maior "degrau" no perfil da frente), demais alturas por proporção
+        top = -1e9f;
+        for (const QVector3D &v : V) {
+            if (std::abs(v.x() - hX) < 0.06f && (!body || v.y() > neckY)) top = qMax(top, v.y());
+        }
+        if (top > -1e8f) {
+            const float est = body ? top - 0.77f * (top - neckY) : top - 0.627f * (top - minY);
+            float zMin = 1e9f, zMax = -1e9f;
+            for (const QVector3D &v : V) {
+                if (std::abs(v.x() - hX) < 0.06f && v.y() > est) {
+                    zMin = qMin(zMin, v.z());
+                    zMax = qMax(zMax, v.z());
+                }
+            }
+            const float zMid = (zMin + zMax) * 0.5f;
+            QVector<QVector3D> prof;
+            for (const QVector3D &v : V) {
+                if (std::abs(v.x() - hX) < 0.008f && v.z() > zMid && std::abs(v.y() - est) < 0.04f) prof.push_back(v);
+            }
+            auto binMax = [&](float y0, float y1) -> float {
+                float r = -1e9f;
+                for (const QVector3D &v : prof) if (v.y() > y0 && v.y() <= y1) r = qMax(r, v.z());
+                return r;
+            };
+            const float step = 0.005f;
+            float bestDrop = -1.0f;
+            for (int k = 0; k < 12; ++k) {
+                const float y = est + 0.03f - k * step;
+                const float a = binMax(y, y + step);
+                const float b = binMax(y - step, y);
+                if (a < -1e8f || b < -1e8f) continue;
+                if (a - b > bestDrop) {
+                    bestDrop = a - b;
+                    chin = y;
+                    chinZ = a;
+                }
+            }
+            H = top - chin;
+            brow = chin + 0.565f * H;
+            nose = chin + 0.263f * H;
+            eyes = chin + 0.5f * H;
+            hair = brow + (brow - nose);
+            R = top - brow;
+            back = 1e9f;
+            for (const QVector3D &v : V) {
+                if (std::abs(v.x() - hX) < 0.008f && std::abs(v.y() - brow) < 0.01f) back = qMin(back, v.z());
+            }
+            sideX = 0.0f;
+            for (const QVector3D &v : V) {
+                if (std::abs(v.y() - (brow + 0.25f * R)) < 0.006f && std::abs(v.x() - hX) < R * 1.2f) {
+                    sideX = qMax(sideX, std::abs(v.x() - hX));
+                }
+            }
+            centerZ = back + R;
+            headOk = bestDrop > 0.015f && H > 0.05f && H < 0.6f && back < 1e8f && sideX > 0.02f && sideX < R;
+        }
+
+        // ---- Corpo: caixa torácica e pelve (fatias da malha, sem os braços)
+        if (body && headOk) {
+            ribBone = rig.spines[qMin(3, rig.spines.size() - 1)];
+            const QVector3D sp4 = m.nodeBindPos(ribBone);
+            const float sx = std::abs(m.nodeBindPos(rig.upperArmL).x() - hX) * 1.05f;
+            QVector<float> ax, az;
+            for (const QVector3D &v : V) {
+                if (std::abs(v.y() - sp4.y()) < 0.012f && std::abs(v.x() - hX) < sx) {
+                    ax.push_back(std::abs(v.x() - hX));
+                    az.push_back(v.z());
+                }
+            }
+            const QVector3D th = m.nodeBindPos(rig.thighL);
+            QVector<float> px, pz;
+            for (const QVector3D &v : V) {
+                if (std::abs(v.y() - th.y()) < 0.012f && std::abs(v.x() - hX) < 0.24f) {
+                    px.push_back(std::abs(v.x() - hX));
+                    pz.push_back(v.z());
+                }
+            }
+            if (ax.size() > 20 && px.size() > 20) {
+                ribRx = percentile(ax, 0.98f) * 0.92f;
+                ribZ0 = percentile(az, 0.02f);
+                ribZ1 = percentile(az, 0.98f);
+                ribTop = neckY - 0.02f;
+                ribBot = m.nodeBindPos(rig.spines[1]).y() - 0.03f;
+                pelRx = percentile(px, 0.98f) * 0.95f;
+                pelZ0 = percentile(pz, 0.02f);
+                pelZ1 = percentile(pz, 0.98f);
+                pelTop = m.nodeBindPos(rig.spines[0]).y() + 0.02f;
+                pelBot = th.y() - 0.075f;
+                bodyOk = ribTop > ribBot && pelTop > pelBot;
+            }
+        }
+
+        // ---- Busto (sem rig): cortes reais da malha nas alturas de Loomis
+        if (!m.skinned && headOk) {
+            const int triCount = (m.useU16Indices ? m.indices16.size() : m.indices32.size()) / 3;
+            auto idx = [&](int i) -> int { return m.useU16Indices ? int(m.indices16[i]) : int(m.indices32[i]); };
+            const float planeY[6] = {0.0f, hair, brow, eyes, nose, chin + 0.002f};
+            for (int t = 0; t < triCount; ++t) {
+                const int i0 = idx(3 * t), i1 = idx(3 * t + 1), i2 = idx(3 * t + 2);
+                if (i0 >= V.size() || i1 >= V.size() || i2 >= V.size()) continue;
+                const QVector3D p[3] = {V[i0], V[i1], V[i2]};
+                const QVector3D n = (m.bindNorm[i0] + m.bindNorm[i1] + m.bindNorm[i2]).normalized();
+                for (int line = 0; line < 6; ++line) {
+                    float d[3];
+                    for (int k = 0; k < 3; ++k) d[k] = (line == 0) ? (p[k].x() - hX) : (p[k].y() - planeY[line]);
+                    QVector3D hit[2];
+                    int nh = 0;
+                    for (int k = 0; k < 3 && nh < 2; ++k) {
+                        const int k2 = (k + 1) % 3;
+                        if ((d[k] < 0.0f) != (d[k2] < 0.0f)) {
+                            const float tt = d[k] / (d[k] - d[k2]);
+                            hit[nh++] = p[k] + (p[k2] - p[k]) * tt;
+                        }
+                    }
+                    if (nh != 2) continue;
+                    const QVector3D mid = (hit[0] + hit[1]) * 0.5f;
+                    if (mid.y() < chin - 0.03f) continue;
+                    if (line > 0 && mid.z() < centerZ - 0.02f) continue; // só a frente do rosto
+                    faceSegs.push_back({hit[0], hit[1], n, line});
+                }
+            }
+            bustOk = !faceSegs.isEmpty();
+        }
+    }
+
+    // --------------------------------------------------------------------------------------
+    void paint(QPainter &g, const GltfModel &m, const QMatrix4x4 &mvp, const QVector3D &camPos,
+               int w, int h, int flags, bool lightBg, bool ink) const
+    {
+        if (!m.valid || !headOk) return;
+        const bool body = bodyOk && m.skinned && m.rig.hasBodyRig();
+        if (!body && !bustOk) return;
+
+        // Cores do Nanquim (docs/CORES.md); no rascunho tudo sai num traço escuro que vira azul
+        QColor cAction = lightBg ? QColor(0x2f, 0x75, 0x68) : QColor(0x3e, 0x8e, 0x7e);
+        QColor cVolume = lightBg ? QColor(0x3e, 0x8e, 0x7e) : QColor(0x6f, 0xbf, 0xad);
+        QColor cTilt(0xe6, 0xb4, 0x5a);
+        QColor cBone = lightBg ? QColor(0x4a, 0x48, 0x42) : QColor(0xf3, 0xee, 0xe3);
+        QColor cText = lightBg ? QColor(0x24, 0x23, 0x1f) : QColor(0xee, 0xea, 0xe0);
+        QColor cSoft = lightBg ? QColor(0x4a, 0x48, 0x42) : QColor(0xa8, 0xa3, 0x98);
+        if (ink) cAction = cVolume = cTilt = cBone = cText = cSoft = QColor(0x22, 0x22, 0x22);
+        const qreal wk = ink ? 0.8 : 1.0;
+
+        auto proj = [&](const QVector3D &wp, bool &ok) -> QPointF {
+            const QVector4D clip = mvp * QVector4D(wp, 1.0f);
+            if (clip.w() <= 0.02f) { ok = false; return QPointF(); }
+            ok = true;
+            return QPointF((clip.x() / clip.w() * 0.5f + 0.5f) * w, (0.5f - clip.y() / clip.w() * 0.5f) * h);
+        };
+        auto withAlpha = [](QColor c, qreal a) { c.setAlphaF(qBound(0.0, a, 1.0)); return c; };
+        // Polilinha 3D: trechos visíveis cheios, escondidos em tracejado fino
+        auto polyVis = [&](const QVector<QVector3D> &P, const QVector<bool> &vis, const QColor &col,
+                           qreal pw, qreal a, qreal ha, bool closed) {
+            const int n = P.size();
+            if (n < 2) return;
+            QVector<QPointF> sp(n);
+            QVector<bool> ok(n);
+            for (int i = 0; i < n; ++i) { bool o = false; sp[i] = proj(P[i], o); ok[i] = o; }
+            const int segs = closed ? n : n - 1;
+            QPen penV(withAlpha(col, a), pw * wk, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+            QPen penH(withAlpha(col, ha), qMax<qreal>(1.0, pw * 0.6) * wk, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+            penH.setDashPattern({4.0, 5.0});
+            // agrupa trechos seguidos com a mesma visibilidade numa só polilinha (menos chamadas de desenho)
+            QPolygonF run;
+            int runVis = -1;
+            auto flush = [&]() {
+                if (run.size() >= 2 && (runVis == 1 || ha > 0.0)) {
+                    g.setPen(runVis == 1 ? penV : penH);
+                    g.drawPolyline(run);
+                }
+                run.clear();
+                runVis = -1;
+            };
+            for (int i = 0; i < segs; ++i) {
+                const int j = (i + 1) % n;
+                if (!ok[i] || !ok[j]) { flush(); continue; }
+                const int v = (vis[i] && vis[j]) ? 1 : 0;
+                if (v != runVis) {
+                    flush();
+                    runVis = v;
+                    run << sp[i];
+                }
+                run << sp[j];
+            }
+            flush();
+        };
+        auto dot = [&](const QVector3D &p, const QColor &col, qreal r) {
+            bool o = false;
+            const QPointF s = proj(p, o);
+            if (!o) return;
+            g.setPen(QPen(QColor(0x24, 0x23, 0x1f, ink ? 0 : 200), 2.4));
+            g.setBrush(col);
+            g.drawEllipse(s, r, r);
+        };
+        QFont fNormal = g.font();
+        fNormal.setPixelSize(12);
+        fNormal.setWeight(QFont::Normal);
+        QFont fBold = fNormal;
+        fBold.setWeight(QFont::DemiBold);
+        const QFontMetrics fmNormal(fNormal), fmBold(fBold);
+        auto label = [&](const QPointF &at, const QString &t, const QColor &col, bool bold, bool pill) {
+            if (ink) return;
+            g.setFont(bold ? fBold : fNormal);
+            const QFontMetrics &fm = bold ? fmBold : fmNormal;
+            const QRectF r(at.x(), at.y() - fm.ascent(), fm.horizontalAdvance(t), fm.height());
+            if (pill) {
+                g.setPen(Qt::NoPen);
+                g.setBrush(lightBg ? QColor(0xf3, 0xee, 0xe3, 220) : QColor(0x2e, 0x2d, 0x29, 220));
+                g.drawRoundedRect(r.adjusted(-5, -2, 5, 2), 5, 5);
+            }
+            g.setPen(col);
+            g.drawText(QPointF(r.left(), at.y()), t);
+        };
+        // Contorno (casco convexo) de uma nuvem de pontos projetada
+        auto hull = [&](const QVector<QVector3D> &cloud, const QColor &col, qreal pw, qreal a) {
+            QVector<QPointF> pts;
+            pts.reserve(cloud.size());
+            for (const QVector3D &p : cloud) { bool o = false; const QPointF s = proj(p, o); if (o) pts.push_back(s); }
+            if (pts.size() < 3) return;
+            std::sort(pts.begin(), pts.end(), [](const QPointF &x, const QPointF &y) {
+                return x.x() < y.x() || (x.x() == y.x() && x.y() < y.y());
+            });
+            auto cross = [](const QPointF &o, const QPointF &a2, const QPointF &b2) {
+                return (a2.x() - o.x()) * (b2.y() - o.y()) - (a2.y() - o.y()) * (b2.x() - o.x());
+            };
+            QVector<QPointF> H2(2 * pts.size());
+            int k = 0;
+            for (int i = 0; i < pts.size(); ++i) {
+                while (k >= 2 && cross(H2[k - 2], H2[k - 1], pts[i]) <= 0) --k;
+                H2[k++] = pts[i];
+            }
+            for (int i = pts.size() - 2, t = k + 1; i >= 0; --i) {
+                while (k >= t && cross(H2[k - 2], H2[k - 1], pts[i]) <= 0) --k;
+                H2[k++] = pts[i];
+            }
+            H2.resize(qMax(0, k - 1));
+            g.setPen(QPen(withAlpha(col, a), pw * wk, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+            g.setBrush(Qt::NoBrush);
+            g.drawPolygon(H2.constData(), H2.size());
+        };
+        // Elipsoide de construção levado por um osso: silhueta + 3 anéis (lado de trás tracejado)
+        auto ellipsoid = [&](const QVector3D &c, float a, float b, float d, const QMatrix4x4 &D, qreal pw, qreal ringA) {
+            constexpr int N = 72;
+            for (int ring = 0; ring < 3; ++ring) {
+                QVector<QVector3D> P(N);  // anéis com 72 pontos: suaves mesmo em close
+                QVector<bool> vis(N);
+                for (int i = 0; i < N; ++i) {
+                    const float t = float(2.0 * M_PI * i / N);
+                    QVector3D L;
+                    if (ring == 0) L = QVector3D(std::cos(t) * a, 0.0f, std::sin(t) * d);
+                    else if (ring == 1) L = QVector3D(std::cos(t) * a, std::sin(t) * b, 0.0f);
+                    else L = QVector3D(0.0f, std::sin(t) * b, std::cos(t) * d);
+                    const QVector3D Ln(L.x() / (a * a), L.y() / (b * b), L.z() / (d * d));
+                    P[i] = D.map(c + L);
+                    vis[i] = QVector3D::dotProduct(D.mapVector(Ln), camPos - P[i]) > 0.0f;
+                }
+                polyVis(P, vis, cVolume, pw * 0.7, ringA, ringA * 0.4, true);
+            }
+            QVector<QVector3D> cloud;
+            cloud.reserve(36 * 16);
+            for (int i = 0; i < 36; ++i) {
+                const float u = float(2.0 * M_PI * i / 36);
+                for (int j = 0; j < 16; ++j) {
+                    const float v = float(-M_PI / 2 + M_PI * j / 15);
+                    cloud.push_back(D.map(c + QVector3D(std::cos(v) * std::cos(u) * a, std::sin(v) * b, std::cos(v) * std::sin(u) * d)));
+                }
+            }
+            hull(cloud, cVolume, pw, 0.95);
+        };
+        auto catmull = [](const QVector<QVector3D> &P, int n) {
+            QVector<QVector3D> out;
+            if (P.size() < 2) return P;
+            QVector<QVector3D> Q;
+            Q << P[0] * 2.0f - P[1];
+            Q << P;
+            Q << P.last() * 2.0f - P[P.size() - 2];
+            for (int i = 1; i < Q.size() - 2; ++i) {
+                const QVector3D &p0 = Q[i - 1], &p1 = Q[i], &p2 = Q[i + 1], &p3 = Q[i + 2];
+                for (int s = 0; s < n; ++s) {
+                    const float t = float(s) / n, t2 = t * t, t3 = t2 * t;
+                    out << 0.5f * ((2.0f * p1) + (-p0 + p2) * t + (2.0f * p0 - 5.0f * p1 + 4.0f * p2 - p3) * t2
+                                   + (-p0 + 3.0f * p1 - 3.0f * p2 + p3) * t3);
+                }
+            }
+            out << P.last();
+            return out;
+        };
+        auto delta = [&](int nid) -> QMatrix4x4 {
+            if (nid < 0 || nid >= m.nodes.size()) return QMatrix4x4();
+            return m.nodes[nid].worldPosed * m.nodes[nid].worldBind.inverted();
+        };
+
+        g.save();
+        g.setRenderHint(QPainter::Antialiasing, true);
+        const QMatrix4x4 Dh = body ? delta(m.rig.head) : QMatrix4x4();
+        const QVector3D hc(hX, brow, centerZ);
+        const QVector3D hcW = Dh.map(hc);
+
+        // ---- Crânio (esfera de Loomis) + mandíbula: corpo (Volumes) e busto (Rosto)
+        const bool drawHead = body ? (flags & GuideVolumes) : (flags & GuideFace);
+        if (drawHead) {
+            ellipsoid(hc, R, R, R, Dh, body ? 2.2 : 2.0, body ? 0.75 : 0.55);
+            const float earX = body ? sideX * 1.07f : sideX;
+            for (int sgn = -1; sgn <= 1; sgn += 2) {
+                QVector<QVector3D> jaw = catmull({
+                    QVector3D(hX + sgn * earX, nose + 0.01f * (H / 0.21f), centerZ - 0.01f),
+                    QVector3D(hX + sgn * earX * 0.84f, chin + 0.12f * H, centerZ + 0.02f),
+                    QVector3D(hX + sgn * 0.11f * H, chin + 0.015f * H, chinZ - 0.03f * H),
+                    QVector3D(hX, chin, chinZ)}, 10);
+                QVector<bool> vis(jaw.size());
+                for (int i = 0; i < jaw.size(); ++i) {
+                    jaw[i] = Dh.map(jaw[i]);
+                    vis[i] = QVector3D::dotProduct(jaw[i] - hcW, camPos - jaw[i]) > 0.0f;
+                }
+                polyVis(jaw, vis, cVolume, 2.0, 0.9, 0.3, false);
+            }
+        }
+
+        if (body) {
+            const RigBoneMap &rig = m.rig;
+            auto P = [&](int nid) { return m.nodeWorldPos(nid); };
+
+            // ---- Volumes: caixa torácica (ovo) e pelve (balde)
+            if (flags & GuideVolumes) {
+                const QVector3D rc(hX, (ribTop + ribBot) * 0.5f, (ribZ0 + ribZ1) * 0.5f);
+                ellipsoid(rc, ribRx, (ribTop - ribBot) * 0.5f, (ribZ1 - ribZ0) * 0.5f * 0.92f, delta(ribBone), 2.4, 0.8);
+
+                const QMatrix4x4 Dp = delta(rig.pelvis);
+                const QVector3D pc(hX, (pelTop + pelBot) * 0.5f, (pelZ0 + pelZ1) * 0.5f);
+                const float ph = (pelTop - pelBot) * 0.5f, pd = (pelZ1 - pelZ0) * 0.5f * 0.9f;
+                QVector3D C[8];
+                for (int i = 0; i < 8; ++i) {
+                    const int sx = (i & 4) ? 1 : -1, sy = (i & 2) ? 1 : -1, sz = (i & 1) ? 1 : -1;
+                    C[i] = Dp.map(QVector3D(hX + sx * pelRx * (sy > 0 ? 1.0f : 0.74f), pc.y() + sy * ph, pc.z() + sz * pd));
+                }
+                const int F6[6][4] = {{0, 1, 3, 2}, {4, 5, 7, 6}, {0, 1, 5, 4}, {2, 3, 7, 6}, {0, 2, 6, 4}, {1, 3, 7, 5}};
+                QVector3D ctr;
+                for (const QVector3D &c : C) ctr += c / 8.0f;
+                bool front[6];
+                for (int fi = 0; fi < 6; ++fi) {
+                    QVector3D fn = QVector3D::crossProduct(C[F6[fi][1]] - C[F6[fi][0]], C[F6[fi][2]] - C[F6[fi][0]]);
+                    const QVector3D fc = (C[F6[fi][0]] + C[F6[fi][1]] + C[F6[fi][2]] + C[F6[fi][3]]) / 4.0f;
+                    if (QVector3D::dotProduct(fn, fc - ctr) < 0.0f) fn = -fn;
+                    front[fi] = QVector3D::dotProduct(fn, camPos - fc) > 0.0f;
+                }
+                for (int a = 0; a < 8; ++a) {
+                    for (int b = a + 1; b < 8; ++b) {
+                        const int diff = a ^ b;
+                        if (diff != 1 && diff != 2 && diff != 4) continue; // só as 12 arestas
+                        bool vis = false;
+                        for (int fi = 0; fi < 6; ++fi) {
+                            int has = 0;
+                            for (int k = 0; k < 4; ++k) has += (F6[fi][k] == a || F6[fi][k] == b);
+                            if (has == 2 && front[fi]) vis = true;
+                        }
+                        polyVis({C[a], C[b]}, {vis, vis}, cVolume, 2.2, 0.95, 0.32, false);
+                    }
+                }
+            }
+
+            // ---- Eixos dos membros e articulações
+            if (flags & GuideSkeleton) {
+                const QVector<QVector<int>> chains = {
+                    {rig.upperArmL, rig.lowerArmL, rig.handL}, {rig.upperArmR, rig.lowerArmR, rig.handR},
+                    {rig.thighL, rig.calfL, rig.footL}, {rig.thighR, rig.calfR, rig.footR},
+                    {rig.clavL, rig.upperArmL}, {rig.clavR, rig.upperArmR}};
+                for (const QVector<int> &ch : chains) {
+                    QVector<QVector3D> pts;
+                    for (int nid : ch) if (nid >= 0) pts << P(nid);
+                    polyVis(pts, QVector<bool>(pts.size(), true), cBone, 1.6, 0.75, 0.0, false);
+                }
+                for (int nid : {rig.lowerArmL, rig.lowerArmR, rig.handL, rig.handR, rig.calfL, rig.calfR, rig.footL, rig.footR}) {
+                    if (nid >= 0) dot(P(nid), withAlpha(cBone, 0.9), 3.6);
+                }
+            }
+
+            // ---- Inclinação de ombros e quadril
+            if (flags & GuideTilt) {
+                auto tilt = [&](int nr, int nl, float ext, const QString &name) {
+                    const QVector3D A = P(nr), B = P(nl), dv = B - A;
+                    const QVector3D a = A - dv * ext, b = B + dv * ext;
+                    polyVis({a, b}, {true, true}, cTilt, 2.6, 0.95, 0.0, false);
+                    dot(A, cTilt, 4.5);
+                    dot(B, cTilt, 4.5);
+                    bool o1 = false, o2 = false;
+                    const QPointF sa = proj(a, o1), sb = proj(b, o2);
+                    if (!o1 || !o2) return;
+                    double ang = std::abs(qRadiansToDegrees(std::atan2(sb.y() - sa.y(), sb.x() - sa.x())));
+                    if (ang > 90.0) ang = 180.0 - ang;
+                    const QPointF right = (sa.x() > sb.x()) ? sa : sb;
+                    label(right + QPointF(10, 5), QStringLiteral("%1 %2°").arg(name).arg(qRound(ang)), cTilt, true, true);
+                };
+                tilt(rig.upperArmR, rig.upperArmL, 0.35f, QStringLiteral("ombros"));
+                tilt(rig.thighR, rig.thighL, 0.55f, QStringLiteral("quadril"));
+            }
+
+            // ---- Linha de ação: topo da cabeça → coluna → pelve → pé de apoio
+            if (flags & GuideAction) {
+                QVector<QVector3D> sp;
+                sp << Dh.map(QVector3D(hX, top, centerZ)) << P(rig.head) << P(rig.neck);
+                for (int i = rig.spines.size() - 1; i >= 0; --i) sp << P(rig.spines[i]);
+                const QVector3D pel = P(rig.pelvis);
+                sp << pel;
+                const QVector3D fl = P(rig.footL), fr = P(rig.footR);
+                auto hd = [&](const QVector3D &q) { return std::hypot(q.x() - pel.x(), q.z() - pel.z()); };
+                QVector3D support = (fl + fr) * 0.5f;
+                if (std::abs(hd(fl) - hd(fr)) > 0.02f) support = (hd(fl) < hd(fr)) ? fl : fr;
+                sp << (pel + support) * 0.5f << support;
+                const QVector<QVector3D> curve = catmull(sp, 10);
+                polyVis(curve, QVector<bool>(curve.size(), true), cAction, 4.0, 0.9, 0.0, false);
+            }
+
+            // ---- Régua de proporção em cabeças (segue o slider "Cabeças")
+            if ((flags & GuideRuler) && !m.gpuVerts.isEmpty()) {
+                const float topW = Dh.map(QVector3D(hX, top, centerZ)).y();
+                // tamanho da cabeça pela distância real topo-queixo: não muda se a cabeça inclina
+                const float Hw = (Dh.map(QVector3D(hX, top, centerZ)) - Dh.map(QVector3D(hX, chin, centerZ))).length();
+                if (Hw > 0.02f) {
+                    qreal minX = 1e9, maxX = -1e9;
+                    for (int i = 0; i < m.gpuVerts.size(); i += 7) {
+                        bool o = false;
+                        const QPointF s = proj(QVector3D(m.gpuVerts[i].px, m.gpuVerts[i].py, m.gpuVerts[i].pz), o);
+                        if (o) { minX = qMin(minX, s.x()); maxX = qMax(maxX, s.x()); }
+                    }
+                    const qreal xr = qMin<qreal>(maxX + 36.0, w - 150.0);
+                    const QVector3D base(hX, floorY, 0.0f);
+                    bool o1 = false, o2 = false;
+                    const QPointF st = proj(QVector3D(hX, topW, 0.0f), o1), sf = proj(base, o2);
+                    if (o1 && o2) {
+                        g.setPen(QPen(withAlpha(cTilt, 0.9), 2.0 * wk));
+                        g.drawLine(QPointF(xr, st.y()), QPointF(xr, sf.y()));
+                        const QStringList marks = {QStringLiteral("queixo"), QStringLiteral("mamilos"), QStringLiteral("umbigo"), QStringLiteral("virilha"),
+                                                   QStringLiteral("meio da coxa"), QStringLiteral("abaixo do joelho"), QStringLiteral("canela"), QStringLiteral("pés")};
+                        const float heads = (topW - floorY) / Hw;
+                        for (int k = 0; k <= int(heads); ++k) {
+                            bool o = false;
+                            const QPointF s = proj(QVector3D(hX, topW - k * Hw, 0.0f), o);
+                            if (!o) continue;
+                            QPen dash(withAlpha(cTilt, 0.28), 1.0 * wk);
+                            dash.setDashPattern({3.0, 6.0});
+                            g.setPen(dash);
+                            g.drawLine(QPointF(minX - 20.0, s.y()), QPointF(xr, s.y()));
+                            g.setPen(QPen(withAlpha(cTilt, 0.95), 2.0 * wk));
+                            g.drawLine(QPointF(xr - 8.0, s.y()), QPointF(xr + 8.0, s.y()));
+                            if (k >= 1) {
+                                label(QPointF(xr + 12.0, s.y() + 4.0), QString::number(k), cTilt, true, false);
+                                if (k - 1 < marks.size()) label(QPointF(xr + 28.0, s.y() + 4.0), marks[k - 1], cSoft, false, false);
+                            }
+                        }
+                        label(QPointF(xr + 12.0, sf.y() + 20.0),
+                              QStringLiteral("%1 cabeças de altura nesta pose").arg(QLocale().toString(heads, 'f', 1)), cText, true, true);
+                    }
+                }
+            }
+        } else if (bustOk && (flags & GuideFace)) {
+            // ---- Busto (Loomis): cortes laterais, orelha, linha central e alturas reais
+            const float rs = std::sqrt(qMax(0.0f, R * R - sideX * sideX));
+            for (int sgn = -1; sgn <= 1; sgn += 2) {
+                const QVector3D sc(hX + sgn * sideX, brow, centerZ);
+                const bool facing = QVector3D::dotProduct(QVector3D(sgn, 0, 0), camPos - sc) > 0.0f;
+                QVector<QVector3D> ring;
+                for (int i = 0; i < 72; ++i) {
+                    const float t = float(2.0 * M_PI * i / 72);
+                    ring << sc + QVector3D(0.0f, std::sin(t) * rs, std::cos(t) * rs);
+                }
+                polyVis(ring, QVector<bool>(ring.size(), facing), cVolume, 2.0, 0.9, 0.25, true);
+                polyVis({sc + QVector3D(0, 0, -rs), sc + QVector3D(0, 0, rs)}, {facing, facing}, cVolume, 1.2, 0.7, 0.2, false);
+                polyVis({sc + QVector3D(0, rs, 0), QVector3D(sc.x(), nose, sc.z())}, {facing, facing}, cVolume, 1.2, 0.7, 0.2, false);
+                const float ex = hX + sgn * sideX * 1.16f, ez0 = centerZ - 0.3f * R, ez1 = centerZ - 0.04f * R;
+                const float ey1 = nose + 0.055f * H;
+                polyVis({QVector3D(ex, brow, ez0), QVector3D(ex, brow, ez1), QVector3D(ex, ey1, ez1), QVector3D(ex, ey1, ez0)},
+                        QVector<bool>(4, facing), cTilt, 1.6, 0.85, 0.15, true);
+            }
+            const QColor lineCol[6] = {cAction, cSoft, cTilt, cBone, cTilt, cTilt};
+            const qreal lineW[6] = {2.6, 1.6, 2.4, 1.6, 2.4, 2.4};
+            QVector<QLineF> vis[6], hid[6];
+            for (const Seg &s : faceSegs) {
+                bool o1 = false, o2 = false;
+                const QPointF a = proj(s.a, o1), b = proj(s.b, o2);
+                if (!o1 || !o2) continue;
+                const bool v = QVector3D::dotProduct(s.n, camPos - (s.a + s.b) * 0.5f) > 0.0f;
+                (v ? vis[s.line] : hid[s.line]).push_back(QLineF(a, b));
+            }
+            for (int line = 0; line < 6; ++line) {
+                QPen ph(withAlpha(lineCol[line], 0.2), 1.0 * wk);
+                ph.setDashPattern({3.0, 4.0});
+                g.setPen(ph);
+                if (!hid[line].isEmpty()) g.drawLines(hid[line]);
+                g.setPen(QPen(withAlpha(lineCol[line], 0.95), lineW[line] * wk, Qt::SolidLine, Qt::RoundCap));
+                if (!vis[line].isEmpty()) g.drawLines(vis[line]);
+            }
+            // Rótulos e os três terços iguais ao lado do rosto
+            bool okR = false;
+            const QPointF sideP = proj(QVector3D(hX + R * 1.25f, brow, centerZ), okR);
+            if (okR && !ink) {
+                QFont lf = g.font();
+                lf.setPixelSize(12);
+                const qreal maxLabel = QFontMetrics(lf).horizontalAdvance(QStringLiteral("olhos (metade da cabeça)")) + 16.0;
+                const qreal xr = qMin<qreal>(sideP.x() + 10.0, w - maxLabel);
+                const float ys[5] = {hair, brow, eyes, nose, chin};
+                const QString names[5] = {QStringLiteral("cabelo"), QStringLiteral("sobrancelha"), QStringLiteral("olhos (metade da cabeça)"),
+                                          QStringLiteral("base do nariz"), QStringLiteral("queixo")};
+                const QColor cols[5] = {cText, cTilt, cText, cTilt, cTilt};
+                qreal sy[5];
+                for (int i = 0; i < 5; ++i) {
+                    bool o = false;
+                    sy[i] = proj(QVector3D(hX, ys[i], centerZ), o).y();
+                    g.setPen(QPen(withAlpha(cols[i], 0.95), 2.0));
+                    g.drawLine(QPointF(xr - 14, sy[i]), QPointF(xr, sy[i]));
+                    label(QPointF(xr + 8, sy[i] + 4), names[i], cols[i], i != 2, false);
+                }
+                const int idx3[4] = {0, 1, 3, 4};
+                for (int k = 0; k < 3; ++k) {
+                    const qreal a = sy[idx3[k]], b = sy[idx3[k + 1]];
+                    g.setPen(QPen(withAlpha(cTilt, 0.9), 2.0));
+                    g.drawLine(QPointF(xr - 30, a + 3), QPointF(xr - 30, b - 3));
+                    label(QPointF(xr - 46, (a + b) * 0.5 + 4), QStringLiteral("⅓"), cTilt, true, false);
+                }
+            }
+        }
+        g.restore();
+    }
+};
+
 class Model3dViewport : public QOpenGLWidget, protected QOpenGLFunctions
 {
 public:
@@ -1092,6 +1681,12 @@ public:
     bool showHandles = true;
     int selectedHandle = HHandR;
 
+    // Guias de anatomia (botão "Guias" e grupos na aba Luz e Estilo)
+    AnatomyGuides guides;
+    bool showGuides = false;
+    int guideFlags = GuideAll;
+    bool guidesInDraft = false; // inclui as guias no carimbo do rascunho azul
+
     // Câmera orbital intuitiva
     float yawDeg = 22.0f;
     float pitchDeg = 8.0f;
@@ -1104,6 +1699,7 @@ public:
     bool loadModel(const QString &path, const QString &displayTitle)
     {
         if (!model.loadFromGlb(path, displayTitle)) return false;
+        guides.measure(model); // marcos medidos na bind-pose, antes de posar
         pose = PoseParams();
         frameModel();
         if (model.skinned) model.applyPose(pose);
@@ -1151,12 +1747,17 @@ public:
     {
         const bool prevH = showHandles;
         const RenderStyle prevS = renderStyle;
+        const bool prevG = showGuides;
         showHandles = false;
         renderStyle = StyleBlueLine;
+        showGuides = showGuides && guidesInDraft;
+        m_guideInk = true;
         repaint();
         QImage fb = grabFramebuffer().convertToFormat(QImage::Format_ARGB32);
         showHandles = prevH;
         renderStyle = prevS;
+        showGuides = prevG;
+        m_guideInk = false;
         update();
         if (fb.isNull()) return QImage();
 
@@ -1358,6 +1959,10 @@ protected:
         g.setRenderHint(QPainter::Antialiasing, true);
         const NanquimTheme::Palette &pal = NanquimTheme::palette();
 
+        if (showGuides && model.valid) {
+            guides.paint(g, model, mvp, camPos, width(), height(), guideFlags, renderStyle == StyleBlueLine, m_guideInk);
+        }
+
         if (showHandles && model.valid && model.skinned && model.rig.hasBodyRig()) {
             const int nodeIds[HCount] = {
                 model.rig.head,
@@ -1541,6 +2146,7 @@ private:
     QOpenGLShaderProgram *m_prog = nullptr;
     QOpenGLBuffer m_vbo = QOpenGLBuffer(QOpenGLBuffer::VertexBuffer);
     QOpenGLBuffer m_ebo = QOpenGLBuffer(QOpenGLBuffer::IndexBuffer);
+    bool m_guideInk = false; // guias em traço escuro único durante o carimbo do rascunho
     bool m_glReady = false;
     bool m_buffersDirty = false;
     bool m_vertsDirty = false;
