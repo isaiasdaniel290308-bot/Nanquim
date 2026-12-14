@@ -12,6 +12,7 @@
 #include "NanquimSubView.h"
 #include "NanquimActionRuler.h"
 #include "NanquimModel3d.h"
+#include "NanquimAnimMeter.h"
 
 #include <QAction>
 #include <QApplication>
