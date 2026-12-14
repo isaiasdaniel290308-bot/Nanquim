@@ -156,6 +156,7 @@ void toggleFilmstripDrawer(KisMainWindow *mw)
     drawer->raise();
     drawer->show();
     QPropertyAnimation *slide = new QPropertyAnimation(drawer, "pos", drawer);
+    nqTrackAnimation(slide, QStringLiteral("Filmstrip de capítulos entrando"));
     slide->setDuration(175);
     slide->setStartValue(targetPos - QPoint(0, 12));
     slide->setEndValue(targetPos);

@@ -74,7 +74,7 @@ void updateSelectionBar(KisMainWindow *mw, bool animate)
             g.setOpacity(qBound(0.0, 1.0 - e, 1.0));
             g.drawPixmap(reduced ? base : (base + QPointF(0, e * dist)), shot);
         });
-        runOverlay(s_selBarOverlay, o, reduced ? 100 : 120, QEasingCurve::Linear);
+        runOverlay(s_selBarOverlay, o, reduced ? 100 : 120, QEasingCurve::Linear, {}, QStringLiteral("Barra de seleção saindo"));
         return;
     }
 
@@ -119,7 +119,7 @@ void updateSelectionBar(KisMainWindow *mw, bool animate)
             barGuard->show();
             barGuard->raise();
         }
-    });
+    }, QStringLiteral("Barra de seleção entrando"));
 }
 
 const char *SELECTION_BAR_STYLE =

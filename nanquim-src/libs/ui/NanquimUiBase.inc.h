@@ -254,8 +254,11 @@ QPointer<NanquimOverlay> s_panelOverlay;
 QPointer<NanquimOverlay> s_navOverlay;
 QPointer<NanquimOverlay> s_screenOverlay;
 
+void nqTrackAnimation(QVariantAnimation *a, const QString &name); // medidor (definido mais abaixo)
+
 void runOverlay(QPointer<NanquimOverlay> &slot, NanquimOverlay *overlay, int durationMs,
-                const QEasingCurve &easing, std::function<void()> onDone = {})
+                const QEasingCurve &easing, std::function<void()> onDone = {},
+                const QString &meterName = QStringLiteral("Transição"))
 {
     if (slot) {
         slot->deleteLater();
@@ -275,6 +278,7 @@ void runOverlay(QPointer<NanquimOverlay> &slot, NanquimOverlay *overlay, int dur
         }
         overlay->deleteLater();
     });
+    nqTrackAnimation(anim, meterName);
     anim->start();
 }
 
@@ -324,6 +328,7 @@ void fadeSwitch(QStackedWidget *stack, QWidget *to, int durationMs = 190)
     anim->setEasingCurve(QEasingCurve::OutCubic);
     QObject::connect(anim, &QVariantAnimation::valueChanged, o, [o](const QVariant &v) { o->setProgress(v.toReal()); });
     QObject::connect(anim, &QVariantAnimation::finished, o, [o]() { o->deleteLater(); });
+    nqTrackAnimation(anim, QStringLiteral("Troca de página (esmaecer)"));
     anim->start(QAbstractAnimation::DeleteWhenStopped);
 }
 
@@ -344,9 +349,165 @@ QEasingCurve drawerEase()
 }
 
 // acessibilidade / leveza: troca deslizes por fades curtos ou transição direta
+// (lido uma vez e guardado; a tela de Configurações atualiza pelo setReducedMotionEnabled)
+int &reducedMotionCache()
+{
+    static int v = -1;
+    return v;
+}
+
 bool reducedMotionEnabled()
 {
-    return KSharedConfig::openConfig()->group(QStringLiteral("Nanquim")).readEntry("reducedMotion", false);
+    int &v = reducedMotionCache();
+    if (v < 0) v = KSharedConfig::openConfig()->group(QStringLiteral("Nanquim")).readEntry("reducedMotion", false) ? 1 : 0;
+    return v == 1;
+}
+
+void setReducedMotionEnabled(bool on)
+{
+    KConfigGroup cfg = KSharedConfig::openConfig()->group(QStringLiteral("Nanquim"));
+    cfg.writeEntry("reducedMotion", on);
+    cfg.sync();
+    reducedMotionCache() = on ? 1 : 0;
+}
+
+// curva de saída: começa devagar e acelera, para o que está indo embora — cubic-bezier(0.55, 0, 1, 0.45)
+QEasingCurve uiEaseExit()
+{
+    QEasingCurve c(QEasingCurve::BezierSpline);
+    c.addCubicBezierSegment(QPointF(0.55, 0.0), QPointF(1.0, 0.45), QPointF(1.0, 1.0));
+    return c;
+}
+
+// ---------------------------------------------------------------------------
+// Medidor de fluidez das animações (Configurações › Desempenho). Desligado, não
+// faz nada. Ligado, mede o intervalo entre os quadros de cada animação: o Qt pede
+// um quadro a cada ~16 ms; quando a tela demora para desenhar, o intervalo cresce.
+// ---------------------------------------------------------------------------
+struct NqAnimSample {
+    QString name;
+    int ms = 0;       // duração real
+    int planned = 0;  // duração pedida
+    int frames = 0;   // quadros entregues
+    int maxGap = 0;   // maior intervalo entre quadros (ms)
+    int slow = 0;     // intervalos acima de 25 ms (pelo menos um quadro perdido)
+};
+
+QVector<NqAnimSample> &nqAnimLog()
+{
+    static QVector<NqAnimSample> v;
+    return v;
+}
+
+int &nqAnimMeterCache()
+{
+    static int v = -1;
+    return v;
+}
+
+bool nqAnimMeterOn()
+{
+    int &v = nqAnimMeterCache();
+    if (v < 0) v = KSharedConfig::openConfig()->group(QStringLiteral("Nanquim")).readEntry("medirAnimacoes", false) ? 1 : 0;
+    return v == 1;
+}
+
+void setNqAnimMeterOn(bool on)
+{
+    KConfigGroup cfg = KSharedConfig::openConfig()->group(QStringLiteral("Nanquim"));
+    cfg.writeEntry("medirAnimacoes", on);
+    cfg.sync();
+    nqAnimMeterCache() = on ? 1 : 0;
+}
+
+// Liga o medidor numa animação. Chamar logo depois de criar, antes ou logo depois do start().
+void nqTrackAnimation(QVariantAnimation *a, const QString &name)
+{
+    if (!a || !nqAnimMeterOn()) return;
+    struct St {
+        QElapsedTimer t;
+        qint64 last = -1;
+        int frames = 0, maxGap = 0, slow = 0;
+        bool running = false;
+    };
+    auto st = std::make_shared<St>();
+    auto begin = [st]() {
+        st->t.start();
+        st->last = 0;
+        st->frames = 0;
+        st->maxGap = 0;
+        st->slow = 0;
+        st->running = true;
+    };
+    if (a->state() == QAbstractAnimation::Running) begin();
+    QObject::connect(a, &QAbstractAnimation::stateChanged, a,
+                     [st, begin, a, name](QAbstractAnimation::State now, QAbstractAnimation::State) {
+        if (now == QAbstractAnimation::Running) {
+            begin();
+        } else if (st->running) {
+            // Parou (terminou ou foi interrompida): guarda a medição
+            st->running = false;
+            if (st->frames < 2) return;
+            NqAnimSample s;
+            s.name = name;
+            s.ms = int(st->t.elapsed());
+            s.planned = a->duration();
+            s.frames = st->frames;
+            s.maxGap = st->maxGap;
+            s.slow = st->slow;
+            QVector<NqAnimSample> &log = nqAnimLog();
+            log.push_back(s);
+            if (log.size() > 400) log.removeFirst();
+        }
+    });
+    QObject::connect(a, &QVariantAnimation::valueChanged, a, [st]() {
+        if (!st->running) return;
+        const qint64 now = st->t.elapsed();
+        if (st->frames > 0) {
+            const int gap = int(now - st->last);
+            st->maxGap = qMax(st->maxGap, gap);
+            if (gap > 25) ++st->slow;
+        }
+        st->last = now;
+        ++st->frames;
+    });
+}
+
+// Relatório em texto (para colar numa conversa ou num issue)
+QString nqAnimReport()
+{
+    struct Agg { int n = 0; qint64 ms = 0, frames = 0, gaps = 0, slow = 0; int worstGap = 0; int planned = 0; };
+    QMap<QString, Agg> agg;
+    for (const NqAnimSample &s : nqAnimLog()) {
+        Agg &g = agg[s.name];
+        ++g.n;
+        g.ms += s.ms;
+        g.frames += s.frames;
+        g.gaps += qMax(0, s.frames - 1);
+        g.slow += s.slow;
+        g.worstGap = qMax(g.worstGap, s.maxGap);
+        g.planned = s.planned;
+    }
+    QStringList names = agg.keys();
+    // Pior primeiro: mais quadros perdidos em proporção
+    std::sort(names.begin(), names.end(), [&agg](const QString &x, const QString &y) {
+        const Agg &a = agg[x], &b = agg[y];
+        const double ra = a.gaps ? double(a.slow) / a.gaps : 0.0;
+        const double rb = b.gaps ? double(b.slow) / b.gaps : 0.0;
+        return ra > rb;
+    });
+    QString out = QStringLiteral("Medidor de fluidez do Nanquim\n");
+    out += QStringLiteral("animação | vezes | quadros/s | quadros perdidos | pior intervalo | duração pedida/real\n");
+    for (const QString &n : names) {
+        const Agg &g = agg[n];
+        const double fps = g.ms > 0 ? 1000.0 * g.frames / g.ms : 0.0;
+        const int pct = g.gaps ? qRound(100.0 * g.slow / g.gaps) : 0;
+        out += QStringLiteral("%1 | %2 | %3 | %4% | %5 ms | %6/%7 ms\n")
+                   .arg(n).arg(g.n).arg(fps, 0, 'f', 0).arg(pct).arg(g.worstGap)
+                   .arg(g.planned).arg(g.n ? int(g.ms / g.n) : 0);
+    }
+    if (names.isEmpty()) out += QStringLiteral("(nenhuma animação medida ainda)\n");
+    return out;
 }
 
 // curva de mola leve, reservada só para feedback raro (ex.: conclusão de salvamento)
@@ -380,7 +541,7 @@ void animateIn(QPointer<NanquimOverlay> &slot, QWidget *host, QWidget *w, int di
         g.setOpacity(p);
         g.drawPixmap(reduced ? QPointF(0, 0) : QPointF(direction * (1.0 - p) * SLIDE, 0), shot);
     });
-    runOverlay(slot, o, reduced ? 120 : 190, uiEaseOut());
+    runOverlay(slot, o, reduced ? 120 : 190, uiEaseOut(), {}, QStringLiteral("Painel entrando"));
 }
 
 void animateOut(QPointer<NanquimOverlay> &slot, QWidget *host, const QRect &geom, const QPixmap &shot, int direction)
@@ -394,7 +555,7 @@ void animateOut(QPointer<NanquimOverlay> &slot, QWidget *host, const QRect &geom
         g.setOpacity(1.0 - p);
         g.drawPixmap(reduced ? QPointF(0, 0) : QPointF(direction * p * SLIDE, 0), shot);
     });
-    runOverlay(slot, o, reduced ? 105 : 150, uiEaseOut());
+    runOverlay(slot, o, reduced ? 105 : 150, uiEaseOut(), {}, QStringLiteral("Painel saindo"));
 }
 
 // troca de tela (inicial <-> desenho): a nova tela surge do fundo do tema atual
@@ -417,7 +578,7 @@ void animateScreenIn(KisMainWindow *mw)
         c.setAlpha(int(255 * (1.0 - p)));
         g.fillRect(r, c);
     });
-    runOverlay(s_screenOverlay, o, reducedMotionEnabled() ? 110 : 180, uiEaseOut());
+    runOverlay(s_screenOverlay, o, reducedMotionEnabled() ? 110 : 180, uiEaseOut(), {}, QStringLiteral("Troca de tela"));
 }
 
 // ---------------------------------------------------------------------------

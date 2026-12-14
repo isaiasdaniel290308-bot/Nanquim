@@ -49,6 +49,7 @@ void showToast(KisMainWindow *mw, const QString &text)
     toast->raise();
     if (!reduced) {
         QPropertyAnimation *in = new QPropertyAnimation(toast, "pos", toast);
+        nqTrackAnimation(in, QStringLiteral("Aviso entrando"));
         in->setDuration(180);
         in->setStartValue(QPoint(x, yStart));
         in->setEndValue(QPoint(x, yEnd));
@@ -63,6 +64,7 @@ void showToast(KisMainWindow *mw, const QString &text)
             return;
         }
         QPropertyAnimation *out = new QPropertyAnimation(guard, "pos", guard);
+        nqTrackAnimation(out, QStringLiteral("Aviso saindo"));
         out->setDuration(140);
         out->setStartValue(QPoint(x, yEnd));
         out->setEndValue(QPoint(x, yStart - 6));
@@ -228,7 +230,10 @@ private:
             move(m_rest);
             return;
         }
-        if (!m_slide) m_slide = new QPropertyAnimation(this, "pos", this);
+        if (!m_slide) {
+            m_slide = new QPropertyAnimation(this, "pos", this);
+            nqTrackAnimation(m_slide, QStringLiteral("Selo de salvamento"));
+        }
         m_slide->stop();
         m_slide->setDuration(180);
         m_slide->setStartValue(m_rest + QPoint(0, 26));
@@ -247,7 +252,10 @@ private:
             return;
         }
         m_leaving = true;
-        if (!m_slide) m_slide = new QPropertyAnimation(this, "pos", this);
+        if (!m_slide) {
+            m_slide = new QPropertyAnimation(this, "pos", this);
+            nqTrackAnimation(m_slide, QStringLiteral("Selo de salvamento"));
+        }
         m_slide->stop();
         m_slide->setDuration(140);
         m_slide->setStartValue(pos());

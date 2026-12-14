@@ -90,8 +90,8 @@ Pontos que podem engasgar, do mais provável para o menos provável:
 
 ## Ordem sugerida
 
-1. **Tokens no tema:** texto, estados, eixos, raios, alturas, fontes, espaçamentos e movimento em `NanquimTheme` e `NanquimUiBase`, sem mudança visual.
-2. **Medidor de quadros:** uma build só para medir.
+1. **Feito:** **Tokens no tema:** texto, estados, eixos, raios, alturas, fontes, espaçamentos e movimento em `NanquimTheme` e `NanquimUiBase`, sem mudança visual.
+2. **Feito:** **Medidor de quadros:** uma build só para medir.
 3. **Cor de destaque:** trocar os 36 destaques fixos (o `Cor::` passa a ler da paleta). Corrige um erro visível para quem troca a cor do app.
 4. **Protótipo do padrão unificado** (cantos, alturas, fontes, espaçamento, durações) em algumas telas, para aprovação.
 5. **Aplicação por área,** uma build por vez: barras e painéis; pincéis; galeria e tela inicial; folhas (configurações, exportar, nova página); Estúdio e Cenário 3D.

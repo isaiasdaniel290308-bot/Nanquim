@@ -43,6 +43,14 @@ Só mexa em `patches/` se precisar de um gancho novo no código do Krita:
 2. Se os 4 patches aplicarem limpos e sem colisões em `nanquim-src/`, atualize `KRITA_REF` e rode uma build de teste.
 3. Se algum patch falhar, ajuste apenas aquele patch específico em cima da nova base.
 
+## Padrões visuais (cores, medidas e movimento)
+
+- **Cores:** vêm de `NanquimTheme::palette()`. Lá estão as cores que seguem o destaque escolhido pelo usuário (`accent`, `accentLight`, `accentDark`...) e as fixas (`text`, `textMuted`, `textFaint`, `paper`, `danger`, `success`, `warning`, `axis[3]`). Não escreva verdete à mão em `QColor`, porque ele não acompanha a troca de cor do app. Em folha de estilo, passe o texto pelo `NanquimTheme::recolorStyle()`.
+- **Medidas:** vêm de `NanquimTheme::Ui`: cantos (6, 10, 14 ou pílula), alturas de toque (36, 44 e 52), fontes (11, 12, 14, 16 e 20), pesos (400, 600 e 700) e espaçamentos (4, 8, 12, 16 e 24).
+- **Movimento:** `Ui::MotionFast` (120 ms), `MotionMedium` (180 ms) e `MotionSlow` (260 ms), com `uiEaseOut()` para entrar e `uiEaseExit()` para sair. Prefira animar uma foto leve (`NanquimOverlay`, `runOverlay`, `lightShot`) a mover widgets de verdade, e respeite `reducedMotionEnabled()`.
+- **Animação nova:** passe um nome para o `runOverlay`, ou chame `nqTrackAnimation(anim, "nome")` logo depois de criar a animação. Assim ela aparece no medidor de fluidez (Configurações › Desempenho › Medir fluidez das animações › Ver medições).
+- **Contexto:** a auditoria completa e a ordem da migração das telas antigas estão em `docs/AUDITORIA-interface.md`.
+
 ## Regras de ouro (lições aprendidas)
 
 - **Uma mudança arriscada por build:** misturar mudanças esconde a causa de bugs.

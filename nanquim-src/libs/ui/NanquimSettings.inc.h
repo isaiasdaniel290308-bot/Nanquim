@@ -432,6 +432,45 @@ QWidget *settingRow(QWidget *parent, const QString &title, const QString &info, 
     return row;
 }
 
+// Relatório do medidor de fluidez: copia para colar numa conversa ou num issue
+void showAnimMeterSheet(KisMainWindow *mw)
+{
+    if (!mw) return;
+    QDialog *d = makeSheet(mw, qMin(mw->width() - 40, 760), qMin(mw->height() - 40, 620));
+    QVBoxLayout *root = new QVBoxLayout(d);
+    root->setContentsMargins(24, 20, 24, 20);
+    root->setSpacing(12);
+    root->addLayout(sheetHeader(d, i18n("Desempenho"), i18n("Fluidez das animações")));
+    root->addWidget(nqLabel(i18n("Cada linha é uma animação. Quadros perdidos são intervalos acima de 25 ms entre um "
+                                 "quadro e outro (a tela demorou para desenhar). Use o app normalmente, abra esta tela "
+                                 "e toque em Copiar."), "nqSmall", d, true));
+    QPlainTextEdit *txt = new QPlainTextEdit(d);
+    txt->setReadOnly(true);
+    QFont mono = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+    mono.setPixelSize(NanquimTheme::Ui::FontSmall);
+    txt->setFont(mono);
+    txt->setPlainText(nqAnimReport());
+    root->addWidget(txt, 1);
+    QHBoxLayout *acts = new QHBoxLayout();
+    acts->setSpacing(NanquimTheme::Ui::Space2);
+    QPushButton *clear = nqButton(i18n("Limpar medições"), d);
+    QPushButton *copy = nqButton(i18n("Copiar"), d, "nqPrimary");
+    acts->addWidget(clear);
+    acts->addStretch(1);
+    acts->addWidget(copy);
+    root->addLayout(acts);
+    QPointer<KisMainWindow> mwGuard(mw);
+    QObject::connect(copy, &QPushButton::clicked, d, [txt, mwGuard]() {
+        QGuiApplication::clipboard()->setText(txt->toPlainText());
+        if (mwGuard) showToast(mwGuard, i18n("Relatório copiado"));
+    });
+    QObject::connect(clear, &QPushButton::clicked, d, [txt]() {
+        nqAnimLog().clear();
+        txt->setPlainText(nqAnimReport());
+    });
+    d->show();
+}
+
 void showSettings(KisMainWindow *mw)
 {
     showSettingsAt(mw, 0);
@@ -599,9 +638,7 @@ void showSettingsAt(KisMainWindow *mw, int initialTab)
         l->addWidget(settingRow(p, i18n("Reduzir animações"),
                                 i18n("Troca deslizes e escalas por transições curtas e diretas."), reduceAnim));
         QObject::connect(reduceAnim, &QCheckBox::toggled, d, [](bool on) {
-            KConfigGroup cfg = KSharedConfig::openConfig()->group(QStringLiteral("Nanquim"));
-            cfg.writeEntry("reducedMotion", on);
-            cfg.sync();
+            setReducedMotionEnabled(on);
         });
         l->addWidget(nqDivider(p));
         QPushButton *guide = nqButton(i18n("Rever boas-vindas e guia"), p);
@@ -685,6 +722,25 @@ void showSettingsAt(KisMainWindow *mw, int initialTab)
         l->addWidget(settingRow(p, i18n("Registrar tempos no log (diagnóstico)"),
                                 i18n("Marca quanto leva abrir o app, trocar de tela e montar a janela. "
                                      "Manda o arquivo de log junto quando for reportar lentidão."), timing));
+        l->addWidget(nqDivider(p));
+        // medidor de fluidez: mede o intervalo entre os quadros de cada animação
+        QWidget *meterBox = new QWidget(p);
+        QHBoxLayout *mtl = new QHBoxLayout(meterBox);
+        mtl->setContentsMargins(0, 0, 0, 0);
+        mtl->setSpacing(NanquimTheme::Ui::Space2);
+        QCheckBox *meter = new QCheckBox(meterBox);
+        meter->setChecked(nqAnimMeterOn());
+        QPushButton *meterView = nqButton(i18n("Ver medições"), meterBox);
+        mtl->addWidget(meter);
+        mtl->addWidget(meterView);
+        l->addWidget(settingRow(p, i18n("Medir fluidez das animações"),
+                                i18n("Conta os quadros de cada animação e mostra onde a tela engasga. "
+                                     "Algumas animações só passam a ser medidas depois de reabrir o app."), meterBox));
+        QObject::connect(meter, &QCheckBox::toggled, d, [](bool on) { setNqAnimMeterOn(on); });
+        QObject::connect(meterView, &QPushButton::clicked, d, [mw, d]() {
+            d->accept();
+            showAnimMeterSheet(mw);
+        });
         l->addStretch(1);
         QObject::connect(mem, &QSlider::valueChanged, d, [memValue](int v) {
             memValue->setText(i18n("%1% da memória do tablet", v));

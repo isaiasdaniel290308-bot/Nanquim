@@ -34,6 +34,7 @@ public:
         setAttribute(Qt::WA_NoSystemBackground);
         setFocusPolicy(Qt::NoFocus);
         m_anim = new QVariantAnimation(this);
+        nqTrackAnimation(m_anim, QStringLiteral("Halo da caneta"));
         m_anim->setEasingCurve(QEasingCurve::OutCubic);
         QObject::connect(m_anim, &QVariantAnimation::valueChanged, this, [this](const QVariant &v) {
             m_level = v.toReal();
@@ -42,6 +43,7 @@ public:
         QObject::connect(m_anim, &QVariantAnimation::finished, this, [this]() { if (m_level <= 0.0) hide(); });
 
         m_slide = new QVariantAnimation(this);
+        nqTrackAnimation(m_slide, QStringLiteral("Halo da caneta deslizando"));
         m_slide->setDuration(135);
         m_slide->setStartValue(0.0);
         m_slide->setEndValue(1.0);
@@ -152,6 +154,7 @@ public:
         setAttribute(Qt::WA_NoSystemBackground);
         setFocusPolicy(Qt::NoFocus);
         m_anim = new QVariantAnimation(this);
+        nqTrackAnimation(m_anim, QStringLiteral("Rótulo ao passar a caneta"));
         QObject::connect(m_anim, &QVariantAnimation::valueChanged, this, [this](const QVariant &v) {
             m_t = v.toReal();
             const int dx = qRound((1.0 - m_t) * m_slideX);
@@ -290,6 +293,7 @@ void animateIconScale(QToolButton *b, qreal factor, int ms, const QEasingCurve &
     QVariantAnimation *a = b->findChild<QVariantAnimation*>(QStringLiteral("nanquimIconAnim"), Qt::FindDirectChildrenOnly);
     if (!a) {
         a = new QVariantAnimation(b);
+        nqTrackAnimation(a, QStringLiteral("Ícone crescendo ao tocar"));
         a->setObjectName(QStringLiteral("nanquimIconAnim"));
         QPointer<QToolButton> guard(b);
         QObject::connect(a, &QVariantAnimation::valueChanged, b, [guard](const QVariant &v) {
@@ -330,6 +334,7 @@ public:
         setAttribute(Qt::WA_NoSystemBackground);
         setFocusPolicy(Qt::NoFocus);
         m_anim = new QVariantAnimation(this);
+        nqTrackAnimation(m_anim, QStringLiteral("Onda do toque"));
         m_anim->setDuration(150);
         m_anim->setStartValue(0.0);
         m_anim->setEndValue(1.0);
