@@ -30,6 +30,7 @@
 #include <QStackedWidget>
 #include <QStandardItemModel>
 #include <QStyledItemDelegate>
+#include <QMap>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
@@ -357,6 +358,12 @@ void NanquimTabletUi::install(KisMainWindow *mw)
                         hideKritaChrome(guard);
                         setStudioVisible(guard, !on);
                     });
+                }
+                // No estúdio, "só a página" não deixa botão nenhum na tela: sem este aviso,
+                // quem entra sem querer (um toque a mais, um gesto no meio de um travamento)
+                // fica sem saber como voltar.
+                if (on && NANQUIM_ESTUDIO) {
+                    showToast(guard, i18n("Só a página. Toque com quatro dedos para mostrar a interface de novo."));
                 }
             });
         }

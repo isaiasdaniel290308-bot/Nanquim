@@ -769,12 +769,12 @@ void buildStudio(KisMainWindow *mw)
             if (!guard) return;
             const qreal px = sliderToSize(v);
             sizeLabel->setText(QString::number(qRound(px)));
-            if (KoCanvasResourceProvider *r = resources(guard)) r->setResource(KoCanvasResource::Size, px);
+            setBrushResourceThrottled(guard, KoCanvasResource::Size, px);
         });
         QObject::connect(opacity, &QSlider::valueChanged, mw, [guard, opacityLabel](int v) {
             if (!guard) return;
             opacityLabel->setText(QStringLiteral("%1%").arg(v));
-            if (KoCanvasResourceProvider *r = resources(guard)) r->setResource(KoCanvasResource::Opacity, v / 100.0);
+            setBrushResourceThrottled(guard, KoCanvasResource::Opacity, v / 100.0);
         });
         auto pull = [guard, size, sizeLabel, opacity, opacityLabel]() {
             KoCanvasResourceProvider *r = guard ? resources(guard) : nullptr;

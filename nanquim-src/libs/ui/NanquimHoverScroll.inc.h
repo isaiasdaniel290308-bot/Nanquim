@@ -801,3 +801,57 @@ KoCanvasResourceProvider *resources(KisMainWindow *mw)
 // tamanho do pincel: escala logarítmica, 1 a 1000 px num trilho de 0 a 1000
 int sizeToSlider(qreal px) { return qBound(0, qRound(std::log(qMax(1.0, px)) / std::log(1000.0) * 1000.0), 1000); }
 qreal sliderToSize(int v) { return qMax(1.0, std::round(std::pow(1000.0, v / 1000.0))); }
+
+// Tamanho e opacidade do pincel vindos de um slider: aplicados no máximo a cada 40 ms,
+// sempre com o último valor. Cada mudança de tamanho faz o Krita refazer o pincel e o
+// contorno dele; com um pincel MyPaint numa página grande isso é caro, e mandar um valor
+// por pixel arrastado empilhava centenas de mudanças: o app travava por segundos (e, no
+// meio do travamento, toques acumulados chegaram a ligar o "só a página").
+struct BrushResourceThrottle {
+    QPointer<KisMainWindow> mw;
+    QMap<int, qreal> pending;
+    QTimer *timer = nullptr;
+    QElapsedTimer since;
+};
+
+BrushResourceThrottle &brushResourceThrottle()
+{
+    // criado na primeira vez que um slider é usado (depois do QApplication) e nunca apagado
+    static BrushResourceThrottle *t = nullptr;
+    if (!t) t = new BrushResourceThrottle;
+    return *t;
+}
+
+void flushBrushResources()
+{
+    BrushResourceThrottle &t = brushResourceThrottle();
+    const QMap<int, qreal> values = t.pending;
+    t.pending.clear();
+    t.since.restart();
+    if (!t.mw) return;
+    KoCanvasResourceProvider *r = resources(t.mw);
+    if (!r) return;
+    for (auto it = values.cbegin(); it != values.cend(); ++it) r->setResource(it.key(), it.value());
+}
+
+void setBrushResourceThrottled(KisMainWindow *mw, int key, qreal value)
+{
+    BrushResourceThrottle &t = brushResourceThrottle();
+    if (t.mw != mw) {
+        if (t.mw && !t.pending.isEmpty()) flushBrushResources(); // outra janela: não perde o que estava pendente
+        t.mw = mw;
+    }
+    t.pending[key] = value;
+    const int gap = 40;
+    if (!t.since.isValid() || t.since.elapsed() >= gap) {
+        if (t.timer) t.timer->stop();
+        flushBrushResources();
+        return;
+    }
+    if (!t.timer) {
+        t.timer = new QTimer;
+        t.timer->setSingleShot(true);
+        QObject::connect(t.timer, &QTimer::timeout, []() { flushBrushResources(); });
+    }
+    if (!t.timer->isActive()) t.timer->start(qMax(1, gap - int(t.since.elapsed())));
+}
