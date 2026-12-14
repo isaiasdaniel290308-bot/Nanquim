@@ -118,7 +118,7 @@ void toggleFilmstripDrawer(KisMainWindow *mw)
                 dotPm.fill(Qt::transparent);
                 QPainter dp(&dotPm);
                 dp.setRenderHint(QPainter::Antialiasing);
-                const QColor dc = NanquimTheme::palette().text;
+                const QColor dc(0xee, 0xea, 0xe0); // Texto (CORES.md); vira palette().text depois do PR #11
                 const QRectF r(1.5, 1.5, 9.0, 9.0);
                 dp.setPen(QPen(dc, 1.4));
                 dp.setBrush(st == 2 ? QBrush(dc) : QBrush(Qt::NoBrush));
