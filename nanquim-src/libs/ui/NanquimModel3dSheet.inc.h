@@ -4,6 +4,94 @@
  *  SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+// Mapa do corpo: boneco de palitos com as 21 articulações, para escolher juntas
+// que ficam escondidas atrás do corpo na tela 3D.
+class NanquimBodyMap : public QWidget
+{
+public:
+    explicit NanquimBodyMap(QWidget *parent = nullptr) : QWidget(parent)
+    {
+        setFixedSize(128, 200);
+        setAttribute(Qt::WA_AcceptTouchEvents, false);
+    }
+    int selected = NanquimModel3d::JShoulderR;
+    std::function<void(int)> onPick;
+
+    static QPointF spot(int j)
+    {
+        // Visto de frente: o lado esquerdo do modelo fica à direita do desenho
+        static const QPointF p[NanquimModel3d::JCount] = {
+            {64, 98}, {64, 82}, {64, 64}, {64, 46}, {64, 28},
+            {80, 60}, {94, 64}, {102, 94}, {106, 120}, {76, 106}, {78, 142}, {80, 176}, {82, 190},
+            {48, 60}, {34, 64}, {26, 94}, {22, 120}, {52, 106}, {50, 142}, {48, 176}, {46, 190},
+        };
+        return p[qBound(0, j, NanquimModel3d::JCount - 1)];
+    }
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter g(this);
+        g.setRenderHint(QPainter::Antialiasing, true);
+        const NanquimTheme::Palette &pal = NanquimTheme::palette();
+        g.setPen(Qt::NoPen);
+        g.setBrush(pal.bg);
+        g.drawRoundedRect(rect(), 12, 12);
+        g.setPen(QPen(QColor(0x6b, 0x66, 0x5c), 2.0));
+        for (int j = 0; j < NanquimModel3d::JCount; ++j) {
+            const int pj = NanquimModel3d::jointParent(j);
+            if (pj >= 0) g.drawLine(spot(pj), spot(j));
+        }
+        g.setBrush(Qt::NoBrush);
+        g.drawEllipse(QPointF(64, 18), 10.0, 10.0);
+        for (int j = 0; j < NanquimModel3d::JCount; ++j) {
+            const QColor c = (j <= NanquimModel3d::JHead) ? QColor(0xf1, 0xed, 0xe4)
+                : (j < NanquimModel3d::JClavR ? QColor(0x6f, 0xbf, 0xad) : QColor(0xe6, 0xb4, 0x5a));
+            g.setPen(Qt::NoPen);
+            g.setBrush(c);
+            const bool sel = (j == selected);
+            g.drawEllipse(spot(j), sel ? 6.5 : 4.3, sel ? 6.5 : 4.3);
+            if (sel) {
+                g.setBrush(Qt::NoBrush);
+                g.setPen(QPen(Qt::white, 1.6));
+                g.drawEllipse(spot(j), 10.0, 10.0);
+            }
+        }
+    }
+    void mousePressEvent(QMouseEvent *e) override
+    {
+        int best = -1;
+        double bestD = 16.0;
+        for (int j = 0; j < NanquimModel3d::JCount; ++j) {
+            const double dd = QLineF(e->pos(), spot(j)).length();
+            if (dd < bestD) { bestD = dd; best = j; }
+        }
+        if (best >= 0) {
+            selected = best;
+            update();
+            if (onPick) onPick(best);
+        }
+        e->accept();
+    }
+};
+
+// Minhas poses: cada pose é um .json com a miniatura .png ao lado, na pasta do app
+inline QString nanquimPosesDir()
+{
+    const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
+        + QStringLiteral("/poses-3d");
+    QDir().mkpath(dir);
+    return dir;
+}
+
+inline QStringList nanquimSavedPoses()
+{
+    QDir d(nanquimPosesDir());
+    QStringList files = d.entryList({QStringLiteral("*.json")}, QDir::Files, QDir::Time);
+    for (QString &f : files) f = d.filePath(f);
+    return files;
+}
+
 void showModel3dStudioSheet(KisMainWindow *mw)
 {
     if (!mw) return;
@@ -30,7 +118,43 @@ void showModel3dStudioSheet(KisMainWindow *mw)
     QVBoxLayout *leftCol = new QVBoxLayout();
     leftCol->setSpacing(8);
     NanquimModel3d::Model3dViewport *vp = new NanquimModel3d::Model3dViewport(d);
-    leftCol->addWidget(vp, 1);
+    // Botões flutuando sobre a tela 3D (irmãos do visor na mesma célula da grade)
+    QWidget *vpStack = new QWidget(d);
+    QGridLayout *vpGrid = new QGridLayout(vpStack);
+    vpGrid->setContentsMargins(0, 0, 0, 0);
+    vpGrid->addWidget(vp, 0, 0);
+
+    QWidget *modeBar = new QWidget(vpStack);
+    modeBar->setObjectName(QStringLiteral("nqModeBar"));
+    modeBar->setStyleSheet(QStringLiteral("#nqModeBar { background: rgba(46,45,41,235); border-radius: 22px; }"));
+    QHBoxLayout *mbl = new QHBoxLayout(modeBar);
+    mbl->setContentsMargins(6, 5, 6, 5);
+    mbl->setSpacing(6);
+    QButtonGroup *modeGroup = new QButtonGroup(modeBar);
+    QPushButton *modePull = nqChip(i18n("Puxar mãos e pés"), modeBar, modeGroup, 0);
+    QPushButton *modeTurn = nqChip(i18n("Girar articulações"), modeBar, modeGroup, 1);
+    modePull->setChecked(true);
+    mbl->addWidget(modePull);
+    mbl->addWidget(modeTurn);
+    QWidget *modeWrap = new QWidget(vpStack);
+    QHBoxLayout *mwl = new QHBoxLayout(modeWrap);
+    mwl->setContentsMargins(12, 12, 0, 0);
+    mwl->addWidget(modeBar);
+    modeBar->setParent(modeWrap);
+    vpGrid->addWidget(modeWrap, 0, 0, Qt::AlignTop | Qt::AlignLeft);
+
+    QWidget *undoBar = new QWidget(vpStack);
+    QHBoxLayout *ubl = new QHBoxLayout(undoBar);
+    ubl->setContentsMargins(0, 0, 12, 12);
+    ubl->setSpacing(8);
+    QPushButton *undoBtn = nqButton(i18n("Desfazer"), undoBar);
+    QPushButton *redoBtn = nqButton(i18n("Refazer"), undoBar);
+    for (QPushButton *b : {undoBtn, redoBtn}) {
+        b->setStyleSheet(QStringLiteral("min-height: 40px; min-width: 104px; font-size: 13px;"));
+        ubl->addWidget(b);
+    }
+    vpGrid->addWidget(undoBar, 0, 0, Qt::AlignBottom | Qt::AlignRight);
+    leftCol->addWidget(vpStack, 1);
 
     QHBoxLayout *camBar = new QHBoxLayout();
     camBar->setSpacing(6);
@@ -122,6 +246,9 @@ void showModel3dStudioSheet(KisMainWindow *mw)
     QLabel *vlMuscle = nullptr, *vlChest = nullptr, *vlWaist = nullptr, *vlHip = nullptr;
     QWidget *physiqueBox = nullptr;
     QWidget *poseTabWidget = nullptr;
+    QWidget *jointBox = nullptr;
+    auto syncJointUiFn = std::make_shared<std::function<void()>>();
+    auto syncUndoFn = std::make_shared<std::function<void()>>();
 
     // ==================== ABA 1: MODELO ====================
     {
@@ -250,6 +377,301 @@ void showModel3dStudioSheet(KisMainWindow *mw)
     {
         QVBoxLayout *l = nullptr;
         poseTabWidget = makeTabScroll(l);
+        // ---- Articulações (estilo Revoltech) ----
+        jointBox = new QWidget(poseTabWidget);
+        QVBoxLayout *jl = new QVBoxLayout(jointBox);
+        jl->setContentsMargins(0, 0, 0, 0);
+        jl->setSpacing(8);
+        jl->addWidget(nqLabel(i18n("Articulação"), "nqSmall", jointBox));
+        QHBoxLayout *jnav = new QHBoxLayout();
+        jnav->setSpacing(6);
+        QPushButton *jPrev = nqButton(QStringLiteral("‹"), jointBox);
+        QPushButton *jNext = nqButton(QStringLiteral("›"), jointBox);
+        for (QPushButton *b : {jPrev, jNext}) {
+            b->setFixedWidth(46);
+            b->setStyleSheet(QStringLiteral("min-height: 44px; font-size: 22px;"));
+        }
+        QLabel *jName = nqLabel(QString(), "nqItem", jointBox);
+        jName->setAlignment(Qt::AlignCenter);
+        jnav->addWidget(jPrev);
+        jnav->addWidget(jName, 1);
+        jnav->addWidget(jNext);
+        jl->addLayout(jnav);
+        QLabel *jHint = nqLabel(QString(), "nqSmall", jointBox);
+        jHint->setAlignment(Qt::AlignCenter);
+        jHint->setWordWrap(true);
+        jl->addWidget(jHint);
+
+        QHBoxLayout *jrow = new QHBoxLayout();
+        jrow->setSpacing(10);
+        NanquimBodyMap *bodyMap = new NanquimBodyMap(jointBox);
+        jrow->addWidget(bodyMap, 0, Qt::AlignTop);
+        QVBoxLayout *axCol = new QVBoxLayout();
+        axCol->setSpacing(4);
+        static const char *kAxisHex[3] = {"#e3705f", "#86c66f", "#5e9fe3"};
+        QVector<QPointer<QWidget>> axBox(3);
+        QVector<QPointer<QLabel>> axName(3), axVal(3);
+        QVector<QPointer<QSlider>> axSl(3);
+        for (int k = 0; k < 3; ++k) {
+            QWidget *box = new QWidget(jointBox);
+            QVBoxLayout *bl = new QVBoxLayout(box);
+            bl->setContentsMargins(0, 2, 0, 6);
+            bl->setSpacing(2);
+            QHBoxLayout *hr = new QHBoxLayout();
+            QLabel *nm = nqLabel(QString(), "nqSmall", box);
+            nm->setTextFormat(Qt::RichText);
+            QLabel *vl = nqLabel(QString(), "nqSmall", box);
+            vl->setStyleSheet(QStringLiteral("color: %1; font-weight: 600;").arg(QLatin1String(kAxisHex[k])));
+            vl->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+            hr->addWidget(nm, 1);
+            hr->addWidget(vl);
+            bl->addLayout(hr);
+            QSlider *sl = new QSlider(Qt::Horizontal, box);
+            sl->setProperty("nanquimSliderUnit", QStringLiteral("°"));
+            bl->addWidget(sl);
+            axCol->addWidget(box);
+            axBox[k] = box;
+            axName[k] = nm;
+            axVal[k] = vl;
+            axSl[k] = sl;
+        }
+        axCol->addStretch(1);
+        jrow->addLayout(axCol, 1);
+        jl->addLayout(jrow);
+
+        QHBoxLayout *jActs = new QHBoxLayout();
+        jActs->setSpacing(6);
+        QPushButton *jZero = nqButton(i18n("Zerar articulação"), jointBox);
+        QPushButton *jCopy = nqButton(i18n("Copiar p/ o outro lado"), jointBox);
+        for (QPushButton *b : {jZero, jCopy}) {
+            b->setStyleSheet(QStringLiteral("min-height: 38px; font-size: 12px;"));
+            jActs->addWidget(b, 1);
+        }
+        jl->addLayout(jActs);
+
+        QCheckBox *chkLimits = new QCheckBox(i18n("Limites anatômicos"), jointBox);
+        chkLimits->setChecked(true);
+        jl->addWidget(chkLimits);
+        jl->addWidget(nqLabel(i18n("Desligue para girar livre, como um boneco"), "nqSmall", jointBox));
+        QCheckBox *chkGround = new QCheckBox(i18n("Encostar no chão"), jointBox);
+        chkGround->setChecked(true);
+        jl->addWidget(chkGround);
+        jl->addWidget(nqLabel(i18n("O ponto mais baixo do corpo fica no chão"), "nqSmall", jointBox));
+        l->addWidget(jointBox);
+
+        *syncJointUiFn = [vp, jName, jHint, jPrev, jNext, bodyMap, axBox, axName, axVal, axSl, jCopy]() {
+            const int j = qBound(0, vp->selectedJoint, NanquimModel3d::JCount - 1);
+            const NanquimModel3d::PoseJointInfo &ji = NanquimModel3d::kPoseJoints[j];
+            jName->setText(i18n(ji.name));
+            const int pj = NanquimModel3d::jointParent(j);
+            const int cj = NanquimModel3d::jointChild(j);
+            QStringList hint;
+            if (pj >= 0) hint << i18n("‹ sobe para %1", i18n(NanquimModel3d::kPoseJoints[pj].name));
+            if (cj >= 0) hint << i18n("desce para %1 ›", i18n(NanquimModel3d::kPoseJoints[cj].name));
+            jHint->setText(hint.join(QStringLiteral(" · ")));
+            jPrev->setEnabled(pj >= 0);
+            jNext->setEnabled(cj >= 0);
+            bodyMap->selected = j;
+            bodyMap->update();
+            jCopy->setEnabled(j >= NanquimModel3d::JClavL);
+            for (int k = 0; k < 3; ++k) {
+                if (!axBox[k] || !axSl[k]) continue;
+                const float lo = ji.lim[k][0], hi = ji.lim[k][1];
+                const bool locked = (lo == 0.0f && hi == 0.0f);
+                axBox[k]->setVisible(!locked);
+                if (locked) continue;
+                const int v = qRound(vp->pose.joint[j][k]);
+                axName[k]->setText(QStringLiteral("<span style='color:%1'>●</span> %2")
+                                   .arg(QLatin1String(kAxisHex[k]), i18n(ji.axis[k]).toHtmlEscaped()));
+                axVal[k]->setText(QStringLiteral("%1°").arg(v));
+                const QSignalBlocker block(axSl[k].data());
+                if (vp->jointLimits) axSl[k]->setRange(qRound(lo), qRound(hi));
+                else axSl[k]->setRange(-180, 180);
+                axSl[k]->setValue(v);
+            }
+        };
+
+        for (int k = 0; k < 3; ++k) {
+            QSlider *sl = axSl[k];
+            QObject::connect(sl, &QSlider::sliderPressed, d, [vp, syncUndoFn]() {
+                vp->pushUndo();
+                if (*syncUndoFn) (*syncUndoFn)();
+            });
+            QObject::connect(sl, &QSlider::valueChanged, d, [vp, k, sl, axVal, syncUndoFn](int v) {
+                if (!sl->isSliderDown()) { // toque no trilho: um passo de desfazer por toque
+                    vp->pushUndo();
+                    if (*syncUndoFn) (*syncUndoFn)();
+                }
+                const int j = vp->selectedJoint;
+                QVector3D r = vp->pose.joint[j];
+                r[k] = float(v);
+                vp->pose.joint[j] = NanquimModel3d::clampJoint(j, r, vp->jointLimits);
+                if (axVal[k]) axVal[k]->setText(QStringLiteral("%1°").arg(v));
+                vp->applyPoseAndUpload();
+            });
+        }
+        auto goJoint = [vp, modeTurn](int j) {
+            if (j < 0) return;
+            if (vp->poseMode != 1) {
+                vp->poseMode = 1;
+                modeTurn->setChecked(true);
+            }
+            vp->selectJoint(j);
+        };
+        bodyMap->onPick = goJoint;
+        QObject::connect(jPrev, &QPushButton::clicked, d, [vp, goJoint]() { goJoint(NanquimModel3d::jointParent(vp->selectedJoint)); });
+        QObject::connect(jNext, &QPushButton::clicked, d, [vp, goJoint]() { goJoint(NanquimModel3d::jointChild(vp->selectedJoint)); });
+        QObject::connect(jZero, &QPushButton::clicked, d, [vp]() {
+            vp->pushUndo();
+            vp->pose.joint[vp->selectedJoint] = QVector3D();
+            vp->applyPoseAndUpload();
+            vp->notifyPose();
+        });
+        QObject::connect(jCopy, &QPushButton::clicked, d, [vp, mwGuard]() {
+            const int j = vp->selectedJoint;
+            if (j < NanquimModel3d::JClavL) return;
+            const int o = (j < NanquimModel3d::JClavR) ? j + NanquimModel3d::JSideOffset : j - NanquimModel3d::JSideOffset;
+            vp->pushUndo();
+            vp->pose.joint[o] = vp->pose.joint[j]; // Abrir e Girar já são espelhados por lado
+            vp->applyPoseAndUpload();
+            vp->notifyPose();
+            if (mwGuard) showToast(mwGuard, i18n("Copiado para %1", i18n(NanquimModel3d::kPoseJoints[o].name)));
+        });
+        QObject::connect(chkLimits, &QCheckBox::toggled, d, [vp, syncJointUiFn](bool on) {
+            vp->jointLimits = on;
+            if (on) {
+                // Ao religar, traz as juntas de volta para dentro dos limites
+                for (int j = 0; j < NanquimModel3d::JCount; ++j)
+                    vp->pose.joint[j] = NanquimModel3d::clampJoint(j, vp->pose.joint[j], true);
+                vp->applyPoseAndUpload();
+            }
+            if (*syncJointUiFn) (*syncJointUiFn)();
+        });
+        QObject::connect(chkGround, &QCheckBox::toggled, d, [vp](bool on) {
+            vp->model.groundByMesh = on;
+            vp->applyPoseAndUpload();
+        });
+
+        l->addWidget(nqDivider(poseTabWidget));
+
+        // ---- Minhas poses ----
+        QHBoxLayout *myHdr = new QHBoxLayout();
+        myHdr->addWidget(nqLabel(i18n("Minhas poses"), "nqItem", poseTabWidget));
+        myHdr->addStretch(1);
+        QPushButton *saveBtn = nqButton(i18n("+ Salvar pose atual"), poseTabWidget, "nqPrimary");
+        saveBtn->setStyleSheet(QStringLiteral("padding: 0 10px; min-height: 34px; font-size: 12px;"));
+        myHdr->addWidget(saveBtn);
+        l->addLayout(myHdr);
+        QWidget *savedHost = new QWidget(poseTabWidget);
+        QGridLayout *savedGrid = new QGridLayout(savedHost);
+        savedGrid->setContentsMargins(0, 0, 0, 0);
+        savedGrid->setSpacing(6);
+        l->addWidget(savedHost);
+        QHBoxLayout *myFoot = new QHBoxLayout();
+        QLabel *myNote = nqLabel(i18n("Tocar aplica a pose e mantém o físico escolhido."), "nqSmall", poseTabWidget);
+        myNote->setWordWrap(true);
+        myFoot->addWidget(myNote, 1);
+        QPushButton *delMode = nqButton(i18n("Apagar…"), poseTabWidget);
+        delMode->setCheckable(true);
+        delMode->setProperty("class", QStringLiteral("nqChip"));
+        delMode->setStyleSheet(QStringLiteral("padding: 0 10px; min-height: 30px; font-size: 11px;"));
+        myFoot->addWidget(delMode);
+        l->addLayout(myFoot);
+
+        auto rebuildSaved = std::make_shared<std::function<void()>>();
+        *rebuildSaved = [vp, savedHost, savedGrid, delMode, myNote, mwGuard, rebuildSaved, syncHandUiFn]() {
+            while (QLayoutItem *it = savedGrid->takeAt(0)) {
+                if (it->widget()) it->widget()->deleteLater();
+                delete it;
+            }
+            const QStringList files = nanquimSavedPoses();
+            myNote->setText(files.isEmpty()
+                ? i18n("Monte uma pose e toque em Salvar. Ela fica guardada no tablet.")
+                : (delMode->isChecked() ? i18n("Toque numa pose para apagar.")
+                                        : i18n("Tocar aplica a pose e mantém o físico escolhido.")));
+            delMode->setVisible(!files.isEmpty());
+            for (int i = 0; i < files.size(); ++i) {
+                const QString jsonPath = files[i];
+                QFile f(jsonPath);
+                QString name = QFileInfo(jsonPath).baseName();
+                if (f.open(QIODevice::ReadOnly)) {
+                    const QJsonObject o = QJsonDocument::fromJson(f.readAll()).object();
+                    name = o.value(QStringLiteral("nome")).toString(name);
+                }
+                QToolButton *tb = new QToolButton(savedHost);
+                tb->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
+                tb->setText(name);
+                const QString png = jsonPath.left(jsonPath.size() - 5) + QStringLiteral(".png");
+                QPixmap pm(png);
+                if (!pm.isNull()) tb->setIcon(QIcon(pm));
+                tb->setIconSize(QSize(92, 112));
+                tb->setFixedSize(104, 140);
+                tb->setStyleSheet(QStringLiteral("QToolButton { background: #24231f; border: 1px solid #4a4842; border-radius: 10px;"
+                                                 " color: #d8d3c8; font-size: 11px; padding: 4px; }"
+                                                 "QToolButton:pressed { background: #2f4a43; }"));
+                QObject::connect(tb, &QToolButton::clicked, savedHost, [vp, jsonPath, png, name, delMode, mwGuard, rebuildSaved, syncHandUiFn]() {
+                    if (delMode->isChecked()) {
+                        QFile::remove(jsonPath);
+                        QFile::remove(png);
+                        if (mwGuard) showToast(mwGuard, i18n("Pose “%1” apagada", name));
+                        if (nanquimSavedPoses().isEmpty()) delMode->setChecked(false);
+                        QTimer::singleShot(0, delMode, [rebuildSaved]() { if (*rebuildSaved) (*rebuildSaved)(); });
+                        return;
+                    }
+                    QFile f(jsonPath);
+                    if (!f.open(QIODevice::ReadOnly)) return;
+                    const QJsonObject o = QJsonDocument::fromJson(f.readAll()).object();
+                    vp->pushUndo();
+                    NanquimModel3d::poseFromJson(o.value(QStringLiteral("pose")).toObject(), vp->pose);
+                    if (vp->jointLimits) {
+                        for (int j = 0; j < NanquimModel3d::JCount; ++j)
+                            vp->pose.joint[j] = NanquimModel3d::clampJoint(j, vp->pose.joint[j], true);
+                    }
+                    if (*syncHandUiFn) (*syncHandUiFn)();
+                    vp->applyPoseAndUpload();
+                    vp->notifyPose();
+                });
+                savedGrid->addWidget(tb, i / 3, i % 3);
+            }
+        };
+        QObject::connect(delMode, &QPushButton::toggled, d, [rebuildSaved]() { if (*rebuildSaved) (*rebuildSaved)(); });
+        QObject::connect(saveBtn, &QPushButton::clicked, d, [vp, mwGuard, rebuildSaved]() {
+            if (!vp->model.valid || !vp->model.skinned) return;
+            // Nome: "Pose N", com N depois da maior já usada
+            int maxN = 0;
+            for (const QString &fp : nanquimSavedPoses()) {
+                QFile f(fp);
+                if (!f.open(QIODevice::ReadOnly)) continue;
+                const QString nm = QJsonDocument::fromJson(f.readAll()).object().value(QStringLiteral("nome")).toString();
+                if (nm.startsWith(QStringLiteral("Pose "))) maxN = qMax(maxN, nm.mid(5).toInt());
+            }
+            const QString name = QStringLiteral("Pose %1").arg(maxN + 1);
+            const QString base = nanquimPosesDir() + QStringLiteral("/pose-%1").arg(QDateTime::currentMSecsSinceEpoch());
+            QJsonObject o;
+            o[QStringLiteral("nome")] = name;
+            o[QStringLiteral("pose")] = NanquimModel3d::poseToJson(vp->pose);
+            QFile f(base + QStringLiteral(".json"));
+            if (!f.open(QIODevice::WriteOnly)) {
+                if (mwGuard) showToast(mwGuard, i18n("Não foi possível salvar a pose"));
+                return;
+            }
+            f.write(QJsonDocument(o).toJson(QJsonDocument::Indented));
+            f.close();
+            // Miniatura: recorte do meio da tela, sem as alças
+            const QImage shot = vp->captureCleanReference();
+            if (!shot.isNull()) {
+                const int h = shot.height();
+                const int w = qMin(shot.width(), int(h * 0.82));
+                const QImage crop = shot.copy((shot.width() - w) / 2, 0, w, h)
+                    .scaled(184, 224, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+                crop.save(base + QStringLiteral(".png"), "PNG");
+            }
+            if (mwGuard) showToast(mwGuard, i18n("“%1” salva em Minhas poses", name));
+            if (*rebuildSaved) (*rebuildSaved)();
+        });
+        (*rebuildSaved)();
+
+        l->addWidget(nqDivider(poseTabWidget));
         l->addWidget(nqLabel(i18n("Poses prontas"), "nqItem", poseTabWidget));
 
         QGridLayout *pg = new QGridLayout();
@@ -259,6 +681,7 @@ void showModel3dStudioSheet(KisMainWindow *mw)
             QPushButton *pb = nqButton(i18n(poseNames[i]), poseTabWidget);
             pb->setStyleSheet(QStringLiteral("padding: 0 8px; min-height: 38px; font-size: 12px;"));
             QObject::connect(pb, &QPushButton::clicked, d, [vp, i, syncHandUiFn]() {
+                vp->pushUndo();
                 const NanquimModel3d::PoseParams body = vp->pose;
                 vp->pose = NanquimModel3d::posePreset(i);
                 vp->pose.copyBodyFrom(body); // trocar de pose mantém o físico
@@ -269,6 +692,7 @@ void showModel3dStudioSheet(KisMainWindow *mw)
                 }
                 if (*syncHandUiFn) (*syncHandUiFn)();
                 vp->applyPoseAndUpload();
+                vp->notifyPose();
             });
             pg->addWidget(pb, i / 3, i % 3);
         }
@@ -281,14 +705,18 @@ void showModel3dStudioSheet(KisMainWindow *mw)
         mirBtn->setStyleSheet(QStringLiteral("min-height: 36px; font-size: 12px;"));
         rstBtn->setStyleSheet(QStringLiteral("min-height: 36px; font-size: 12px;"));
         QObject::connect(mirBtn, &QPushButton::clicked, d, [vp, syncHandUiFn]() {
+            vp->pushUndo();
             vp->pose.mirrorPose();
             if (*syncHandUiFn) (*syncHandUiFn)();
             vp->applyPoseAndUpload();
+            vp->notifyPose();
         });
         QObject::connect(rstBtn, &QPushButton::clicked, d, [vp, syncHandUiFn]() {
+            vp->pushUndo();
             vp->pose.resetPoseOnly();
             if (*syncHandUiFn) (*syncHandUiFn)();
             vp->applyPoseAndUpload();
+            vp->notifyPose();
         });
         poseActs->addWidget(mirBtn, 1);
         poseActs->addWidget(rstBtn, 1);
@@ -403,6 +831,7 @@ void showModel3dStudioSheet(KisMainWindow *mw)
 
         QObject::connect(handPresetGroup, &QButtonGroup::idClicked, d, [vp, activeHand, syncHandUiFn](int id) {
             if (!vp) return;
+            vp->pushUndo();
             NanquimModel3d::HandState &h = (*activeHand == 0) ? vp->pose.handL : vp->pose.handR;
             const float keepWrist = h.wristTwistDeg;
             h = NanquimModel3d::handPreset(static_cast<NanquimModel3d::HandPose>(qBound(0, id, 5)));
@@ -456,7 +885,8 @@ void showModel3dStudioSheet(KisMainWindow *mw)
         l->addStretch(1);
     }
 
-    *syncRigFn = [vp, slHead, slShoulder, slLeg, slMuscle, slChest, slWaist, slHip, physiqueBox, poseTabWidget]() {
+    *syncRigFn = [vp, slHead, slShoulder, slLeg, slMuscle, slChest, slWaist, slHip, physiqueBox, poseTabWidget,
+                  jointBox, modeBar, modePull, syncJointUiFn]() {
         const bool hasRig = vp->model.valid && vp->model.skinned && vp->model.rig.hasBodyRig();
         const bool hasBody = hasRig && !vp->model.jointGroup.isEmpty(); // físico precisa do rig completo
         if (slHead) slHead->setEnabled(hasRig);
@@ -467,7 +897,39 @@ void showModel3dStudioSheet(KisMainWindow *mw)
         }
         if (physiqueBox) physiqueBox->setEnabled(hasBody);
         if (poseTabWidget) poseTabWidget->setEnabled(hasRig);
+        // Articulações precisam do esqueleto completo (o Busto não tem)
+        if (jointBox) jointBox->setVisible(hasBody);
+        if (modeBar) modeBar->setVisible(hasBody);
+        if (!hasBody && vp->poseMode == 1) {
+            vp->poseMode = 0;
+            if (modePull) modePull->setChecked(true);
+        }
+        if (*syncJointUiFn) (*syncJointUiFn)();
     };
+
+    // ---- Ligações entre a tela 3D e o painel ----
+    *syncUndoFn = [vp, undoBtn, redoBtn]() {
+        undoBtn->setEnabled(vp->canUndo());
+        redoBtn->setEnabled(vp->canRedo());
+    };
+    QObject::connect(undoBtn, &QPushButton::clicked, d, [vp, syncUndoFn]() { vp->undo(); if (*syncUndoFn) (*syncUndoFn)(); });
+    QObject::connect(redoBtn, &QPushButton::clicked, d, [vp, syncUndoFn]() { vp->redo(); if (*syncUndoFn) (*syncUndoFn)(); });
+    vp->onJointChanged = [syncJointUiFn, syncUndoFn]() {
+        if (*syncJointUiFn) (*syncJointUiFn)();
+        if (*syncUndoFn) (*syncUndoFn)();
+    };
+    vp->onPoseChanged = [syncHandUiFn, syncUndoFn]() {
+        if (*syncHandUiFn) (*syncHandUiFn)();
+        if (*syncUndoFn) (*syncUndoFn)();
+    };
+    QObject::connect(modeGroup, &QButtonGroup::idClicked, d, [vp, tabGroup, syncJointUiFn](int id) {
+        vp->poseMode = id;
+        vp->update();
+        // Girar articulações abre a aba Pose, onde ficam os controles finos
+        if (id == 1 && tabGroup->button(1)) tabGroup->button(1)->click();
+        if (*syncJointUiFn) (*syncJointUiFn)();
+    });
+    (*syncUndoFn)();
 
     // ==================== ABA 3: LUZ E ESTILO ====================
     {

@@ -18,6 +18,7 @@
 #include <QApplication>
 #include <QDir>
 #include <QFile>
+#include <QJsonDocument>
 #include <cmath>
 #include <cstdio>
 #include "NanquimModel3d.h"
@@ -113,6 +114,69 @@ int main(int argc, char **argv)
             arm = na ? float(sa / na) : 0.0f;
             waist = wmax;
         };
+
+        // ---- Articulações à mão (estilo Revoltech)
+        {
+            bool allOk = true;
+            for (int j = 0; j < JCount; ++j) {
+                if (!m.jointValid[j]) { allOk = false; std::printf("   FALHOU: articulação sem ossos: %s\n", kPoseJoints[j].name); continue; }
+                for (int k = 0; k < 3; ++k) {
+                    const PoseJointInfo &ji = kPoseJoints[j];
+                    if (ji.lim[k][0] == 0.0f && ji.lim[k][1] == 0.0f) continue;
+                    for (int e = 0; e < 2; ++e) {
+                        PoseParams pp;
+                        QVector3D r;
+                        r[k] = ji.lim[k][e];
+                        pp.joint[j] = r;
+                        m.applyPose(pp);
+                        for (const VertexGpu &v : m.gpuVerts) {
+                            if (!std::isfinite(v.px) || !std::isfinite(v.py) || !std::isfinite(v.pz)) { allOk = false; break; }
+                        }
+                    }
+                }
+            }
+            check(allOk, "as 21 articulações giram até os limites sem quebrar a malha", file);
+
+            // Espelho: a pose espelhada leva a mão esquerda exatamente para o lugar espelhado da direita
+            PoseParams pp;
+            pp.joint[JShoulderL] = QVector3D(40, 55, 25);
+            pp.joint[JElbowL] = QVector3D(70, 0, 30);
+            pp.joint[JWaist] = QVector3D(10, 12, 18);
+            pp.joint[JThighR] = QVector3D(50, 20, 10);
+            m.applyPose(pp);
+            const QVector3D hl = m.nodeWorldPos(m.rig.handL), fr = m.nodeWorldPos(m.rig.footR);
+            PoseParams mir = pp;
+            mir.mirrorPose();
+            m.applyPose(mir);
+            const QVector3D hr = m.nodeWorldPos(m.rig.handR), fl = m.nodeWorldPos(m.rig.footL);
+            const float errH = (QVector3D(-hl.x(), hl.y(), hl.z()) - hr).length();
+            const float errF = (QVector3D(-fr.x(), fr.y(), fr.z()) - fl).length();
+            std::printf("   espelho das articulações: erro mão %.1f mm, pé %.1f mm\n", errH * 1000.0f, errF * 1000.0f);
+            check(errH < 0.03f && errF < 0.03f, "espelhar pose com articulações", file);
+
+            // Salvar e abrir (Minhas poses): a pose volta igual e o físico de quem abre fica
+            pp.handL = handPreset(HandFist);
+            const QJsonObject js = poseToJson(pp);
+            PoseParams back;
+            back.muscle = 1.2f;
+            poseFromJson(QJsonDocument::fromJson(QJsonDocument(js).toJson()).object(), back);
+            bool same = std::abs(back.muscle - 1.2f) < 1e-6f;
+            for (int j = 0; j < JCount; ++j) same = same && (back.joint[j] - pp.joint[j]).length() < 1e-4f;
+            same = same && std::abs(back.handL.fingerCurl[0] - pp.handL.fingerCurl[0]) < 1e-5f;
+            check(same, "salvar e abrir pose em JSON", file);
+
+            // Encostar no chão: ajoelhado, o joelho (ponto mais baixo) fica no chão, sem afundar
+            PoseParams kneel;
+            kneel.joint[JThighL] = QVector3D(-10, 0, 0);
+            kneel.joint[JKneeL] = QVector3D(110, 0, 0);
+            kneel.joint[JThighR] = QVector3D(85, 0, 0);
+            kneel.joint[JKneeR] = QVector3D(95, 0, 0);
+            m.applyPose(kneel);
+            float low = 1e9f;
+            for (const VertexGpu &v : m.gpuVerts) low = qMin(low, v.py);
+            std::printf("   ajoelhado: ponto mais baixo a %.1f cm do chão\n", (low - floorY) * 100.0f);
+            check(std::abs(low - floorY) < 0.005f, "encostar no chão pelo ponto mais baixo", file);
+        }
 
         float armPad = 0.0f, waistPad = 0.0f;
         for (int k = 0; k < kPhysiquePresetCount; ++k) {

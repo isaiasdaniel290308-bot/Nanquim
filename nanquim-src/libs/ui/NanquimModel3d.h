@@ -279,6 +279,40 @@ inline QVector3D clampJoint(int j, const QVector3D &deg, bool anatomical)
     return QVector3D(v[0], v[1], v[2]);
 }
 
+// Vizinhas na cadeia: ‹ sobe para o pai, › desce para o filho (-1 = não há)
+inline int jointParent(int j)
+{
+    static const int base[JClavR] = {
+        -1, JPelvis, JWaist, JChest, JNeck,
+        JChest, JClavL, JShoulderL, JElbowL, JPelvis, JThighL, JKneeL, JAnkleL
+    };
+    if (j < 0 || j >= JCount) return -1;
+    if (j < JClavR) return base[j];
+    const int pb = base[j - JSideOffset];
+    return (pb >= JClavL) ? pb + JSideOffset : pb;
+}
+
+inline int jointChild(int j)
+{
+    static const int base[JClavR] = {
+        JWaist, JChest, JNeck, JHead, -1,
+        JShoulderL, JElbowL, JWristL, -1, JKneeL, JAnkleL, JToesL, -1
+    };
+    if (j < 0 || j >= JCount) return -1;
+    if (j < JClavR) return base[j];
+    const int cb = base[j - JSideOffset];
+    return (cb >= JClavL) ? cb + JSideOffset : cb;
+}
+
+// Tamanho do anel de giro (m) de cada articulação
+inline float jointRingRadius(int j)
+{
+    static const float r[JClavR] = {0.20f, 0.18f, 0.19f, 0.10f, 0.13f,
+                                    0.08f, 0.13f, 0.10f, 0.075f, 0.16f, 0.12f, 0.085f, 0.065f};
+    if (j < 0 || j >= JCount) return 0.1f;
+    return r[j < JClavR ? j : j - JSideOffset];
+}
+
 struct PoseParams {
     // Alvos de IK relativos à posição em bind-pose (em metros, espaço-mundo)
     QVector3D handOffsetL;
@@ -350,6 +384,83 @@ struct PoseParams {
         for (int j = JPelvis; j <= JHead; ++j) joint[j] = QVector3D(joint[j].x(), -joint[j].y(), -joint[j].z());
     }
 };
+
+// ---- Minhas poses: só a pose vai para o arquivo (o físico fica com quem abrir)
+inline QJsonArray vec3Json(const QVector3D &v)
+{
+    return QJsonArray{double(v.x()), double(v.y()), double(v.z())};
+}
+
+inline QVector3D jsonVec3(const QJsonValue &v)
+{
+    const QJsonArray a = v.toArray();
+    if (a.size() < 3) return QVector3D();
+    return QVector3D(float(a[0].toDouble()), float(a[1].toDouble()), float(a[2].toDouble()));
+}
+
+inline QJsonObject handJson(const HandState &h)
+{
+    QJsonObject o;
+    o[QStringLiteral("preset")] = h.preset;
+    o[QStringLiteral("curl")] = QJsonArray{double(h.fingerCurl[0]), double(h.fingerCurl[1]),
+                                           double(h.fingerCurl[2]), double(h.fingerCurl[3])};
+    o[QStringLiteral("spread")] = double(h.spread);
+    o[QStringLiteral("thumbOppose")] = double(h.thumbOppose);
+    o[QStringLiteral("thumbCurl")] = double(h.thumbCurl);
+    o[QStringLiteral("wristTwist")] = double(h.wristTwistDeg);
+    return o;
+}
+
+inline HandState jsonHand(const QJsonObject &o)
+{
+    HandState h;
+    h.preset = o.value(QStringLiteral("preset")).toInt(HandRelaxed);
+    const QJsonArray c = o.value(QStringLiteral("curl")).toArray();
+    for (int k = 0; k < 4 && k < c.size(); ++k) h.fingerCurl[k] = float(c[k].toDouble());
+    h.spread = float(o.value(QStringLiteral("spread")).toDouble(h.spread));
+    h.thumbOppose = float(o.value(QStringLiteral("thumbOppose")).toDouble(h.thumbOppose));
+    h.thumbCurl = float(o.value(QStringLiteral("thumbCurl")).toDouble(h.thumbCurl));
+    h.wristTwistDeg = float(o.value(QStringLiteral("wristTwist")).toDouble(0.0));
+    return h;
+}
+
+inline QJsonObject poseToJson(const PoseParams &p)
+{
+    QJsonObject o;
+    o[QStringLiteral("versao")] = 1;
+    o[QStringLiteral("handOffsetL")] = vec3Json(p.handOffsetL);
+    o[QStringLiteral("handOffsetR")] = vec3Json(p.handOffsetR);
+    o[QStringLiteral("footOffsetL")] = vec3Json(p.footOffsetL);
+    o[QStringLiteral("footOffsetR")] = vec3Json(p.footOffsetR);
+    o[QStringLiteral("pelvisRot")] = vec3Json(p.pelvisRot);
+    o[QStringLiteral("chestRot")] = vec3Json(p.chestRot);
+    o[QStringLiteral("headRot")] = vec3Json(p.headRot);
+    o[QStringLiteral("pelvisShift")] = vec3Json(p.pelvisShift);
+    o[QStringLiteral("handL")] = handJson(p.handL);
+    o[QStringLiteral("handR")] = handJson(p.handR);
+    QJsonArray j;
+    for (int k = 0; k < JCount; ++k) j.append(vec3Json(p.joint[k]));
+    o[QStringLiteral("articulacoes")] = j;
+    return o;
+}
+
+// Lê a pose para dentro de 'p', sem mexer no físico de 'p'
+inline void poseFromJson(const QJsonObject &o, PoseParams &p)
+{
+    p.resetPoseOnly();
+    p.handOffsetL = jsonVec3(o.value(QStringLiteral("handOffsetL")));
+    p.handOffsetR = jsonVec3(o.value(QStringLiteral("handOffsetR")));
+    p.footOffsetL = jsonVec3(o.value(QStringLiteral("footOffsetL")));
+    p.footOffsetR = jsonVec3(o.value(QStringLiteral("footOffsetR")));
+    p.pelvisRot = jsonVec3(o.value(QStringLiteral("pelvisRot")));
+    p.chestRot = jsonVec3(o.value(QStringLiteral("chestRot")));
+    p.headRot = jsonVec3(o.value(QStringLiteral("headRot")));
+    p.pelvisShift = jsonVec3(o.value(QStringLiteral("pelvisShift")));
+    p.handL = jsonHand(o.value(QStringLiteral("handL")).toObject());
+    p.handR = jsonHand(o.value(QStringLiteral("handR")).toObject());
+    const QJsonArray j = o.value(QStringLiteral("articulacoes")).toArray();
+    for (int k = 0; k < JCount && k < j.size(); ++k) p.joint[k] = clampJoint(k, jsonVec3(j[k]), false);
+}
 
 inline PoseParams posePreset(int id)
 {
@@ -502,6 +613,11 @@ public:
     QVector3D jointAxis[JCount][3];
     bool jointValid[JCount] = {};
     int jointNode[JCount] = {};
+
+    // "Encostar no chão": depois da pose, o ponto mais baixo da malha volta para o chão da bind
+    // (ajoelhar ou deitar não afunda). Desligado, só os pés são assentados.
+    bool groundByMesh = true;
+    float bindMinY = 0.0f;
     float physKey[4] = {-1.0f, -1.0f, -1.0f, -1.0f};
 
     static QMatrix4x4 nodeLocalMatrix(const QJsonObject &nd)
@@ -755,6 +871,8 @@ public:
             }
             mapRigBones();
             setupBody();
+            bindMinY = 1e9f;
+            for (const QVector3D &v : bindPos) bindMinY = qMin(bindMinY, v.y());
         } else {
             skinned = false;
         }
@@ -869,7 +987,12 @@ public:
                                     * QQuaternion::fromAxisAndAngle(ax[1], r.y() * share)
                                     * QQuaternion::fromAxisAndAngle(ax[2], r.z() * share);
                 for (int bn : bones) rotateAroundPivot(bn, q);
-                for (int a = 0; a < 3; ++a) ax[a] = q.rotatedVector(ax[a]);
+                // Eixo que cada controle gira de verdade agora: Dobrar no eixo original,
+                // Abrir depois de Dobrar, Girar depois dos dois (é assim que os anéis devem aparecer)
+                const QQuaternion q0 = QQuaternion::fromAxisAndAngle(ax[0], r.x());
+                const QQuaternion q1 = QQuaternion::fromAxisAndAngle(ax[1], r.y());
+                ax[1] = q0.rotatedVector(ax[1]);
+                ax[2] = (q0 * q1).rotatedVector(ax[2]);
             }
             jointNode[j] = n0;
             for (int a = 0; a < 3; ++a) jointAxis[j][a] = ax[a];
@@ -1250,6 +1373,21 @@ public:
             g.px = px; g.py = py; g.pz = pz;
             g.nx = nx * invN; g.ny = ny * invN; g.nz = nz * invN;
             writeCuts(i, g);
+        }
+
+        if (groundByMesh && nVerts > 0) {
+            float lowest = 1e9f;
+            for (int i = 0; i < nVerts; ++i) lowest = qMin(lowest, gpuVerts[i].py);
+            const float dy = bindMinY - lowest;
+            if (std::abs(dy) > 1e-4f) {
+                for (int i = 0; i < nVerts; ++i) gpuVerts[i].py += dy;
+                QMatrix4x4 lift;
+                lift.translate(0.0f, dy, 0.0f);
+                for (NodeData &nd : nodes) nd.worldPosed = lift * nd.worldPosed;
+                for (int j = 0; j < JCount; ++j) {
+                    if (jointValid[j]) jointPivot[j].setY(jointPivot[j].y() + dy);
+                }
+            }
         }
     }
 
@@ -2293,6 +2431,54 @@ public:
 
     std::function<void()> onPoseChanged;
 
+    // ---- Girar articulações (estilo Revoltech)
+    int poseMode = 0;              // 0 = Puxar mãos e pés (alças), 1 = Girar articulações
+    int selectedJoint = JShoulderR;
+    bool jointLimits = true;       // limites anatômicos
+    std::function<void()> onJointChanged; // o painel acompanha a junta escolhida e os valores
+
+    // Desfazer / refazer da pose (o físico não entra: desfazer não desmancha o corpo)
+    void pushUndo()
+    {
+        m_undo.push_back(pose);
+        if (m_undo.size() > 60) m_undo.removeFirst();
+        m_redo.clear();
+    }
+    bool canUndo() const { return !m_undo.isEmpty(); }
+    bool canRedo() const { return !m_redo.isEmpty(); }
+    void undo()
+    {
+        if (m_undo.isEmpty()) return;
+        m_redo.push_back(pose);
+        PoseParams prev = m_undo.takeLast();
+        prev.copyBodyFrom(pose);
+        pose = prev;
+        applyPoseAndUpload();
+        notifyPose();
+    }
+    void redo()
+    {
+        if (m_redo.isEmpty()) return;
+        m_undo.push_back(pose);
+        PoseParams next = m_redo.takeLast();
+        next.copyBodyFrom(pose);
+        pose = next;
+        applyPoseAndUpload();
+        notifyPose();
+    }
+    void notifyPose()
+    {
+        if (onPoseChanged) onPoseChanged();
+        if (onJointChanged) onJointChanged();
+    }
+    void selectJoint(int j)
+    {
+        if (j < 0 || j >= JCount) return;
+        selectedJoint = j;
+        update();
+        if (onJointChanged) onJointChanged();
+    }
+
     bool loadModel(const QString &path, const QString &displayTitle)
     {
         if (!model.loadFromGlb(path, displayTitle)) return false;
@@ -2602,7 +2788,13 @@ protected:
             guides.paint(g, model, mvp, camPos, width(), height(), guideFlags, renderStyle == StyleBlueLine, m_guideInk);
         }
 
-        if (showHandles && model.valid && model.skinned && model.rig.hasBodyRig()) {
+        for (int j = 0; j < JCount; ++j) m_jointScreen[j] = QPointF(-9999, -9999);
+        for (int k = 0; k < 3; ++k) m_ringPts[k].clear();
+        const bool jointsOn = showHandles && poseMode == 1 && model.valid && model.skinned
+            && !model.jointGroup.isEmpty();
+        if (jointsOn) paintJoints(g, mvp, camPos);
+
+        if (showHandles && poseMode == 0 && model.valid && model.skinned && model.rig.hasBodyRig()) {
             const int nodeIds[HCount] = {
                 model.rig.head,
                 model.rig.spines.isEmpty() ? model.rig.pelvis : model.rig.spines.last(),
@@ -2631,7 +2823,9 @@ protected:
             }
         }
 
-        if (showHandles) {
+        if (showHandles && jointsOn) {
+            paintJointLegend(g);
+        } else if (showHandles) {
             const QString badge = model.valid
                 ? QStringLiteral("%1 · Lente %2 mm%3")
                     .arg(model.title)
@@ -2711,13 +2905,67 @@ protected:
         if (m_twoFinger || e->button() != Qt::LeftButton) return;
         m_lastPos = e->pos();
         m_dragging = true;
-        m_draggingHandle = hitTestHandle(e->pos());
-        if (m_draggingHandle >= 0) {
-            selectedHandle = m_draggingHandle;
-            update();
-            if (onPoseChanged) onPoseChanged();
+        m_draggingHandle = -1;
+        m_draggingRing = -1;
+        if (poseMode == 1) {
+            // Ponto de junta tem prioridade quando o toque cai bem em cima dele
+            const int jt = hitTestJoint(e->pos());
+            const int ring = hitTestRing(e->pos());
+            if (jt >= 0 && (ring < 0 || QLineF(e->pos(), m_jointScreen[jt]).length() < 13.0)) {
+                if (jt != selectedJoint) selectJoint(jt);
+                m_dragging = false; // tocar no ponto só escolhe
+                e->accept();
+                return;
+            }
+            if (ring >= 0) {
+                pushUndo();
+                m_draggingRing = ring;
+                m_ringCenter = m_jointScreen[selectedJoint];
+                m_ringLastAngle = std::atan2(-(e->pos().y() - m_ringCenter.y()), e->pos().x() - m_ringCenter.x());
+                e->accept();
+                return;
+            }
+        } else {
+            m_draggingHandle = hitTestHandle(e->pos());
+            if (m_draggingHandle >= 0) {
+                pushUndo();
+                selectedHandle = m_draggingHandle;
+                update();
+                if (onPoseChanged) onPoseChanged();
+            }
         }
         e->accept();
+    }
+
+    int hitTestJoint(const QPointF &pt) const
+    {
+        int best = -1;
+        double bestD = 24.0;
+        for (int j = 0; j < JCount; ++j) {
+            const double d = QLineF(pt, m_jointScreen[j]).length();
+            if (d < bestD) { bestD = d; best = j; }
+        }
+        return best;
+    }
+
+    int hitTestRing(const QPointF &pt) const
+    {
+        int best = -1;
+        double bestD = 16.0;
+        for (int k = 0; k < 3; ++k) {
+            const QVector<QPointF> &r = m_ringPts[k];
+            for (int i = 0; i + 1 < r.size(); ++i) {
+                // distância do ponto ao segmento
+                const QPointF a = r[i], b = r[i + 1];
+                const QPointF ab = b - a;
+                const double len2 = ab.x() * ab.x() + ab.y() * ab.y();
+                double t = len2 > 1e-9 ? ((pt.x() - a.x()) * ab.x() + (pt.y() - a.y()) * ab.y()) / len2 : 0.0;
+                t = qBound(0.0, t, 1.0);
+                const double d = QLineF(pt, a + ab * t).length();
+                if (d < bestD) { bestD = d; best = k; }
+            }
+        }
+        return best;
     }
 
     void mouseMoveEvent(QMouseEvent *e) override
@@ -2725,6 +2973,12 @@ protected:
         if (!m_dragging || m_twoFinger) return;
         const QPointF d = e->pos() - m_lastPos;
         m_lastPos = e->pos();
+
+        if (m_draggingRing >= 0 && model.skinned && selectedJoint >= 0) {
+            dragRing(e->pos(), d);
+            e->accept();
+            return;
+        }
 
         if (m_draggingHandle >= 0 && model.skinned) {
             QVector3D camPos;
@@ -2770,6 +3024,7 @@ protected:
     {
         m_dragging = false;
         m_draggingHandle = -1;
+        m_draggingRing = -1;
         e->accept();
     }
 
@@ -2782,6 +3037,198 @@ protected:
     }
 
 private:
+    // Cores dos três eixos (as mesmas dos controles do painel)
+    static QColor axisColor(int k)
+    {
+        static const QColor c[3] = {QColor(0xe3, 0x70, 0x5f), QColor(0x86, 0xc6, 0x6f), QColor(0x5e, 0x9f, 0xe3)};
+        return c[qBound(0, k, 2)];
+    }
+    static QColor jointColor(int j)
+    {
+        if (j <= JHead) return QColor(0xf1, 0xed, 0xe4);       // centro
+        if (j < JClavR) return QColor(0x6f, 0xbf, 0xad);       // esquerdo
+        return QColor(0xe6, 0xb4, 0x5a);                       // direito
+    }
+
+    void paintJoints(QPainter &g, const QMatrix4x4 &mvp, const QVector3D &camPos)
+    {
+        bool ok = false;
+        float depth[JCount];
+        for (int j = 0; j < JCount; ++j) {
+            depth[j] = 0.0f;
+            if (!model.jointValid[j]) continue;
+            const QPointF sp = projectWorld(mvp, model.jointPivot[j], ok);
+            if (!ok) continue;
+            m_jointScreen[j] = sp;
+            depth[j] = (model.jointPivot[j] - camPos).length();
+        }
+
+        // Esqueleto fino ligando as juntas (ajuda a ler a pose)
+        g.setPen(QPen(QColor(0xcd, 0xe9, 0xe1, 90), 2.0));
+        for (int j = 0; j < JCount; ++j) {
+            const int pj = jointParent(j);
+            if (pj < 0 || m_jointScreen[j].x() < -9000 || m_jointScreen[pj].x() < -9000) continue;
+            g.drawLine(m_jointScreen[pj], m_jointScreen[j]);
+        }
+
+        // Anéis de giro da junta escolhida: metade de trás mais apagada
+        const int sj = selectedJoint;
+        if (sj >= 0 && sj < JCount && model.jointValid[sj] && m_jointScreen[sj].x() > -9000) {
+            const QVector3D P = model.jointPivot[sj];
+            const float rad = jointRingRadius(sj);
+            const float pivotDepth = (P - camPos).length();
+            const PoseJointInfo &ji = kPoseJoints[sj];
+            for (int k = 0; k < 3; ++k) {
+                if (ji.lim[k][0] == 0.0f && ji.lim[k][1] == 0.0f) continue; // eixo travado
+                const QVector3D ax = model.jointAxis[sj][k];
+                QVector3D a = QVector3D::crossProduct(ax, std::abs(ax.y()) < 0.9f ? QVector3D(0, 1, 0) : QVector3D(1, 0, 0)).normalized();
+                const QVector3D b = QVector3D::crossProduct(ax, a);
+                QVector<QPointF> pts;
+                QVector<bool> front;
+                const int N = 72;
+                for (int i = 0; i <= N; ++i) {
+                    const float t = float(i) * 6.2831853f / N;
+                    const QVector3D w = P + (a * std::cos(t) + b * std::sin(t)) * rad;
+                    const QPointF sp = projectWorld(mvp, w, ok);
+                    if (!ok) { pts.clear(); break; }
+                    pts.push_back(sp);
+                    front.push_back((w - camPos).length() <= pivotDepth);
+                }
+                if (pts.size() < 2) continue;
+                m_ringPts[k] = pts;
+                const QColor col = axisColor(k);
+                for (int i = 0; i + 1 < pts.size(); ++i) {
+                    const bool f = front[i] && front[i + 1];
+                    QColor c = col;
+                    c.setAlpha(f ? 245 : 95);
+                    g.setPen(QPen(c, (m_draggingRing == k) ? 6.0 : (f ? 4.2 : 2.4), Qt::SolidLine, Qt::RoundCap));
+                    g.drawLine(pts[i], pts[i + 1]);
+                }
+                // alça redonda no anel
+                const QPointF hp = pts[pts.size() / 8];
+                g.setPen(QPen(QColor(0x1b, 0x1a, 0x17), 2.0));
+                g.setBrush(col);
+                g.drawEllipse(hp, 8.0, 8.0);
+            }
+        }
+
+        // Pontos: os mais distantes primeiro
+        int order[JCount];
+        for (int j = 0; j < JCount; ++j) order[j] = j;
+        std::sort(order, order + JCount, [&](int x, int y) { return depth[x] > depth[y]; });
+        for (int oi = 0; oi < JCount; ++oi) {
+            const int j = order[oi];
+            const QPointF sp = m_jointScreen[j];
+            if (sp.x() < -9000) continue;
+            const bool sel = (j == sj);
+            const qreal r = sel ? 12.0 : 8.0;
+            g.setPen(Qt::NoPen);
+            g.setBrush(QColor(0x1b, 0x1a, 0x17));
+            g.drawEllipse(sp, r + 2.5, r + 2.5);
+            g.setBrush(jointColor(j));
+            g.drawEllipse(sp, r, r);
+            if (sel) {
+                g.setBrush(Qt::NoBrush);
+                g.setPen(QPen(QColor(255, 255, 255, 230), 2.0));
+                g.drawEllipse(sp, r + 7, r + 7);
+            }
+        }
+
+        // Etiqueta com o nome e o valor do eixo que está sendo girado
+        if (sj >= 0 && m_jointScreen[sj].x() > -9000) {
+            QFont f = font();
+            f.setPixelSize(14);
+            f.setWeight(QFont::DemiBold);
+            g.setFont(f);
+            const QString name = QString::fromUtf8(kPoseJoints[sj].name);
+            QString val;
+            QColor valCol(0xcd, 0xe9, 0xe1);
+            if (m_draggingRing >= 0) {
+                const QVector3D r = pose.joint[sj];
+                val = QStringLiteral("%1°").arg(qRound(r[m_draggingRing]));
+                valCol = axisColor(m_draggingRing);
+            }
+            const QFontMetrics fm(f);
+            const int w = fm.horizontalAdvance(name) + (val.isEmpty() ? 0 : fm.horizontalAdvance(val) + 14) + 28;
+            QRectF pill(m_jointScreen[sj].x() + 22, m_jointScreen[sj].y() - 58, w, 32);
+            if (pill.right() > width() - 8) pill.moveRight(m_jointScreen[sj].x() - 22);
+            if (pill.top() < 8) pill.moveTop(m_jointScreen[sj].y() + 24);
+            g.setPen(Qt::NoPen);
+            g.setBrush(QColor(0x1b, 0x1a, 0x17, 225));
+            g.drawRoundedRect(pill, 16, 16);
+            g.setPen(QColor(0xf4, 0xf1, 0xea));
+            g.drawText(pill.adjusted(14, 0, 0, 0), Qt::AlignVCenter | Qt::AlignLeft, name);
+            if (!val.isEmpty()) {
+                g.setPen(valCol);
+                g.drawText(pill.adjusted(0, 0, -14, 0), Qt::AlignVCenter | Qt::AlignRight, val);
+            }
+        }
+    }
+
+    void paintJointLegend(QPainter &g)
+    {
+        QFont f = font();
+        f.setPixelSize(12);
+        g.setFont(f);
+        const QRectF box(12, height() - 96, 316, 84);
+        const NanquimTheme::Palette &pal = NanquimTheme::palette();
+        QColor bg = pal.surface;
+        bg.setAlpha(232);
+        g.setPen(QPen(pal.line, 1.0));
+        g.setBrush(bg);
+        g.drawRoundedRect(box, 12, 12);
+        const char *labels[3] = {"Centro do corpo", "Lado esquerdo", "Lado direito"};
+        const int sample[3] = {JPelvis, JClavL, JClavR};
+        for (int i = 0; i < 3; ++i) {
+            const QPointF c(box.left() + 18, box.top() + 20 + i * 23);
+            g.setPen(Qt::NoPen);
+            g.setBrush(jointColor(sample[i]));
+            g.drawEllipse(c, 6.0, 6.0);
+            g.setPen(QColor(0xd8, 0xd3, 0xc8));
+            g.drawText(QPointF(c.x() + 14, c.y() + 4.5), QString::fromUtf8(labels[i]));
+        }
+        f.setPixelSize(11);
+        g.setFont(f);
+        g.setPen(QColor(0x9c, 0x96, 0x8a));
+        g.drawText(QRectF(box.left() + 150, box.top() + 8, 158, box.height() - 16), Qt::AlignLeft | Qt::AlignVCenter | Qt::TextWordWrap,
+                   QStringLiteral("Toque num ponto para escolher. Arraste um anel para girar naquele eixo."));
+    }
+
+    void dragRing(const QPointF &pos, const QPointF &d)
+    {
+        const int sj = selectedJoint;
+        const int k = m_draggingRing;
+        QVector3D camPos;
+        computeMvp(camPos);
+        const QVector3D ax = model.jointAxis[sj][k];
+        const QVector3D toCam = (camPos - model.jointPivot[sj]).normalized();
+        const float facing = QVector3D::dotProduct(ax, toCam);
+        float deltaDeg = 0.0f;
+        const float ang = std::atan2(-(pos.y() - m_ringCenter.y()), pos.x() - m_ringCenter.x());
+        if (std::abs(facing) > 0.22f) {
+            // Anel de frente: o ângulo varrido em volta da junta é o giro (anti-horário = positivo
+            // quando o eixo aponta para a câmera)
+            float da = ang - m_ringLastAngle;
+            while (da > float(M_PI)) da -= float(2.0 * M_PI);
+            while (da < -float(M_PI)) da += float(2.0 * M_PI);
+            deltaDeg = qRadiansToDegrees(da) * (facing > 0.0f ? 1.0f : -1.0f);
+        } else {
+            // Anel de lado (quase uma linha): o arrasto ao longo dele gira
+            QVector3D camF = -toCam;
+            const QVector3D camR = QVector3D::crossProduct(camF, QVector3D(0, 1, 0)).normalized();
+            const QVector3D camU = QVector3D::crossProduct(camR, camF).normalized();
+            const QVector3D drag3 = camR * float(d.x()) - camU * float(d.y());
+            const QVector3D tangent = QVector3D::crossProduct(ax, toCam).normalized();
+            deltaDeg = QVector3D::dotProduct(drag3, tangent) * 0.6f;
+        }
+        m_ringLastAngle = ang;
+        QVector3D r = pose.joint[sj];
+        r[k] = r[k] + deltaDeg;
+        pose.joint[sj] = clampJoint(sj, r, jointLimits);
+        applyPoseAndUpload();
+        if (onJointChanged) onJointChanged();
+    }
+
     QOpenGLShaderProgram *m_prog = nullptr;
     QOpenGLBuffer m_vbo = QOpenGLBuffer(QOpenGLBuffer::VertexBuffer);
     QOpenGLBuffer m_ebo = QOpenGLBuffer(QOpenGLBuffer::IndexBuffer);
@@ -2795,6 +3242,12 @@ private:
     QPointF m_lastPos;
     bool m_dragging = false;
     int m_draggingHandle = -1;
+    int m_draggingRing = -1;
+    QPointF m_ringCenter;
+    float m_ringLastAngle = 0.0f;
+    QPointF m_jointScreen[JCount];
+    QVector<QPointF> m_ringPts[3];
+    QVector<PoseParams> m_undo, m_redo;
     bool m_twoFinger = false;
     QPointF m_lastTouchCenter;
     double m_lastTouchSpan = 0.0;
