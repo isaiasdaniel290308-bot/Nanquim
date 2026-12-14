@@ -1,0 +1,342 @@
+/*
+ *  SPDX-FileCopyrightText: 2026 Nanquim
+ *
+ *  SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+// ---------------------------------------------------------------------------
+// Barra contextual de Seleção: cápsula horizontal compacta no rodapé que só
+// aparece quando uma ferramenta de seleção está ativa, e some ao voltar para
+// o pincel ou sair do desenho.
+// ---------------------------------------------------------------------------
+const QString SELECTION_BAR_ID = QStringLiteral("nanquimSelectionBar");
+QPointer<NanquimOverlay> s_selBarOverlay;
+
+void placeSelectionBar(KisMainWindow *mw)
+{
+    if (!mw) return;
+    QFrame *bar = mw->findChild<QFrame*>(SELECTION_BAR_ID);
+    QWidget *central = mw->centralWidget();
+    if (!bar || !central) return;
+    const QRect area(central->mapTo(mw, QPoint(0, 0)), central->size());
+    int bottomInset = 0;
+    if (QScreen *screen = mw->screen()) {
+        const QRect avail = screen->availableGeometry();
+        const int winBottom = mw->mapToGlobal(QPoint(0, mw->height())).y();
+        bottomInset = qBound(0, winBottom - (avail.bottom() + 1), 160);
+    }
+    bar->adjustSize();
+    const int x = qBound(area.left() + 12, area.center().x() - bar->width() / 2,
+                         qMax(area.left() + 12, area.right() - 12 - bar->width() + 1));
+    const int y = qMax(area.top() + 12, area.bottom() - bottomInset - 14 - bar->height() + 1);
+    bar->move(x, y);
+    if (bar->isVisible()) bar->raise();
+}
+
+void updateSelectionBar(KisMainWindow *mw, bool animate)
+{
+    if (!mw || s_classic) return;
+    QFrame *bar = mw->findChild<QFrame*>(SELECTION_BAR_ID);
+    if (!bar) return;
+    const bool onCanvas = mw->property("nanquimOnCanvas").toBool();
+    KoToolManager *tm = KoToolManager::instance();
+    const QString active = tm ? tm->activeToolId() : QString();
+    const bool want = onCanvas && active.startsWith(QLatin1String("KisToolSelect"));
+    const bool cur = bar->property("nanquimSelOpen").toBool();
+    if (want == cur) {
+        if (want) placeSelectionBar(mw);
+        return;
+    }
+    bar->setProperty("nanquimSelOpen", want);
+    if (s_selBarOverlay) {
+        s_selBarOverlay->deleteLater();
+        s_selBarOverlay.clear();
+    }
+
+    if (!want) {
+        if (!bar->isVisible()) return;
+        if (!animate || !mw->centralWidget() || !mw->centralWidget()->isVisible()) {
+            bar->hide();
+            return;
+        }
+        const QRect geom(bar->mapTo(mw, QPoint(0, 0)), bar->size());
+        const QPixmap shot = lightShot(bar->grab());
+        bar->hide();
+        if (shot.isNull() || geom.isEmpty()) return;
+        const int dist = geom.height() + 18;
+        QRect reach = geom.adjusted(0, 0, 0, dist).intersected(mw->rect());
+        if (reach.isEmpty()) return;
+        const QPointF base(geom.topLeft() - reach.topLeft());
+        const bool reduced = reducedMotionEnabled();
+        const QEasingCurve curve = uiEaseOut();
+        NanquimOverlay *o = new NanquimOverlay(mw, reach, [shot, base, dist, curve, reduced](QPainter &g, const QRect &, qreal p) {
+            const qreal e = curve.valueForProgress(p);
+            g.setOpacity(qBound(0.0, 1.0 - e, 1.0));
+            g.drawPixmap(reduced ? base : (base + QPointF(0, e * dist)), shot);
+        });
+        runOverlay(s_selBarOverlay, o, reduced ? 100 : 120, QEasingCurve::Linear);
+        return;
+    }
+
+    placeSelectionBar(mw);
+    if (!animate || !mw->centralWidget() || !mw->centralWidget()->isVisible()) {
+        bar->show();
+        bar->raise();
+        return;
+    }
+    bar->ensurePolished();
+    bar->adjustSize();
+    placeSelectionBar(mw);
+    const QRect geom(bar->mapTo(mw, QPoint(0, 0)), bar->size());
+    const QPixmap shot = lightShot(bar->grab());
+    bar->hide();
+    if (shot.isNull() || geom.isEmpty()) {
+        bar->show();
+        bar->raise();
+        return;
+    }
+    const int dist = geom.height() + 18;
+    QRect reach = geom.adjusted(0, 0, 0, dist).intersected(mw->rect());
+    if (reach.isEmpty()) {
+        bar->show();
+        bar->raise();
+        return;
+    }
+    const QPointF base(geom.topLeft() - reach.topLeft());
+    const bool reduced = reducedMotionEnabled();
+    const QEasingCurve curve = uiEaseOut();
+    NanquimOverlay *o = new NanquimOverlay(mw, reach, [shot, base, dist, curve, reduced](QPainter &g, const QRect &, qreal p) {
+        const qreal e = curve.valueForProgress(p);
+        g.setOpacity(qBound(0.0, p * 1.8, 1.0));
+        g.drawPixmap(reduced ? base : (base + QPointF(0, (1.0 - e) * dist)), shot);
+    });
+    QPointer<KisMainWindow> mwGuard(mw);
+    QPointer<QFrame> barGuard(bar);
+    runOverlay(s_selBarOverlay, o, reduced ? 105 : 165, QEasingCurve::Linear, [mwGuard, barGuard]() {
+        if (!mwGuard || !barGuard) return;
+        if (barGuard->property("nanquimSelOpen").toBool()) {
+            placeSelectionBar(mwGuard);
+            barGuard->show();
+            barGuard->raise();
+        }
+    });
+}
+
+const char *SELECTION_BAR_STYLE =
+    "QFrame#nanquimSelectionBar { background: " NQ_RELEVO2_BG "; border: 1px solid " NQ_RELEVO2_BORDA "; border-radius: 16px; }"
+    "QFrame#nanquimSelDivider { background: #4a4842; border: none; }"
+    "QFrame#nanquimSelectionBar QToolButton { border: 1px solid transparent; border-radius: 10px; padding: 0 11px;"
+    "  min-height: 44px; max-height: 44px; color: #eeeae0; font-size: 13px; font-weight: 600; background: transparent; }"
+    "QFrame#nanquimSelectionBar QToolButton::menu-indicator { image: none; width: 0px; }"
+    "QFrame#nanquimSelectionBar QToolButton:pressed { background: #3a3934; }"
+    "QFrame#nanquimSelectionBar QToolButton:checked { background: #2f7568; border: 1px solid #6fbfad; color: #ffffff; }"
+    "QFrame#nanquimSelectionBar QToolButton#nanquimSelTone { background: #253d37; border: 1px solid #3e8e7e; color: #d8f2eb; }"
+    "QFrame#nanquimSelectionBar QToolButton#nanquimSelTone:pressed { background: #2f7568; color: #ffffff; }"
+    "QFrame#nanquimSelectionBar QToolButton#nanquimSelClear:pressed { background: #4a2933; border: 1px solid #ff6b8b; }";
+
+void buildSelectionBar(KisMainWindow *mw)
+{
+    QFrame *bar = new QFrame(mw);
+    bar->setObjectName(SELECTION_BAR_ID);
+    bar->setStyleSheet(NanquimTheme::recolorStyle(QLatin1String(SELECTION_BAR_STYLE))
+                       + NanquimTheme::panelTextureRule(QStringLiteral("QFrame#nanquimSelectionBar")));
+
+    QHBoxLayout *l = new QHBoxLayout(bar);
+    l->setContentsMargins(6, 5, 6, 5);
+    l->setSpacing(4);
+
+    QPointer<KisMainWindow> mwGuard(mw);
+    struct SelMode { const char *label; const char *id; };
+    const SelMode modes[] = {
+        {"Laço", "KisToolSelectOutline"},
+        {"Retângulo", "KisToolSelectRectangular"},
+        {"Varinha", "KisToolSelectContiguous"},
+    };
+    QList<QPair<QToolButton*, QString>> modeButtons;
+    for (const SelMode &m : modes) {
+        QAction *a = act(mw, m.id);
+        if (!a) continue;
+        QToolButton *b = new QToolButton(bar);
+        b->setText(i18n(m.label));
+        b->setToolTip(i18n(m.label));
+        b->setCheckable(true);
+        b->setAutoRaise(true);
+        b->setFocusPolicy(Qt::NoFocus);
+        QObject::connect(b, &QToolButton::clicked, a, &QAction::trigger);
+        l->addWidget(b);
+        modeButtons << qMakePair(b, QString::fromLatin1(m.id));
+    }
+
+    QFrame *div = new QFrame(bar);
+    div->setObjectName(QStringLiteral("nanquimSelDivider"));
+    div->setFixedSize(1, 24);
+    l->addWidget(div, 0, Qt::AlignVCenter);
+
+    // Ação de mangá em 1 toque: retícula recortada pela seleção ativa
+    {
+        QToolButton *toneBtn = new QToolButton(bar);
+        toneBtn->setObjectName(QStringLiteral("nanquimSelTone"));
+        toneBtn->setText(i18n("Retícula"));
+        toneBtn->setToolTip(i18n("Aplicar retícula de mangá na seleção"));
+        toneBtn->setAutoRaise(true);
+        toneBtn->setFocusPolicy(Qt::NoFocus);
+        QObject::connect(toneBtn, &QToolButton::clicked, mw, [mwGuard]() {
+            if (mwGuard) showScreentoneSheet(mwGuard);
+        });
+        l->addWidget(toneBtn);
+    }
+
+    struct SelAct { const char *label; const char *id; const char *toast; const char *obj; };
+    const SelAct primaryActs[] = {
+        {"Preencher", "fill_selection_foreground_color", "Preenchido com a cor atual", "nanquimSelFill"},
+    };
+    const SelAct secondaryActs[] = {
+        {"Inverter seleção", "invert_selection", "Seleção invertida", "nanquimSelInvert"},
+        {"Copiar", "edit_copy", "Copiado", "nanquimSelCopy"},
+        {"Colar", "edit_paste", "Colado", "nanquimSelPaste"},
+    };
+    const SelAct endActs[] = {
+        {"Limpar", "clear", "Área limpa", "nanquimSelClear"},
+        {"Soltar", "deselect", "Seleção removida", "nanquimSelDeselect"},
+    };
+    auto addSelBtn = [&](const SelAct &sa) {
+        QAction *a = act(mw, sa.id);
+        if (!a) return;
+        QToolButton *b = new QToolButton(bar);
+        b->setObjectName(QLatin1String(sa.obj));
+        b->setText(i18n(sa.label));
+        b->setToolTip(i18n(sa.label));
+        b->setAutoRaise(true);
+        b->setFocusPolicy(Qt::NoFocus);
+        const QString msg = i18n(sa.toast);
+        QObject::connect(b, &QToolButton::clicked, mw, [mwGuard, a, msg]() {
+            a->trigger();
+            if (mwGuard) showToast(mwGuard, msg);
+        });
+        l->addWidget(b);
+    };
+    for (const SelAct &sa : primaryActs) addSelBtn(sa);
+
+    // Ações secundárias agrupadas em "Mais" para manter a barra enxuta e com alvos de 44 px
+    {
+        QMenu *moreMenu = new QMenu(bar);
+        moreMenu->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral(
+            "QMenu { background: #2e2d29; border: 1px solid #4a4842; border-radius: 12px; padding: 6px; }"
+            "QMenu::item { color: #eeeae0; font-size: 14px; font-weight: 600; padding: 10px 18px; border-radius: 8px; }"
+            "QMenu::item:selected { background: #2a3d38; color: #ffffff; }")));
+        int added = 0;
+        for (const SelAct &sa : secondaryActs) {
+            if (QAction *a = act(mw, sa.id)) {
+                const QString msg = i18n(sa.toast);
+                QAction *mi = moreMenu->addAction(i18n(sa.label));
+                QObject::connect(mi, &QAction::triggered, mw, [mwGuard, a, msg]() {
+                    a->trigger();
+                    if (mwGuard) showToast(mwGuard, msg);
+                });
+                ++added;
+            }
+        }
+        if (added > 0) {
+            QToolButton *moreBtn = new QToolButton(bar);
+            moreBtn->setObjectName(QStringLiteral("nanquimSelMore"));
+            moreBtn->setText(i18n("Mais ▾"));
+            moreBtn->setToolTip(i18n("Inverter, Copiar e Colar"));
+            moreBtn->setAutoRaise(true);
+            moreBtn->setFocusPolicy(Qt::NoFocus);
+            moreBtn->setPopupMode(QToolButton::InstantPopup);
+            moreBtn->setMenu(moreMenu);
+            l->addWidget(moreBtn);
+        }
+    }
+
+    QFrame *div2 = new QFrame(bar);
+    div2->setObjectName(QStringLiteral("nanquimSelDivider"));
+    div2->setFixedSize(1, 24);
+    l->addWidget(div2, 0, Qt::AlignVCenter);
+
+    for (const SelAct &sa : endActs) addSelBtn(sa);
+
+    if (KoToolManager *tm = KoToolManager::instance()) {
+        auto syncModes = [modeButtons, tm]() {
+            const QString active = tm->activeToolId();
+            for (const auto &p : modeButtons) {
+                p.first->setChecked(active == p.second);
+            }
+        };
+        QObject::connect(tm, &KoToolManager::changedTool, bar, [mwGuard, syncModes](KoCanvasController *) {
+            syncModes();
+            if (mwGuard) updateSelectionBar(mwGuard, true);
+        });
+        QTimer::singleShot(0, bar, syncModes);
+    }
+    bar->setProperty("nanquimSelOpen", false);
+    bar->adjustSize();
+    bar->hide();
+}
+
+void applyFocusVisibility(KisMainWindow *mw)
+{
+    const bool on = s_focusMode;
+    setKritaChromeHidden(mw, on || NANQUIM_ESTUDIO);
+    if (QToolBar *top = mw->findChild<QToolBar*>(TOP_ID)) top->setVisible(!on);
+    if (QToolBar *nav = mw->findChild<QToolBar*>(NAV_ID)) nav->setVisible(!on && !s_navCollapsed);
+    if (QWidget *tab = mw->findChild<QWidget*>(QStringLiteral("nanquimExpandTab"))) tab->setVisible(!on && s_navCollapsed);
+    setThumbDockVisible(mw, true);
+    flushLayouts();
+    showFocusBarAnimated(mw, on, true);
+    if (!on && s_navCollapsed) {
+        if (QToolButton *tab = mw->findChild<QToolButton*>(QStringLiteral("nanquimExpandTab"))) positionExpandTab(mw, tab);
+    }
+}
+
+void setFocusMode(KisMainWindow *mw, bool on)
+{
+    if (s_focusMode == on) return;
+    s_focusMode = on;
+    if (on) {
+        if (QDockWidget *dw = hostedDock(mw)) closePanel(mw, dw, false);
+        setBrushPanelVisible(mw, false);
+        if (QFrame *flyout = mw->findChild<QFrame*>(FLYOUT_ID)) flyout->hide();
+        if (QWidget *wheel = mw->findChild<QWidget*>(QStringLiteral("nanquimWheel"))) wheel->hide();
+    }
+    applyFocusVisibility(mw);
+    if (on) showToast(mw, i18n("Modo foco · dois dedos desfazem, três refazem"));
+}
+
+// troca o lado da barra (Configurações → Interface) sem reabrir o app
+void setRailSide(KisMainWindow *mw, bool right)
+{
+    KConfigGroup cfg = KSharedConfig::openConfig()->group("Nanquim");
+    cfg.writeEntry("railSide", right ? QStringLiteral("right") : QStringLiteral("left"));
+    cfg.sync();
+    if (QToolBar *nav = mw->findChild<QToolBar*>(NAV_ID)) {
+        const bool visible = nav->isVisible();
+        mw->removeToolBar(nav);
+        mw->addToolBar(right ? Qt::RightToolBarArea : Qt::LeftToolBarArea, nav);
+        nav->setStyleSheet(navStyle());
+        nav->setVisible(visible);
+        if (QToolButton *collapse = nav->findChild<QToolButton*>(QStringLiteral("nanquimCollapse"))) {
+            collapse->setIcon(designIcon(right ? Svg::FORWARD : Svg::BACK, 20));
+        }
+    }
+    if (QToolButton *tab = mw->findChild<QToolButton*>(QStringLiteral("nanquimExpandTab"))) {
+        tab->setIcon(designIcon(right ? Svg::BACK : Svg::FORWARD, 20));
+        tab->setStyleSheet(expandTabStyle());
+        tab->adjustSize();
+    }
+    // painel aberto vai para o outro lado
+    Q_FOREACH (QDockWidget *dw, mw->dockWidgets()) {
+        if (dw->isVisible() && !dw->isFloating()) {
+            mw->removeDockWidget(dw);
+            mw->addDockWidget(panelArea(), dw);
+            dw->show();
+        }
+    }
+    if (QFrame *flyout = mw->findChild<QFrame*>(FLYOUT_ID)) flyout->hide();
+    flushLayouts();
+    if (QToolButton *tab = mw->findChild<QToolButton*>(QStringLiteral("nanquimExpandTab"))) {
+        positionExpandTab(mw, tab);
+    }
+    placeThumbDock(mw);
+    placeStudio(mw);
+}

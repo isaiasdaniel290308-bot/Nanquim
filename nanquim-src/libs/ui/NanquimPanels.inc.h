@@ -1,0 +1,768 @@
+/*
+ *  SPDX-FileCopyrightText: 2026 Nanquim
+ *
+ *  SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+// ---------------------------------------------------------------------------
+// Painéis (pendência 3): sobrepostos à página, um de cada vez, com alfinete.
+// - solto: flutua do lado oposto ao da barra, sem empurrar a página; fecha com
+//   um toque do dedo fora dele ou 300 ms depois que a caneta levanta da página;
+// - fixado: vira coluna e a página cede espaço (o painel do Krita de sempre);
+// - largura: 320 px em telas largas, 280 px nas médias; só fixa se sobrarem
+//   pelo menos 360 px para a página;
+// - Cor abre como popover de 280 px ao lado da cor atual.
+// ---------------------------------------------------------------------------
+const QString PANEL_HOST_ID = QStringLiteral("nanquimPanelHost");
+const QString COLOR_DOCK_NAME = QStringLiteral("NanquimColorDock");
+const char *SVG_PIN = "<path d='M15 4.5l-4 4-4 1.5-1.5 1.5 7 7 1.5-1.5 1.5-4 4-4M9 15l-4.5 4.5M14.5 4l5.5 5.5'/>";
+const char *SVG_CLOSE = "<path d='M6 6l12 12M18 6L6 18'/>";
+
+const char *PANEL_HOST_STYLE =
+    "QFrame#nanquimPanelHost { background: " NQ_RELEVO3_BG "; border: 1px solid " NQ_RELEVO3_BORDA "; border-radius: 16px; }"
+    "QWidget#nanquimPanelHeader { background: #2e2d29; }"
+    "QWidget#nanquimPanelHeader QLabel { color: #eeeae0; font-size: 16px; font-weight: 700; background: transparent; }"
+    "QWidget#nanquimPanelHeader QToolButton { border: none; border-radius: 10px; padding: 0;"
+    "  min-width: 44px; max-width: 44px; min-height: 44px; max-height: 44px; }"
+    "QWidget#nanquimPanelHeader QToolButton:hover { background: rgba(255,255,255,0.06); }"
+    "QWidget#nanquimPanelHeader QToolButton:pressed { background: #4a4842; }"
+    "QWidget#nanquimPanelHeader QToolButton:checked { background: #2a3d38; }"
+    "QWidget#nanquimPanelHeader QToolButton:disabled { background: transparent; }";
+
+QPointer<NanquimOverlay> s_hostOverlay;
+
+bool isPopoverDock(QDockWidget *dw)
+{
+    return dw && dw->objectName() == COLOR_DOCK_NAME;
+}
+
+// build 60: todos os painéis abrem como pop-up preso ao botão (sem dividir a tela)
+bool isPinned(QDockWidget *dw)
+{
+    Q_UNUSED(dw);
+    return false;
+}
+
+// botão que abriu o pop-up atual (o pop-up abre preso a ele)
+QPointer<QWidget> s_popupAnchor;
+
+void setBrushPanelVisible(KisMainWindow *mw, bool visible);
+bool canvasOnlyActive(KisMainWindow *mw);
+
+// caneta de verdade (S Pen): o toque dela não é dedo. Fechar um pop-up não
+// pode roubar o traço que a caneta estava começando.
+static bool nanquimPenDevice(QTabletEvent *te)
+{
+    switch (te->device()) {
+    case QTabletEvent::Stylus:
+    case QTabletEvent::Airbrush:
+    case QTabletEvent::RotationStylus:
+        return true;
+    default:
+        return false;
+    }
+}
+
+// tamanho que o conteúdo do painel pede, para abrir inteiro (sem cortar à direita)
+QSize popupContentSize(QDockWidget *dw)
+{
+    QWidget *content = dw->widget();
+    QSize want = content ? content->sizeHint() : QSize(280, 360);
+    if (content) {
+        want = want.expandedTo(content->minimumSizeHint());
+        QList<QScrollArea*> areas = content->findChildren<QScrollArea*>();
+        if (QScrollArea *self = qobject_cast<QScrollArea*>(content)) areas.prepend(self);
+        Q_FOREACH (QScrollArea *sa, areas) {
+            if (!sa->widget() || !sa->isVisibleTo(dw)) continue;
+            QWidget *inner = sa->widget();
+            QSize hint = inner->sizeHint().expandedTo(inner->minimumSizeHint());
+            hint += QSize(2 * sa->frameWidth() + sa->verticalScrollBar()->sizeHint().width() + 4, 2 * sa->frameWidth() + 4);
+            // a área de rolagem fica dentro de outras margens do painel
+            const QSize extra = content->sizeHint() - sa->sizeHint();
+            want = want.expandedTo(hint + QSize(qMax(0, extra.width()), qMax(0, extra.height())));
+        }
+    }
+    int header = 0;
+    if (QWidget *title = dw->titleBarWidget()) header = title->sizeHint().height();
+    return QSize(want.width() + 2, want.height() + header + 2);
+}
+
+void storePinned(QDockWidget *dw, bool on)
+{
+    KConfigGroup cfg = KSharedConfig::openConfig()->group("Nanquim");
+    cfg.writeEntry(QStringLiteral("pinned_%1").arg(dw->objectName()).toUtf8().constData(), on);
+}
+
+// faixas de largura da pendência 5
+int panelWidthFor(KisMainWindow *mw)
+{
+    return mw->width() >= 1000 ? 320 : 280;
+}
+
+bool canPin(KisMainWindow *mw)
+{
+    int railWidth = 0;
+    if (QToolBar *nav = mw->findChild<QToolBar*>(QStringLiteral("nanquimTools"))) {
+        if (nav->isVisible()) railWidth = nav->width();
+    }
+    return mw->width() - railWidth - panelWidthFor(mw) >= 360;
+}
+
+QFrame *panelHost(KisMainWindow *mw)
+{
+    QFrame *host = mw->findChild<QFrame*>(PANEL_HOST_ID);
+    if (host) return host;
+    host = new QFrame(mw);
+    host->setObjectName(PANEL_HOST_ID);
+    host->setStyleSheet(NanquimTheme::recolorStyle(QLatin1String(PANEL_HOST_STYLE))
+                        + NanquimTheme::panelTextureRule(QStringLiteral("QFrame#nanquimPanelHost")));
+    QVBoxLayout *l = new QVBoxLayout(host);
+    l->setContentsMargins(1, 1, 1, 1);
+    l->setSpacing(0);
+    host->hide();
+    return host;
+}
+
+QDockWidget *hostedDock(KisMainWindow *mw)
+{
+    QFrame *host = mw->findChild<QFrame*>(PANEL_HOST_ID);
+    if (!host) return nullptr;
+    Q_FOREACH (QDockWidget *dw, host->findChildren<QDockWidget*>(QString(), Qt::FindDirectChildrenOnly)) {
+        return dw;
+    }
+    return nullptr;
+}
+
+bool isRightEdgeDock(QDockWidget *dw)
+{
+    return dw && dw->objectName() == QLatin1String("KisLayerBox");
+}
+
+void placePanelHost(KisMainWindow *mw)
+{
+    QFrame *host = mw->findChild<QFrame*>(PANEL_HOST_ID);
+    QWidget *central = mw->centralWidget();
+    QDockWidget *dw = hostedDock(mw);
+    if (!host || !central || !dw) return;
+    const QRect area(central->mapTo(mw, QPoint(0, 0)), central->size());
+    const int margin = 12;
+    if (isRightEdgeDock(dw)) {
+        // Camadas: sempre exclusivamente na lateral direita da tela (altura cheia),
+        // nunca como pop-up abaixo do botão.
+        int topInset = 0;
+        int bottomInset = 0;
+        if (QScreen *screen = mw->screen()) {
+            const QRect avail = screen->availableGeometry();
+            const int winTop = mw->mapToGlobal(QPoint(0, 0)).y();
+            const int winBottom = mw->mapToGlobal(QPoint(0, mw->height())).y();
+            topInset = qMax(0, avail.top() - winTop);
+            bottomInset = qBound(0, winBottom - (avail.bottom() + 1), 160);
+        }
+        int topY = area.top() + ((canvasOnlyActive(mw) || s_focusMode) ? (topInset + 10) : 8);
+        if (QWidget *fp = mw->findChild<QWidget*>(QStringLiteral("nanquimFocusPanels"))) {
+            if (fp->isVisible()) topY = qMax(topY, fp->geometry().bottom() + 10);
+        }
+        const int bottomY = area.bottom() - bottomInset - 10;
+        const int w = qMin(qMax(300, panelWidthFor(mw)), area.width() - 2 * margin);
+        const int h = qMax(300, bottomY - topY + 1);
+        const int x = area.right() - 8 - w + 1;
+        host->setGeometry(x, topY, w, h);
+        host->raise();
+        return;
+    }
+    QWidget *anchor = s_popupAnchor;
+    const bool anchored = anchor && anchor->isVisible() && anchor->window() == mw
+            && anchor->objectName() != QLatin1String("nanquimSwatch");
+    if (anchored) {
+        // pop-up preso ao botão, do tamanho do conteúdo (até caber na tela)
+        const QSize want = popupContentSize(dw);
+        const int w = qMin(qMax(qMax(280, panelWidthFor(mw)), want.width()), area.width() - 2 * margin);
+        const int h = qMin(qMax(360, want.height()), area.height() - 2 * margin);
+        const QRect a(anchor->mapTo(mw, QPoint(0, 0)), anchor->size());
+        int x, y;
+        const QString pop = anchor->property("nanquimPopup").toString();
+        if (pop == QLatin1String("below")) {
+            // cápsula do topo: abre logo abaixo, alinhado à direita do botão
+            x = a.right() - w + 1;
+            y = a.bottom() + 10;
+        } else if (!pop.isEmpty()) {
+            // coluna ("rail") abre para dentro da página; a faixa de camadas ("strip") também
+            const bool toLeft = pop == QLatin1String("rail") ? railOnRight() : !railOnRight();
+            QWidget *piece = anchor->parentWidget() ? anchor->parentWidget() : anchor;
+            const QRect p(piece->mapTo(mw, QPoint(0, 0)), piece->size());
+            x = toLeft ? p.left() - 12 - w : p.right() + 13;
+            y = p.top();
+        } else if (a.bottom() <= area.top() + 4) {
+            // botão na barra do topo: abre logo abaixo, centrado no botão
+            x = a.center().x() - w / 2;
+            y = area.top() + 8;
+        } else if (a.right() <= area.left() + 4) {
+            x = area.left() + 8;
+            y = a.top();
+        } else if (a.left() >= area.right() - 4) {
+            x = area.right() - 8 - w + 1;
+            y = a.top();
+        } else {
+            // botão sobre a página (dock do polegar): abre ao lado
+            x = railOnRight() ? a.left() - 12 - w : a.right() + 13;
+            y = a.bottom() - h + 1;
+        }
+        x = qBound(area.left() + margin, x, area.right() - margin - w + 1);
+        y = qBound(area.top() + 8, y, area.bottom() - margin - h + 1);
+        host->setGeometry(x, y, w, h);
+    } else if (isPopoverDock(dw)) {
+        // popover de cor ao lado da cor atual, do lado de dentro da página
+        const int w = 280;
+        const int h = qMin(440, area.height() - 2 * margin);
+        int x = railOnRight() ? area.right() - margin - 80 - w : area.left() + margin + 80;
+        int bottom = area.bottom() - 16;
+        if (QWidget *swatch = mw->findChild<QWidget*>(QStringLiteral("nanquimSwatch"))) {
+            if (swatch->isVisible()) {
+                const QRect s(swatch->mapTo(mw, QPoint(0, 0)), swatch->size());
+                x = railOnRight() ? s.left() - 12 - w : s.right() + 13;
+                bottom = s.bottom();
+            }
+        }
+        host->setGeometry(x, qMax(area.top() + margin, bottom - h + 1), w, h);
+    } else {
+        const QSize want = popupContentSize(dw);
+        const int w = qMin(qMax(panelWidthFor(mw), want.width()), area.width() - 2 * margin);
+        const int h = qMin(qMax(360, want.height()), area.height() - 2 * margin);
+        const int x = railOnRight() ? area.left() + margin : area.right() - margin - w + 1;
+        host->setGeometry(x, area.top() + margin, w, h);
+    }
+    host->raise();
+}
+
+// devolve o painel solto para a janela (o Krita guarda e restaura os painéis dela)
+void returnToMainWindow(KisMainWindow *mw, QDockWidget *dw)
+{
+    if (!dw) return;
+    QFrame *host = mw->findChild<QFrame*>(PANEL_HOST_ID);
+    if (host && dw->parentWidget() == host) {
+        host->layout()->removeWidget(dw);
+        dw->hide();
+        host->hide();
+        mw->addDockWidget(panelArea(), dw);
+        dw->hide();
+    }
+}
+
+void dockPinned(KisMainWindow *mw, QDockWidget *dw)
+{
+    const Qt::DockWidgetArea area = panelArea();
+    if (!mw->tabifiedDockWidgets(dw).isEmpty()) {
+        mw->removeDockWidget(dw);
+        mw->addDockWidget(area, dw);
+    }
+    if (dw->isFloating() || mw->dockWidgetArea(dw) != area) {
+        dw->setFloating(false);
+        mw->addDockWidget(area, dw);
+    }
+    const int width = panelWidthFor(mw);
+    dw->setMinimumWidth(width);
+    dw->setMaximumWidth(width);
+    dw->show();
+    dw->raise();
+    flushLayouts();
+    mw->resizeDocks({dw}, {width}, Qt::Horizontal);
+}
+
+class HostContentWatcher : public QObject
+{
+public:
+    HostContentWatcher(KisMainWindow *mw, QObject *parent) : QObject(parent), m_mw(mw) {}
+protected:
+    bool eventFilter(QObject *, QEvent *e) override
+    {
+        if (e->type() == QEvent::LayoutRequest && m_mw && !m_pending) {
+            m_pending = true;
+            QPointer<HostContentWatcher> self(this);
+            QTimer::singleShot(0, this, [self]() {
+                if (!self) return;
+                self->m_pending = false;
+                if (!self->m_mw) return;
+                QFrame *host = self->m_mw->findChild<QFrame*>(PANEL_HOST_ID);
+                if (host && host->isVisible()) placePanelHost(self->m_mw);
+            });
+        }
+        return false;
+    }
+private:
+    QPointer<KisMainWindow> m_mw;
+    bool m_pending = false;
+};
+
+void showHosted(KisMainWindow *mw, QDockWidget *dw, bool animate)
+{
+    QFrame *host = panelHost(mw);
+    if (!dw->property("nanquimContentWatch").toBool() && dw->widget()) {
+        dw->setProperty("nanquimContentWatch", true);
+        HostContentWatcher *watch = new HostContentWatcher(mw, dw);
+        dw->widget()->installEventFilter(watch);
+        Q_FOREACH (QScrollArea *sa, dw->widget()->findChildren<QScrollArea*>()) {
+            if (sa->widget()) sa->widget()->installEventFilter(watch);
+        }
+    }
+    if (dw->parentWidget() != host) {
+        mw->removeDockWidget(dw);
+        dw->setParent(host);
+        dw->setMinimumWidth(0);
+        dw->setMaximumWidth(QWIDGETSIZE_MAX);
+        host->layout()->addWidget(dw);
+    }
+    dw->show();
+    if (QPropertyAnimation *oldAnim = host->findChild<QPropertyAnimation*>(QStringLiteral("nanquimDrawerAnim"), Qt::FindDirectChildrenOnly)) {
+        oldAnim->stop();
+    }
+    const bool wasClosing = host->property("nanquimDrawerClosing").toBool();
+    const QPoint prevPos = host->pos();
+    host->setProperty("nanquimDrawerClosing", false);
+    placePanelHost(mw);
+    const bool rightDrawer = isRightEdgeDock(dw);
+    const bool reduced = reducedMotionEnabled();
+    if (!animate) {
+        host->show();
+        host->raise();
+        return;
+    }
+    if (rightDrawer && !reduced) {
+        // Gaveta de Camadas na direita: anima o próprio host (interrompível, sem grab() síncrono)
+        const QPoint targetPos = host->pos();
+        const int slideDist = qMin(host->width(), 240);
+        const QPoint startPos = (wasClosing && host->isVisible()) ? prevPos : (targetPos + QPoint(slideDist, 0));
+        host->move(startPos);
+        host->show();
+        host->raise();
+        QPropertyAnimation *anim = host->findChild<QPropertyAnimation*>(QStringLiteral("nanquimDrawerAnim"), Qt::FindDirectChildrenOnly);
+        if (!anim) {
+            anim = new QPropertyAnimation(host, "pos", host);
+            anim->setObjectName(QStringLiteral("nanquimDrawerAnim"));
+        }
+        anim->stop();
+        QObject::disconnect(anim, &QPropertyAnimation::finished, nullptr, nullptr);
+        anim->setDuration(200);
+        anim->setStartValue(startPos);
+        anim->setEndValue(targetPos);
+        anim->setEasingCurve(drawerEase());
+        anim->start();
+        return;
+    }
+    // a "foto" do painel desliza para dentro; o painel de verdade aparece no fim
+    host->ensurePolished();
+    if (host->layout()) host->layout()->activate();
+    const QRect geom = host->geometry();
+    const QPixmap shot = lightShot(host->grab());
+    const int direction = rightDrawer ? +1 : ((isPopoverDock(dw) || s_popupAnchor) ? 0 : (railOnRight() ? -1 : +1));
+    const qreal slideDist = rightDrawer ? qMin<qreal>(geom.width(), 240.0) : qreal(SLIDE);
+    // Origem real do popover: nasce do botão-âncora (topo direito no Modo Foco), não da base esquerda
+    QPointF popOrigin(geom.width(), 0.0);
+    if (s_popupAnchor && s_popupAnchor->isVisible()) {
+        const QPoint a = s_popupAnchor->mapTo(mw, s_popupAnchor->rect().center()) - geom.topLeft();
+        popOrigin = QPointF(qBound<qreal>(0.0, a.x(), geom.width()),
+                            qBound<qreal>(0.0, a.y(), geom.height()));
+    } else if (!railOnRight()) {
+        popOrigin = QPointF(0.0, 0.0);
+    }
+    QPointer<QFrame> guard(host);
+    NanquimOverlay *o = new NanquimOverlay(mw, geom, [shot, direction, slideDist, popOrigin, reduced](QPainter &g, const QRect &, qreal p) {
+        g.setOpacity(qBound(0.0, p * 1.4, 1.0));
+        if (reduced) {
+            g.drawPixmap(QPointF(0, 0), shot);
+            return;
+        }
+        if (direction == 0) {
+            const qreal s = 0.95 + 0.05 * p;
+            g.translate(popOrigin);
+            g.scale(s, s);
+            g.translate(-popOrigin);
+            g.drawPixmap(QPointF(0, 0), shot);
+        } else {
+            g.drawPixmap(QPointF(direction * (1.0 - p) * slideDist, 0), shot);
+        }
+    });
+    runOverlay(s_hostOverlay, o, reduced ? 110 : (direction == 0 ? 140 : 165), uiEaseOut(), [guard]() {
+        if (guard) {
+            guard->show();
+            guard->raise();
+        }
+    });
+}
+
+bool panelOpen(KisMainWindow *mw, QDockWidget *dw);
+
+void closePanel(KisMainWindow *mw, QDockWidget *dw, bool animate)
+{
+    if (!panelOpen(mw, dw)) return;
+    s_popupAnchor.clear();   // a âncora é do pop-up aberto; fechou, não sobra
+    QFrame *host = mw->findChild<QFrame*>(PANEL_HOST_ID);
+    const bool wasFocusPinned = host && host->property("nanquimFocusPinned").toBool();
+    if (host) host->setProperty("nanquimFocusPinned", false);
+    if (wasFocusPinned && animate && dw) {
+        KConfigGroup cfg = KSharedConfig::openConfig()->group(QStringLiteral("Nanquim"));
+        const QString nm = dw->objectName();
+        if (nm == QLatin1String("KisLayerBox")) cfg.writeEntry("focusShowLayers", false);
+        else if (nm == COLOR_DOCK_NAME || nm == QLatin1String("ColorSelectorNg")
+                 || nm == QLatin1String("WideGamutColorSelector")) cfg.writeEntry("focusShowColor", false);
+        cfg.sync();
+    }
+    const bool hosted = host && dw->parentWidget() == host;
+    const bool rightDrawer = isRightEdgeDock(dw);
+    const bool reduced = reducedMotionEnabled();
+    if (hosted && rightDrawer && animate && !reduced && host->isVisible()) {
+        // Fechamento interrompível da gaveta de Camadas com drawerEase()
+        host->setProperty("nanquimDrawerClosing", true);
+        syncFocusPanelButtons(mw);
+        QPropertyAnimation *anim = host->findChild<QPropertyAnimation*>(QStringLiteral("nanquimDrawerAnim"), Qt::FindDirectChildrenOnly);
+        if (!anim) {
+            anim = new QPropertyAnimation(host, "pos", host);
+            anim->setObjectName(QStringLiteral("nanquimDrawerAnim"));
+        }
+        anim->stop();
+        QObject::disconnect(anim, &QPropertyAnimation::finished, nullptr, nullptr);
+        const QPoint startPos = host->pos();
+        const QPoint endPos(mw->width() + 8, startPos.y());
+        anim->setDuration(150);
+        anim->setStartValue(startPos);
+        anim->setEndValue(endPos);
+        anim->setEasingCurve(drawerEase());
+        QPointer<KisMainWindow> mwGuard(mw);
+        QPointer<QDockWidget> dwGuard(dw);
+        QPointer<QFrame> hostGuard(host);
+        QObject::connect(anim, &QPropertyAnimation::finished, host, [mwGuard, dwGuard, hostGuard]() {
+            if (!hostGuard || !hostGuard->property("nanquimDrawerClosing").toBool()) return;
+            hostGuard->setProperty("nanquimDrawerClosing", false);
+            if (mwGuard && dwGuard && dwGuard->parentWidget() == hostGuard.data()) {
+                returnToMainWindow(mwGuard, dwGuard);
+            }
+            if (mwGuard) syncFocusPanelButtons(mwGuard);
+        });
+        anim->start();
+        return;
+    }
+    if (host) {
+        host->setProperty("nanquimDrawerClosing", false);
+        if (QPropertyAnimation *anim = host->findChild<QPropertyAnimation*>(QStringLiteral("nanquimDrawerAnim"), Qt::FindDirectChildrenOnly)) {
+            anim->stop();
+        }
+    }
+    QWidget *shown = hosted ? static_cast<QWidget*>(host) : static_cast<QWidget*>(dw);
+    const QRect geom(shown->mapTo(mw, QPoint(0, 0)), shown->size());
+    const QPixmap shot = animate && shown->isVisible() ? lightShot(shown->grab()) : QPixmap();
+    if (hosted) {
+        returnToMainWindow(mw, dw);
+    } else {
+        dw->hide();
+    }
+    syncFocusPanelButtons(mw);
+    if (animate) {
+        if (rightDrawer && !shot.isNull() && !geom.isEmpty()) {
+            const qreal slideDist = qMin<qreal>(geom.width(), 240.0);
+            NanquimOverlay *o = new NanquimOverlay(mw, geom, [shot, slideDist, reduced](QPainter &g, const QRect &, qreal p) {
+                g.setOpacity(qBound(0.0, 1.0 - p, 1.0));
+                g.drawPixmap(reduced ? QPointF(0, 0) : QPointF(p * slideDist, 0), shot);
+            });
+            runOverlay(s_hostOverlay, o, reduced ? 105 : 150, drawerEase());
+            return;
+        }
+        const int direction = hosted ? 0 : (railOnRight() ? -1 : +1);
+        if (direction == 0) {
+            NanquimOverlay *o = new NanquimOverlay(mw, geom, [shot](QPainter &g, const QRect &, qreal p) {
+                g.setOpacity(1.0 - p);
+                g.drawPixmap(QPointF(0, 0), shot);
+            });
+            runOverlay(s_hostOverlay, o, 110, uiEaseOut());
+        } else {
+            animateOut(hosted ? s_hostOverlay : s_panelOverlay, mw, geom, shot, direction);
+        }
+    }
+}
+
+void setPanelPinned(KisMainWindow *mw, QDockWidget *dw, bool pinned);
+
+// aberto de verdade (considera fechando como fechado para permitir reabrir no meio do deslize)
+bool panelOpen(KisMainWindow *mw, QDockWidget *dw)
+{
+    if (!dw) return false;
+    QFrame *host = mw->findChild<QFrame*>(PANEL_HOST_ID);
+    if (host && dw->parentWidget() == host) {
+        if (host->property("nanquimDrawerClosing").toBool()) return false;
+        return !dw->isHidden();
+    }
+    return dw->isVisible();
+}
+
+// cabeçalho do painel: título, alfinete e fechar (no lugar do título do Krita)
+void ensurePanelHeader(KisMainWindow *mw, QDockWidget *dw)
+{
+    if (!dw || isPopoverDock(dw) || dw->property("nanquimHeader").toBool()) return;
+    dw->setProperty("nanquimHeader", true);
+    QWidget *header = new QWidget(dw);
+    header->setObjectName(QStringLiteral("nanquimPanelHeader"));
+    header->setAttribute(Qt::WA_StyledBackground);
+    header->setStyleSheet(NanquimTheme::recolorStyle(QLatin1String(PANEL_HOST_STYLE)));
+    QHBoxLayout *l = new QHBoxLayout(header);
+    l->setContentsMargins(16, 6, 6, 6);
+    l->setSpacing(2);
+    QLabel *title = new QLabel(dw->windowTitle(), header);
+    l->addWidget(title, 1);
+    QObject::connect(dw, &QDockWidget::windowTitleChanged, title, &QLabel::setText);
+    QToolButton *pin = iconButton(header, i18n("Fixar painel"), designIcon(SVG_PIN, 22), true);
+    pin->setObjectName(QStringLiteral("nanquimPin"));
+    pin->setChecked(isPinned(dw));
+    QToolButton *close = iconButton(header, i18n("Fechar"), designIcon(SVG_CLOSE, 22));
+    pin->setVisible(false);   // build 60: pop-ups não se fixam
+    l->addWidget(pin);
+    l->addWidget(close);
+    QPointer<QDockWidget> guard(dw);
+    QObject::connect(pin, &QToolButton::clicked, mw, [mw, guard](bool on) {
+        if (guard) setPanelPinned(mw, guard, on);
+    });
+    QObject::connect(close, &QToolButton::clicked, mw, [mw, guard]() {
+        if (guard) closePanel(mw, guard, true);
+    });
+    dw->setTitleBarWidget(header);
+}
+
+void syncPinButton(KisMainWindow *mw, QDockWidget *dw)
+{
+    if (QToolButton *pin = dw->findChild<QToolButton*>(QStringLiteral("nanquimPin"))) {
+        QSignalBlocker block(pin);
+        pin->setChecked(isPinned(dw));
+        pin->setEnabled(isPinned(dw) || canPin(mw));
+        pin->setToolTip(pin->isEnabled() ? i18n("Fixar painel") : i18n("Sem espaço para fixar nesta largura"));
+    }
+}
+
+void setPanelPinned(KisMainWindow *mw, QDockWidget *dw, bool pinned)
+{
+    if (pinned && !canPin(mw)) pinned = false;
+    storePinned(dw, pinned);
+    if (pinned) {
+        returnToMainWindow(mw, dw);
+        dockPinned(mw, dw);
+    } else {
+        dw->setMinimumWidth(0);
+        dw->setMaximumWidth(QWIDGETSIZE_MAX);
+        showHosted(mw, dw, false);
+    }
+    syncPinButton(mw, dw);
+}
+
+// Toca num painel: abre do lado oposto ao da barra (um de cada vez) ou fecha.
+void togglePanel(KisMainWindow *mw, QDockWidget *dw)
+{
+    if (!dw) {
+        return;
+    }
+    if (panelOpen(mw, dw)) {
+        closePanel(mw, dw, true);
+        return;
+    }
+    setBrushPanelVisible(mw, false);
+    Q_FOREACH (QDockWidget *other, mw->dockWidgets()) {
+        if (other != dw && panelOpen(mw, other)) {
+            closePanel(mw, other, false);
+        }
+    }
+    ensurePanelHeader(mw, dw);
+    syncPinButton(mw, dw);
+    if (isPinned(dw) && canPin(mw)) {
+        dockPinned(mw, dw);
+        animateIn(s_panelOverlay, mw, dw, railOnRight() ? -1 : +1, dw->palette().color(QPalette::Window));
+    } else {
+        showHosted(mw, dw, true);
+    }
+}
+
+// abre (ou fecha) o painel preso ao botão que foi tocado
+void togglePanelFrom(KisMainWindow *mw, QDockWidget *dw, QWidget *anchor)
+{
+    if (dw && !panelOpen(mw, dw)) s_popupAnchor = anchor;
+    togglePanel(mw, dw);
+}
+
+// Pop-up fecha com um toque fora dele. Na página, o toque só fecha: não vira
+// traço nem move a tela. No botão que abriu, o próprio botão fecha.
+const QString BRUSH_PANEL_ID_EARLY = QStringLiteral("nanquimBrushPanel");
+
+class PanelCloser : public QObject
+{
+public:
+    explicit PanelCloser(KisMainWindow *mw) : QObject(mw), m_mw(mw) {}
+protected:
+    bool eventFilter(QObject *, QEvent *e) override
+    {
+        const QEvent::Type t = e->type();
+        // o app dormiu no meio do gesto: não engolir o desenho ao voltar
+        if (t == QEvent::ApplicationStateChange) m_eating = false;
+        const bool isMouse = t == QEvent::MouseButtonPress || t == QEvent::MouseMove
+                || t == QEvent::MouseButtonRelease || t == QEvent::MouseButtonDblClick;
+        if (m_eating) {
+            // segurança: se a solta se perder (caneta saiu de proximidade, driver
+            // engoliu o evento), o "comer" tem que acabar sozinho
+            if (t == QEvent::TabletLeaveProximity
+                    || (m_eatStart.isValid() && m_eatStart.elapsed() > 2500)) {
+                m_eating = false;
+            } else if (t == QEvent::TabletMove || t == QEvent::TouchUpdate || t == QEvent::TabletPress
+                    || t == QEvent::TabletRelease || t == QEvent::TouchEnd || t == QEvent::TouchCancel
+                    || isMouse) {
+                e->accept();
+                if (t == QEvent::TabletRelease || t == QEvent::TouchEnd || t == QEvent::TouchCancel
+                        || t == QEvent::MouseButtonRelease) {
+                    m_eating = false;
+                    m_grace.start();   // o Qt pode gerar um clique do mouse depois da caneta
+                }
+                return true;
+            }
+        } else if (isMouse && m_grace.isValid() && m_grace.elapsed() < 300) {
+            e->accept();
+            return true;
+        }
+        if (t != QEvent::TabletPress && t != QEvent::TouchBegin && t != QEvent::MouseButtonPress) {
+            return false;
+        }
+        if (!m_mw || QApplication::activePopupWidget() || QApplication::activeModalWidget()) return false;
+        QFrame *host = this->host();
+        QFrame *brushes = this->brushes();
+        QFrame *sizeBox = this->sizeBox();
+        QToolButton *sizeBtn = this->sizeButton();
+        const bool sizeOpen = sizeBox && sizeBtn && sizeBox->isVisible()
+                && sizeBox->property("nanquimOpen").toBool();
+        // só conta pop-up ABERTO: os painéis existem sempre, escondidos; sem este
+        // teste todo toque na página era engolido (build 69: nada abria)
+        const bool focusPinned = host && host->property("nanquimFocusPinned").toBool()
+                && (canvasOnlyActive(m_mw) || s_focusMode);
+        const bool hostOpen = host && host->isVisible() && !focusPinned;
+        const bool brushesOpen = brushes && brushes->isVisible();
+        if (!hostOpen && !brushesOpen && !sizeOpen) return false;
+
+        QPoint global;
+        if (t == QEvent::TabletPress) {
+            global = static_cast<QTabletEvent*>(e)->globalPos();
+        } else if (t == QEvent::MouseButtonPress) {
+            global = static_cast<QMouseEvent*>(e)->globalPos();
+        } else {
+            const auto points = static_cast<QTouchEvent*>(e)->touchPoints();
+            if (points.isEmpty()) return false;
+            global = points.first().screenPos().toPoint();
+        }
+        const auto containsW = [](const QWidget *w, const QPoint &g) {
+            return w && QRect(w->mapToGlobal(QPoint(0, 0)), w->size()).contains(g);
+        };
+        // toque dentro de um dos pop-ups abertos: nenhum fecha por aqui
+        if ((hostOpen && containsW(host, global)) || (brushesOpen && containsW(brushes, global))
+                || (sizeOpen && containsW(sizeBox, global))) {
+            return false;
+        }
+        if (s_popupAnchor && s_popupAnchor->isVisible() && containsW(s_popupAnchor.data(), global)) {
+            return false;   // o botão que abriu fecha sozinho
+        }
+        QWidget *under = qApp->widgetAt(global);
+        if (under && under->window() != m_mw) return false;   // menus e janelas do próprio painel
+        // fecha todos os de uma vez (um toque, tudo some): coluna de tamanho,
+        // janela de pincéis e pop-up hospedeiro
+        if (sizeOpen) sizeBtn->click();
+        if (brushesOpen) setBrushPanelVisible(m_mw, false);
+        if (hostOpen) {
+            if (QDockWidget *dw = hostedDock(m_mw)) closePanel(m_mw, dw, true);
+        }
+        if (!onPage(global)) return false;   // outro botão: fecha e deixa o toque seguir
+        if (t == QEvent::TabletPress && nanquimPenDevice(static_cast<QTabletEvent*>(e))) {
+            return false;   // caneta desenha: fechar não rouba o traço
+        }
+        m_eating = true;
+        m_eatStart.start();
+        m_grace.invalidate();
+        e->accept();
+        return true;
+    }
+private:
+    bool onPage(const QPoint &global) const
+    {
+        QWidget *central = m_mw->centralWidget();
+        if (!central) return false;
+        const QRect page(central->mapToGlobal(QPoint(0, 0)), central->size());
+        if (!page.contains(global)) return false;
+        for (const char *id : {"nanquimStudioTitle", "nanquimStudioTools", "nanquimStudioRail",
+                               "nanquimStudioLayers", "nanquimStudioPages",
+                               "nanquimThumbDock", "nanquimSwatch", "nanquimExpandTab", "nanquimToolsFlyout",
+                               "nanquimQuickColors", "nanquimFocusBar", "nanquimFocusFile", "nanquimFocusBrush",
+                               "nanquimFocusPanels", "nanquimFocusExit",
+                               "nanquimFocusSize", "nanquimFocusSizeButton", "nanquimSelectionBar",
+                               "nanquimSubView", "nanquimActionRuler"}) {
+            if (QWidget *w = m_mw->findChild<QWidget*>(QLatin1String(id), Qt::FindDirectChildrenOnly)) {
+                if (w->isVisible() && QRect(w->mapToGlobal(QPoint(0, 0)), w->size()).contains(global)) return false;
+            }
+        }
+        return true;
+    }
+    // os pop-ups vivem enquanto a janela: procurados uma vez (o QPointer
+    // se esvazia sozinho se um deles morrer), não a cada toque na tela
+    QFrame *host()
+    {
+        if (m_mw && !m_host) m_host = m_mw->findChild<QFrame*>(PANEL_HOST_ID);
+        return m_host;
+    }
+    QFrame *brushes()
+    {
+        if (m_mw && !m_brushes) m_brushes = m_mw->findChild<QFrame*>(BRUSH_PANEL_ID_EARLY);
+        return m_brushes;
+    }
+    QFrame *sizeBox()
+    {
+        if (m_mw && !m_sizeBox) m_sizeBox = m_mw->findChild<QFrame*>(QStringLiteral("nanquimFocusSize"));
+        return m_sizeBox;
+    }
+    QToolButton *sizeButton()
+    {
+        if (m_mw && !m_sizeBtn) m_sizeBtn = m_mw->findChild<QToolButton*>(QStringLiteral("nanquimFocusSizeButton"));
+        return m_sizeBtn;
+    }
+    QPointer<KisMainWindow> m_mw;
+    QPointer<QFrame> m_host;
+    QPointer<QFrame> m_brushes;
+    QPointer<QFrame> m_sizeBox;
+    QPointer<QToolButton> m_sizeBtn;
+    bool m_eating = false;
+    QElapsedTimer m_grace;
+    QElapsedTimer m_eatStart;
+};
+
+// segue a área de desenho (rotação, janela dividida, barra recolhida)
+// coalescendo múltiplos LayoutRequests no mesmo quadro em 1 único reposicionamento
+class PanelHostWatcher : public QObject
+{
+public:
+    explicit PanelHostWatcher(KisMainWindow *mw) : QObject(mw), m_mw(mw)
+    {
+        m_relayout.setSingleShot(true);
+        m_relayout.setInterval(0);
+        QPointer<KisMainWindow> guard(mw);
+        QObject::connect(&m_relayout, &QTimer::timeout, mw, [guard]() {
+            if (!guard) return;
+            QFrame *host = guard->findChild<QFrame*>(PANEL_HOST_ID, Qt::FindDirectChildrenOnly);
+            if (host && host->isVisible()) placePanelHost(guard);
+            // fixado sem espaço (janela estreitou): volta a ser solto
+            Q_FOREACH (QDockWidget *dw, guard->dockWidgets()) {
+                if (dw->isVisible() && isPinned(dw) && dw->parentWidget() == guard && !canPin(guard)
+                        && dw->property("nanquimHeader").toBool()) {
+                    dw->setMinimumWidth(0);
+                    dw->setMaximumWidth(QWIDGETSIZE_MAX);
+                    showHosted(guard, dw, false);
+                }
+            }
+        });
+    }
+protected:
+    bool eventFilter(QObject *o, QEvent *e) override
+    {
+        if (m_mw && o == m_mw && (e->type() == QEvent::Resize || e->type() == QEvent::LayoutRequest)) {
+            if (!m_relayout.isActive()) m_relayout.start();
+        }
+        return false;
+    }
+private:
+    QPointer<KisMainWindow> m_mw;
+    QTimer m_relayout;
+};
