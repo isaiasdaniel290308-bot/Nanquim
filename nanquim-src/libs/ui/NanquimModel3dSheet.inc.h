@@ -61,6 +61,13 @@ void showModel3dStudioSheet(KisMainWindow *mw)
         vp->update();
     });
     camBar->addWidget(chkHandles);
+    QCheckBox *chkGuides = new QCheckBox(i18n("Guias"), d);
+    chkGuides->setChecked(false);
+    QObject::connect(chkGuides, &QCheckBox::toggled, d, [vp](bool on) {
+        vp->showGuides = on;
+        vp->update();
+    });
+    camBar->addWidget(chkGuides);
     leftCol->addLayout(camBar);
     body->addLayout(leftCol, 1);
 
@@ -478,6 +485,36 @@ void showModel3dStudioSheet(KisMainWindow *mw)
         lensRow->addWidget(slLens, 1);
         lensRow->addWidget(vlLens);
         l->addLayout(lensRow);
+
+        // Guias de anatomia: liga/desliga por grupo (o botão "Guias" embaixo do visor mostra ou esconde todas)
+        l->addWidget(nqDivider(host));
+        l->addWidget(nqLabel(i18n("Guias de anatomia"), "nqItem", host));
+        QLabel *gtip = nqLabel(i18n("Ligue \"Guias\" embaixo do visor. Elas acompanham a pose, os sliders de proporção e a câmera."), "nqSmall", host);
+        gtip->setWordWrap(true);
+        l->addWidget(gtip);
+        const struct { const char *label; int flag; } guideItems[] = {
+            {"Linha de ação", NanquimModel3d::GuideAction},
+            {"Volumes: crânio, caixa torácica e pelve", NanquimModel3d::GuideVolumes},
+            {"Inclinação de ombros e quadril", NanquimModel3d::GuideTilt},
+            {"Eixos dos membros e articulações", NanquimModel3d::GuideSkeleton},
+            {"Régua de proporção em cabeças", NanquimModel3d::GuideRuler},
+            {"Rosto (Loomis) no busto", NanquimModel3d::GuideFace},
+        };
+        for (const auto &gi : guideItems) {
+            QCheckBox *cb = new QCheckBox(i18n(gi.label), host);
+            cb->setChecked(vp->guideFlags & gi.flag);
+            const int flag = gi.flag;
+            QObject::connect(cb, &QCheckBox::toggled, d, [vp, flag, chkGuides](bool on) {
+                vp->guideFlags = on ? (vp->guideFlags | flag) : (vp->guideFlags & ~flag);
+                if (on && !chkGuides->isChecked()) chkGuides->setChecked(true);
+                vp->update();
+            });
+            l->addWidget(cb);
+        }
+        QCheckBox *chkGuideDraft = new QCheckBox(i18n("Incluir as guias no rascunho azul"), host);
+        chkGuideDraft->setChecked(false);
+        QObject::connect(chkGuideDraft, &QCheckBox::toggled, d, [vp](bool on) { vp->guidesInDraft = on; });
+        l->addWidget(chkGuideDraft);
         l->addStretch(1);
     }
 
