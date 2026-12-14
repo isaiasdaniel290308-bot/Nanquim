@@ -481,7 +481,8 @@ void showModel3dStudioSheet(KisMainWindow *mw)
                 axBox[k]->setVisible(!locked);
                 if (locked) continue;
                 const int v = qRound(vp->pose.joint[j][k]);
-                axName[k]->setText(QStringLiteral("<span style='color:%1'>●</span> %2")
+                // quadradinho na cor do eixo (o ● não existe na fonte do app no Android)
+                axName[k]->setText(QStringLiteral("<span style='background-color:%1'>&nbsp;&nbsp;</span>&nbsp; %2")
                                    .arg(QLatin1String(kAxisHex[k]), i18n(ji.axis[k]).toHtmlEscaped()));
                 axVal[k]->setText(QStringLiteral("%1°").arg(v));
                 const QSignalBlocker block(axSl[k].data());
@@ -700,7 +701,7 @@ void showModel3dStudioSheet(KisMainWindow *mw)
 
         QHBoxLayout *poseActs = new QHBoxLayout();
         poseActs->setSpacing(6);
-        QPushButton *mirBtn = nqButton(i18n("Espelhar pose ⇄"), poseTabWidget);
+        QPushButton *mirBtn = nqButton(i18n("Espelhar pose"), poseTabWidget);
         QPushButton *rstBtn = nqButton(i18n("Zerar pose"), poseTabWidget);
         mirBtn->setStyleSheet(QStringLiteral("min-height: 36px; font-size: 12px;"));
         rstBtn->setStyleSheet(QStringLiteral("min-height: 36px; font-size: 12px;"));
@@ -729,7 +730,7 @@ void showModel3dStudioSheet(KisMainWindow *mw)
         handHdr->setSpacing(6);
         handHdr->addWidget(nqLabel(i18n("Controle das mãos"), "nqItem", poseTabWidget));
         handHdr->addStretch(1);
-        QPushButton *copyHandBtn = nqButton(i18n("Copiar p/ outra ⇄"), poseTabWidget);
+        QPushButton *copyHandBtn = nqButton(i18n("Copiar p/ outra mão"), poseTabWidget);
         copyHandBtn->setStyleSheet(QStringLiteral("padding: 0 8px; min-height: 30px; font-size: 11px;"));
         handHdr->addWidget(copyHandBtn);
         l->addLayout(handHdr);

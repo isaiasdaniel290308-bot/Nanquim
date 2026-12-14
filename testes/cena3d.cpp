@@ -188,6 +188,49 @@ int main(int argc, char **argv)
         failures += bad;
     }
 
+    // ---- 2b. Subir ou descer um objeto leva junto TODA a geometria (faces, arestas e detalhes).
+    // Os prédios do skyline do Rooftop/Terraço têm base a -10 m; as janelas deles flutuavam
+    // 10 m acima do telhado porque a fachada usava altura do mundo no lugar da altura local.
+    std::printf("\n== 2b. Geometria acompanha a altura do objeto (base a -10 m) ==\n");
+    {
+        int wrong = 0;
+        for (int kind = 0; kind <= 19; ++kind) {
+            for (int var = 0; var < 8; ++var) {
+                for (int extra = 0; extra < 6; ++extra) {
+                    const SceneObject o = makeObj(ObjectKind(kind), QStringLiteral("t"), 1.0, 0.0, 2.0, 4.0, 12.0, 5.0, 25.0, var, 4, extra);
+                    SceneObject o2 = o;
+                    o2.y = -10.0;
+                    SceneGeometryCache a, b;
+                    a.ensureBuilt(QVector<SceneObject>{o});
+                    b.ensureBuilt(QVector<SceneObject>{o2});
+                    double worst = 0.0;
+                    auto off = [](const Vec3 &p, const Vec3 &q) {
+                        return std::abs(q.x - p.x) + std::abs(q.y - p.y + 10.0) + std::abs(q.z - p.z);
+                    };
+                    if (a.faces.size() != b.faces.size() || a.edges.size() != b.edges.size()) {
+                        worst = 99.0;
+                    } else {
+                        for (int i = 0; i < a.faces.size(); ++i) {
+                            for (int k = 0; k < a.faces[i].verts.size(); ++k)
+                                worst = qMax(worst, off(a.faces[i].verts[k], b.faces[i].verts[k]));
+                            for (int k = 0; k < a.faces[i].details.size(); ++k) {
+                                worst = qMax(worst, off(a.faces[i].details[k].a, b.faces[i].details[k].a));
+                                worst = qMax(worst, off(a.faces[i].details[k].b, b.faces[i].details[k].b));
+                            }
+                        }
+                        for (int i = 0; i < a.edges.size(); ++i) worst = qMax(worst, off(a.edges[i].a, b.edges[i].a));
+                    }
+                    if (worst > 1e-6) {
+                        if (wrong < 8) std::printf("  FALHOU tipo %d, variante %d, extra %d: erro de %.2f m\n", kind, var, extra, worst);
+                        ++wrong;
+                    }
+                }
+            }
+        }
+        std::printf("  %d combinações de tipo/variante fora do lugar\n", wrong);
+        if (wrong) ++failures;
+    }
+
     // ---- 3. Fumaça do paintScene
     std::printf("\n== 3. paintScene em todos os presets (prévia e rascunho) ==\n");
     QImage img(1000, 750, QImage::Format_ARGB32_Premultiplied);

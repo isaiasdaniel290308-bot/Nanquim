@@ -85,7 +85,7 @@ public:
         m_btnMove = makeActionBtn(QStringLiteral("Mover"), QStringLiteral("Arrastar a posição da régua na página"), true);
         m_btnClear = makeActionBtn(QStringLiteral("Limpar"), QStringLiteral("Remove a régua da página"), false);
         m_btnClose = new QToolButton(this);
-        m_btnClose->setText(QStringLiteral("✕"));
+        m_btnClose->setText(QStringLiteral("×"));
         m_btnClose->setToolTip(QStringLiteral("Fechar barra da régua"));
         m_btnClose->setFocusPolicy(Qt::NoFocus);
 
