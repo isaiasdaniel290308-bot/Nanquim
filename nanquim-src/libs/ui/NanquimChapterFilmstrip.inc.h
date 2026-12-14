@@ -107,9 +107,31 @@ void toggleFilmstripDrawer(KisMainWindow *mw)
                     break;
                 }
             }
-            const QString dot = st == 2 ? QStringLiteral("● ") : st == 1 ? QStringLiteral("◐ ") : QStringLiteral("○ ");
             QString baseName = QFileInfo(pagePath).completeBaseName();
-            QPushButton *btn = new QPushButton(QStringLiteral("%1%2. %3").arg(dot).arg(i + 1).arg(baseName), stripHost);
+            QPushButton *btn = new QPushButton(QStringLiteral("%1. %2").arg(i + 1).arg(baseName), stripHost);
+            // Estado da página como bolinha desenhada (cheia = pronta, meia = em andamento,
+            // vazia = a fazer): os símbolos ● ◐ ○ não existem na fonte do app no Android
+            {
+                const qreal dpr = btn->devicePixelRatioF();
+                QPixmap dotPm(QSize(12, 12) * dpr);
+                dotPm.setDevicePixelRatio(dpr);
+                dotPm.fill(Qt::transparent);
+                QPainter dp(&dotPm);
+                dp.setRenderHint(QPainter::Antialiasing);
+                const QColor dc = NanquimTheme::palette().text;
+                const QRectF r(1.5, 1.5, 9.0, 9.0);
+                dp.setPen(QPen(dc, 1.4));
+                dp.setBrush(st == 2 ? QBrush(dc) : QBrush(Qt::NoBrush));
+                dp.drawEllipse(r);
+                if (st == 1) {
+                    dp.setPen(Qt::NoPen);
+                    dp.setBrush(dc);
+                    dp.drawPie(r, 90 * 16, 180 * 16);
+                }
+                dp.end();
+                btn->setIcon(QIcon(dotPm));
+                btn->setIconSize(QSize(12, 12));
+            }
             btn->setProperty("class", QStringLiteral("nanquimStripPage"));
             btn->setCheckable(true);
             btn->setChecked(pagePath == curPath);
@@ -200,7 +222,7 @@ void buildTopBar(KisMainWindow *mw)
     QVBoxLayout *tl = new QVBoxLayout(titleBox);
     tl->setContentsMargins(8, 0, 8, 0);
     tl->setSpacing(0);
-    QLabel *title = new QLabel(QStringLiteral("NANQUIM ▾"), titleBox);
+    QLabel *title = new QLabel(QStringLiteral("NANQUIM"), titleBox);
     title->setObjectName(QStringLiteral("nanquimTitle"));
     title->setAttribute(Qt::WA_TransparentForMouseEvents, true);
     QLabel *info = new QLabel(titleBox);

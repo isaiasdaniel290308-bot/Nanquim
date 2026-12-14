@@ -239,7 +239,7 @@ void buildSelectionBar(KisMainWindow *mw)
         if (added > 0) {
             QToolButton *moreBtn = new QToolButton(bar);
             moreBtn->setObjectName(QStringLiteral("nanquimSelMore"));
-            moreBtn->setText(i18n("Mais ▾"));
+            moreBtn->setText(i18n("Mais…")); // (o ▾ não existe na fonte do app no Android)
             moreBtn->setToolTip(i18n("Inverter, Copiar e Colar"));
             moreBtn->setAutoRaise(true);
             moreBtn->setFocusPolicy(Qt::NoFocus);

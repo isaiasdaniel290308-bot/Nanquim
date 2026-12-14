@@ -621,7 +621,7 @@ QWidget *buildCommunityPage(KisMainWindow *mw, QWidget *parent)
             b->setText(i18n("Instalando %1%", st->progress.value(id)));
         } else if (st->installed.contains(id)) {
             b->setEnabled(false);
-            b->setText(i18n("Instalado ✓"));
+            b->setText(i18n("Instalado"));
         } else {
             b->setEnabled(true);
             b->setText(st->failed.contains(id) ? i18n("Tentar de novo") : i18n("Instalar"));

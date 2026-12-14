@@ -110,7 +110,7 @@ void showScene3dSheet(KisMainWindow *mw)
     rightCol->addLayout(chipRow(d, tabGroup, {
         i18n("Bloco"),
         i18n("Cena"),
-        i18n("Câmera & Luz")
+        i18n("Câmera e Luz")
     }, 0));
 
     QStackedWidget *tabStack = new QStackedWidget(d);
@@ -424,8 +424,8 @@ void showScene3dSheet(KisMainWindow *mw)
 
     QSlider *slHeadYaw = nullptr, *slHeadPitch = nullptr, *slArmRaise = nullptr;
     QLabel *vlHeadYaw = nullptr, *vlHeadPitch = nullptr, *vlArmRaise = nullptr;
-    makeSliderRow(humanBox, humLay, i18n("Cabeça ⇄"), -60, 60,  QStringLiteral("0°"), QStringLiteral("°"), 0.0, slHeadYaw, vlHeadYaw);
-    makeSliderRow(humanBox, humLay, i18n("Cabeça ⇅"), -35, 35,  QStringLiteral("0°"), QStringLiteral("°"), 0.0, slHeadPitch, vlHeadPitch);
+    makeSliderRow(humanBox, humLay, i18n("Virar cabeça"), -60, 60,  QStringLiteral("0°"), QStringLiteral("°"), 0.0, slHeadYaw, vlHeadYaw);
+    makeSliderRow(humanBox, humLay, i18n("Acenar cabeça"), -35, 35,  QStringLiteral("0°"), QStringLiteral("°"), 0.0, slHeadPitch, vlHeadPitch);
     makeSliderRow(humanBox, humLay, i18n("Braços"),     0, 140, QStringLiteral("0°"), QStringLiteral("°"), 0.0, slArmRaise, vlArmRaise);
     blkLay->addWidget(humanBox);
 

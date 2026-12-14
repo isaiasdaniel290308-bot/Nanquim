@@ -348,7 +348,7 @@ public:
         m_countLbl->setAttribute(Qt::WA_TransparentForMouseEvents, true);
         m_nextBtn = makeMiniBtn(QStringLiteral("›"), QStringLiteral("Próxima imagem"));
         m_minBtn  = makeMiniBtn(QStringLiteral("—"), QStringLiteral("Minimizar / expandir janela"));
-        m_closeBtn = makeMiniBtn(QStringLiteral("✕"), QStringLiteral("Fechar janela de referência"));
+        m_closeBtn = makeMiniBtn(QStringLiteral("×"), QStringLiteral("Fechar janela de referência"));
 
         head->addWidget(m_prevBtn);
         head->addWidget(m_countLbl);
@@ -374,7 +374,7 @@ public:
         m_panBtn  = makePillBtn(QStringLiteral("Mover"), QStringLiteral("Arraste com 1 dedo para mover a imagem"), true);
         m_pickBtn->setChecked(true);
 
-        m_mirrorBtn = makePillBtn(QStringLiteral("⇄"), QStringLiteral("Espelhar horizontalmente"), true);
+        m_mirrorBtn = makePillBtn(QStringLiteral("↔"), QStringLiteral("Espelhar horizontalmente"), true);
         m_grayBtn   = makePillBtn(QStringLiteral("P&B"), QStringLiteral("Ver referência em preto e branco (valores)"), true);
         m_fitBtn    = makePillBtn(QStringLiteral("1:1"), QStringLiteral("Centralizar e encaixar imagem"), false);
         m_addBtn    = makePillBtn(QStringLiteral("+"), QStringLiteral("Adicionar imagem de referência"), false);
@@ -506,7 +506,7 @@ public:
         if (min) {
             m_expandedSize = size();
             m_body->hide();
-            m_minBtn->setText(QStringLiteral("▾"));
+            m_minBtn->setText(QStringLiteral("−"));
             setFixedSize(236, 48);
         } else {
             setMinimumSize(236, 220);

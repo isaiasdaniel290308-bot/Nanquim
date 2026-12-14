@@ -791,8 +791,11 @@ inline void buildObjectGeometry(const SceneObject &obj, int idx,
         auto decoratePlanarFace = [&](int faceIndex, const Vec3 &originCenter, const Vec3 &uAxis, const Vec3 &outNorm,
                                       double spanW, double yBase, int nFl, double flH, bool allowStorefront, int facadeStyle) {
             if (nFl <= 0 || spanW < 0.8) return;
+            // yVal é altura local (como yBase); originCenter já está na altura do mundo de yBase.
+            // (Antes subtraía originCenter.y: com o prédio fora do chão, como o skyline do Rooftop
+            // com base a -10 m, janelas e andares flutuavam 10 m acima do telhado.)
             auto pt = [&](double u, double yVal) -> Vec3 {
-                return originCenter + uAxis * u + Vec3(0.0, yVal - originCenter.y, 0.0) + outNorm * 0.014;
+                return originCenter + uAxis * u + Vec3(0.0, yVal - yBase, 0.0) + outNorm * 0.014;
             };
 
             const double margin = qMin(0.32, spanW * 0.06);
@@ -2670,8 +2673,13 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
                     emitCastShadows();
                     shadowsDrawn = true;
                 }
-                const bool isSel = (!opt.draftStamp && df.objIndex == opt.selectedIndex);
+                const bool isSelObj = (!opt.draftStamp && df.objIndex == opt.selectedIndex);
                 const Face3D &srcFace = allFaces[df.faceIndex];
+                // Piso, calçada ou asfalto selecionado: só o contorno da face de cima. Tingir uma laje
+                // que ocupa a cena inteira e pintar a borda fina dela virava uma faixa colorida enorme
+                // (com o destaque vermelho, igual ao eixo X).
+                const bool isSel = isSelObj && (!df.groundSlab || srcFace.normal.y > 0.7);
+                const bool tintSel = isSelObj && !df.groundSlab;
                 const double depthW = qBound(0.56, 1.18 - df.styleDepth * 0.013, 1.15);
                 const double fogT   = qBound(0.0, (df.styleDepth - 14.0) / 48.0, 0.46);
                 // Pedaços de uma face subdividida: preenchimento sem antialias para não surgir fresta entre eles
@@ -2696,7 +2704,7 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
                     if (fogT > 0.01) {
                         fill = NanquimTheme::mixColor(fill, skyHaze, fogT);
                     }
-                    if (isSel) {
+                    if (tintSel) {
                         fill = NanquimTheme::mixColor(fill, selCol, 0.28);
                     }
                     g.setPen(Qt::NoPen);
@@ -2782,7 +2790,7 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
                             if (ds.subtle && df.styleDepth > subtleCutDepth) continue;
                             QPointF s0, s1;
                             if (!pf.clipSegment(ds.a, ds.b, s0, s1)) continue;
-                            if (!opt.draftStamp && !isSel && ds.bright) {
+                            if (!opt.draftStamp && !tintSel && ds.bright) {
                                 batchBright.push_back(QLineF(s0, s1));
                             } else if (ds.subtle) {
                                 batchSubtle.push_back(QLineF(s0, s1));
@@ -2791,14 +2799,14 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
                             }
                         }
                         if (!batchMain.isEmpty()) {
-                            QColor dc = isSel ? selCol : blueMain;
-                            if (!isSel && fogT > 0.05) dc.setAlpha(qRound(dc.alpha() * (1.0 - fogT * 0.46)));
+                            QColor dc = tintSel ? selCol : blueMain;
+                            if (!tintSel && fogT > 0.05) dc.setAlpha(qRound(dc.alpha() * (1.0 - fogT * 0.46)));
                             g.setPen(QPen(dc, 1.25 * depthW * strokeScale, Qt::SolidLine, Qt::RoundCap));
                             g.drawLines(batchMain.constData(), batchMain.size());
                         }
                         if (!batchSubtle.isEmpty()) {
-                            QColor dc = isSel ? selCol : blueSub;
-                            if (!isSel && fogT > 0.05) dc.setAlpha(qRound(dc.alpha() * (1.0 - fogT * 0.46)));
+                            QColor dc = tintSel ? selCol : blueSub;
+                            if (!tintSel && fogT > 0.05) dc.setAlpha(qRound(dc.alpha() * (1.0 - fogT * 0.46)));
                             g.setPen(QPen(dc, 0.85 * depthW * strokeScale, Qt::SolidLine, Qt::RoundCap));
                             g.drawLines(batchSubtle.constData(), batchSubtle.size());
                         }
@@ -2810,7 +2818,7 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
                         for (const DetailSeg &ds : dets) {
                             if (ds.subtle && df.styleDepth > subtleCutDepth) continue;
                             QColor dc;
-                            if (isSel) {
+                            if (tintSel) {
                                 dc = selCol;
                             } else if (!opt.draftStamp && ds.bright) {
                                 dc = QColor(0xf4, 0xf2, 0xea, 225);
@@ -3900,13 +3908,26 @@ protected:
                 gf.setPixelSize(10);
                 gf.setWeight(QFont::Bold);
                 g.setFont(gf);
-                g.setPen(Qt::white);
-                g.drawText(QRectF(b.x() - 10, b.y() - 10, 20, 20), Qt::AlignCenter, lbl);
+                if (id == GizmoRotY) {
+                    // Seta de girar desenhada: o símbolo ↻ não existe na fonte do app no Android (virava ▯)
+                    const double r = rad * 0.48;
+                    g.setPen(QPen(Qt::white, 1.6, Qt::SolidLine, Qt::RoundCap));
+                    g.setBrush(Qt::NoBrush);
+                    g.drawArc(QRectF(b.x() - r, b.y() - r, 2 * r, 2 * r), 60 * 16, 270 * 16);
+                    const double ang = qDegreesToRadians(60.0);
+                    const QPointF tip(b.x() + r * std::cos(ang), b.y() - r * std::sin(ang));
+                    g.setPen(Qt::NoPen);
+                    g.setBrush(Qt::white);
+                    g.drawPolygon(QPolygonF({tip + QPointF(-3.2, -2.2), tip + QPointF(2.6, -0.6), tip + QPointF(-0.4, 3.2)}));
+                } else {
+                    g.setPen(Qt::white);
+                    g.drawText(QRectF(b.x() - 10, b.y() - 10, 20, 20), Qt::AlignCenter, lbl);
+                }
             };
             drawHandle(gp.origin, gp.tipX, QColor(0xd9, 0x4b, 0x4b), QStringLiteral("X"), GizmoMoveX);
             drawHandle(gp.origin, gp.tipZ, QColor(0x3a, 0x7c, 0xd9), QStringLiteral("Z"), GizmoMoveZ);
             drawHandle(gp.origin, gp.tipY, QColor(0x2e, 0x9b, 0x67), QStringLiteral("Y"), GizmoMoveY);
-            drawHandle(gp.origin, gp.tipR, QColor(0x8e, 0x5c, 0xd6), QStringLiteral("↻"), GizmoRotY);
+            drawHandle(gp.origin, gp.tipR, QColor(0x8e, 0x5c, 0xd6), QString(), GizmoRotY); // seta desenhada no drawHandle
             drawHandle(gp.origin, gp.tipH, QColor(0xe6, 0x9a, 0x24), QStringLiteral("↕"), GizmoHeightH);
         }
 
