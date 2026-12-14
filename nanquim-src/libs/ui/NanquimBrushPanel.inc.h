@@ -873,6 +873,7 @@ void setBrushPanelVisible(KisMainWindow *mw, bool visible)
         panel->move(startPos);
         QPointer<QFrame> guard(panel);
         QVariantAnimation *anim = new QVariantAnimation(panel);
+        nqTrackAnimation(anim, QStringLiteral("Painel de pincéis entrando"));
         s_brushSlideAnim = anim;
         anim->setDuration(130);
         anim->setStartValue(0.0);
@@ -895,6 +896,7 @@ void setBrushPanelVisible(KisMainWindow *mw, bool visible)
         const QPoint endPos = startPos + QPoint(0, -10);
         QPointer<QFrame> guard(panel);
         QVariantAnimation *anim = new QVariantAnimation(panel);
+        nqTrackAnimation(anim, QStringLiteral("Painel de pincéis saindo"));
         s_brushSlideAnim = anim;
         anim->setDuration(90);
         anim->setStartValue(0.0);

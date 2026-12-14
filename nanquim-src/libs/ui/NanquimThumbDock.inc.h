@@ -433,7 +433,7 @@ void animateChrome(KisMainWindow *mw, bool entering)
             g.drawPixmap(base + off, pc.shot);
         }
     });
-    runOverlay(s_chromeOverlay, o, 180, QEasingCurve::Linear);
+    runOverlay(s_chromeOverlay, o, 180, QEasingCurve::Linear, {}, QStringLiteral("Barras aparecendo/sumindo"));
 }
 
 // troca animada dock do polegar <-> cápsula da tela cheia: um se guarda para o
@@ -580,7 +580,7 @@ void setThumbDockVisible(KisMainWindow *mw, bool visible)
             inGuard->show();
             inGuard->raise();
         }
-    });
+    }, QStringLiteral("Troca do modo foco"));
 }
 
 

@@ -64,7 +64,57 @@ struct Palette {
     QColor accentTint;  // #2a3d38 (seleção suave)
     QColor accentTint2; // #2f4a43 (checked barra)
     QColor accentText;  // #cde9e1 (texto claro sobre seleção)
+
+    // Texto e cores de função (fixos: não mudam com a cor de destaque)
+    QColor text;        // #eeeae0 (texto principal)
+    QColor textMuted;   // #a8a398 (legendas e informações)
+    QColor textFaint;   // #7a766d (dicas, rótulos desativados)
+    QColor paper;       // #f3eee3 (página creme, amostras de traço)
+    QColor danger;      // #ff6b8b (coral: borracha, erro, ação que apaga)
+    QColor success;     // #5ec98c (verde: pronto, salvo)
+    QColor warning;     // #e6b45a (âmbar: rascunho, atenção)
+    QColor axis[3];     // eixos 3D: #e3705f, #86c66f, #5e9fe3 (Dobrar/X, Abrir/Y, Girar/Z)
 };
+
+// ---------------------------------------------------------------------------------
+// Medidas do sistema de design (docs/AUDITORIA-interface.md). Tela nova usa estes
+// valores; tela antiga vai migrando por área.
+// ---------------------------------------------------------------------------------
+namespace Ui
+{
+// Cantos
+constexpr int RadiusSmall = 6;     // etiquetas, miniaturas pequenas
+constexpr int RadiusControl = 10;  // botões e campos
+constexpr int RadiusCard = 14;     // cartões e painéis
+// (chips e barras flutuantes: pílula = metade da altura)
+
+// Alturas de toque
+constexpr int HeightCompact = 36;  // só em listas e grades densas (é também o mínimo de um alvo)
+constexpr int HeightDefault = 44;
+constexpr int HeightLarge = 52;    // ação principal da folha
+
+// Tipografia (px) e pesos
+constexpr int FontCaption = 11;
+constexpr int FontSmall = 12;
+constexpr int FontBody = 14;
+constexpr int FontSection = 16;
+constexpr int FontTitle = 20;
+constexpr int WeightRegular = 400;
+constexpr int WeightMedium = 600;
+constexpr int WeightBold = 700;
+
+// Espaçamento
+constexpr int Space1 = 4;
+constexpr int Space2 = 8;
+constexpr int Space3 = 12;
+constexpr int Space4 = 16;
+constexpr int Space6 = 24;
+
+// Movimento (ms)
+constexpr int MotionFast = 120;    // menus, toques, avisos
+constexpr int MotionMedium = 180;  // painéis, gavetas, troca de página
+constexpr int MotionSlow = 260;    // telas inteiras
+}
 
 inline QColor mixColor(const QColor &a, const QColor &b, qreal w)
 {
@@ -155,6 +205,16 @@ inline Palette computePalette(const Settings &s)
     p.accentTint  = mixColor(p.surface, acc, 0.32);
     p.accentTint2 = mixColor(p.surface, acc, 0.42);
     p.accentText  = mixColor(acc, QColor(255, 255, 255), 0.72);
+    p.text        = QColor(0xee, 0xea, 0xe0);
+    p.textMuted   = QColor(0xa8, 0xa3, 0x98);
+    p.textFaint   = QColor(0x7a, 0x76, 0x6d);
+    p.paper       = QColor(0xf3, 0xee, 0xe3);
+    p.danger      = QColor(0xff, 0x6b, 0x8b);
+    p.success     = QColor(0x5e, 0xc9, 0x8c);
+    p.warning     = QColor(0xe6, 0xb4, 0x5a);
+    p.axis[0]     = QColor(0xe3, 0x70, 0x5f);
+    p.axis[1]     = QColor(0x86, 0xc6, 0x6f);
+    p.axis[2]     = QColor(0x5e, 0x9f, 0xe3);
     return p;
 }
 

@@ -450,6 +450,7 @@ void animateStudioIn(KisMainWindow *mw)
         QTimer::singleShot(pc.delay, w, [wg, fg, target, offset]() {
             if (!wg || !fg) return;
             QVariantAnimation *a = new QVariantAnimation(wg.data());
+            nqTrackAnimation(a, QStringLiteral("Entrada do modo Estúdio"));
             a->setStartValue(0.0);
             a->setEndValue(1.0);
             a->setDuration(200);

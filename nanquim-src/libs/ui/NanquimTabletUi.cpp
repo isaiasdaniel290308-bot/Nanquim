@@ -12,6 +12,7 @@
 #include "NanquimSubView.h"
 #include "NanquimActionRuler.h"
 #include "NanquimModel3d.h"
+#include "NanquimAnimMeter.h"
 
 #include <QAction>
 #include <QApplication>
@@ -84,6 +85,7 @@
 #include <QPointer>
 #include <QButtonGroup>
 #include <QCheckBox>
+#include <QClipboard>
 #include <QPlainTextEdit>
 #include <QTextEdit>
 #include <QAbstractItemView>

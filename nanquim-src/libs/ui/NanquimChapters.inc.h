@@ -297,6 +297,7 @@ public:
         if (hasGrowth()) {
             // a página cresce da miniatura até caber na tela (curva de saída forte)
             m_grow = new QVariantAnimation(this);
+            nqTrackAnimation(m_grow, QStringLiteral("Página crescendo ao abrir"));
             m_grow->setStartValue(0.0);
             m_grow->setEndValue(1.0);
             m_grow->setDuration(GROW_MS);
@@ -316,6 +317,7 @@ public:
         if (m_closing) return;
         m_closing = true;
         QVariantAnimation *fade = new QVariantAnimation(this);
+        nqTrackAnimation(fade, QStringLiteral("Véu de abertura sumindo"));
         fade->setStartValue(1.0);
         fade->setEndValue(0.0);
         fade->setDuration(180);

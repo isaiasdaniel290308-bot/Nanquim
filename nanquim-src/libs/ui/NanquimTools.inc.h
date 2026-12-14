@@ -171,7 +171,7 @@ void setFlyoutVisible(KisMainWindow *mw, bool visible)
                 guard->show();
                 guard->raise();
             }
-        });
+        }, QStringLiteral("Menu de ferramentas abrindo"));
     } else {
         const QRect geom = flyout->geometry();
         const QPixmap shot = flyout->grab();
@@ -180,7 +180,7 @@ void setFlyoutVisible(KisMainWindow *mw, bool visible)
             g.setOpacity(1.0 - p);
             g.drawPixmap(QPointF(-p * SLIDE, 0), shot);
         });
-        runOverlay(s_flyoutOverlay, o, reducedMotionEnabled() ? 100 : 140, uiEaseOut());
+        runOverlay(s_flyoutOverlay, o, reducedMotionEnabled() ? 100 : 140, uiEaseOut(), {}, QStringLiteral("Menu de ferramentas fechando"));
     }
     if (QToolButton *toggle = mw->findChild<QToolButton*>(QStringLiteral("nanquimAllToolsButton"))) {
         toggle->setChecked(visible);
@@ -351,6 +351,7 @@ protected:
                     return;
                 }
                 QPropertyAnimation *anim = new QPropertyAnimation(guard, "pos", guard);
+                nqTrackAnimation(anim, QStringLiteral("Ajustes do pincel entrando"));
                 anim->setDuration(160);
                 anim->setStartValue(end + QPoint(0, -10));
                 anim->setEndValue(end);
@@ -370,6 +371,7 @@ protected:
         if (reducedMotionEnabled()) return false;
         const QPoint end = w->pos();
         QPropertyAnimation *anim = new QPropertyAnimation(w, "pos", w);
+        nqTrackAnimation(anim, QStringLiteral("Menu entrando"));
         anim->setDuration(145);
         anim->setStartValue(end + QPoint(0, -8));
         anim->setEndValue(end);
@@ -397,6 +399,7 @@ public:
         m_hideTimer.setInterval(560);
         QObject::connect(&m_hideTimer, &QTimer::timeout, this, &QWidget::hide);
         m_pulse = new QVariantAnimation(this);
+        nqTrackAnimation(m_pulse, QStringLiteral("Indicador do pincel"));
         m_pulse->setDuration(110);
         m_pulse->setEasingCurve(uiEaseOut());
         QObject::connect(m_pulse, &QVariantAnimation::valueChanged, this, [this](const QVariant &v) {

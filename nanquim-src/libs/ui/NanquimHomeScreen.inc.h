@@ -313,6 +313,7 @@ void runChapterTransition(QStackedWidget *stack, QWidget *homePage, QWidget *cha
     overlay->show();
     overlay->raise();
     QVariantAnimation *anim = new QVariantAnimation(overlay);
+    nqTrackAnimation(anim, QStringLiteral("Capítulo abrindo/fechando"));
     anim->setDuration(opening ? 320 : 260);
     anim->setEasingCurve(opening ? QEasingCurve::OutCubic : QEasingCurve::InOutCubic);
     anim->setStartValue(opening ? 0.0 : 1.0);
@@ -457,6 +458,7 @@ private:
         m_to = to;
         m_fadeOnly = fadeOnly;
         QVariantAnimation *a = new QVariantAnimation(this);
+        nqTrackAnimation(a, QStringLiteral("Volta para a galeria"));
         a->setStartValue(0.0);
         a->setEndValue(1.0);
         a->setDuration(fadeOnly ? 180 : 260);

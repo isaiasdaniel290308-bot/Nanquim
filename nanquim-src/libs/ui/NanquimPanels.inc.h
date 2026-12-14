@@ -337,6 +337,7 @@ void showHosted(KisMainWindow *mw, QDockWidget *dw, bool animate)
         QPropertyAnimation *anim = host->findChild<QPropertyAnimation*>(QStringLiteral("nanquimDrawerAnim"), Qt::FindDirectChildrenOnly);
         if (!anim) {
             anim = new QPropertyAnimation(host, "pos", host);
+            nqTrackAnimation(anim, QStringLiteral("Gaveta de Camadas (painel real)"));
             anim->setObjectName(QStringLiteral("nanquimDrawerAnim"));
         }
         anim->stop();
@@ -386,7 +387,7 @@ void showHosted(KisMainWindow *mw, QDockWidget *dw, bool animate)
             guard->show();
             guard->raise();
         }
-    });
+    }, QStringLiteral("Painel abrindo"));
 }
 
 bool panelOpen(KisMainWindow *mw, QDockWidget *dw);
@@ -416,6 +417,7 @@ void closePanel(KisMainWindow *mw, QDockWidget *dw, bool animate)
         QPropertyAnimation *anim = host->findChild<QPropertyAnimation*>(QStringLiteral("nanquimDrawerAnim"), Qt::FindDirectChildrenOnly);
         if (!anim) {
             anim = new QPropertyAnimation(host, "pos", host);
+            nqTrackAnimation(anim, QStringLiteral("Gaveta de Camadas (painel real)"));
             anim->setObjectName(QStringLiteral("nanquimDrawerAnim"));
         }
         anim->stop();
@@ -462,7 +464,7 @@ void closePanel(KisMainWindow *mw, QDockWidget *dw, bool animate)
                 g.setOpacity(qBound(0.0, 1.0 - p, 1.0));
                 g.drawPixmap(reduced ? QPointF(0, 0) : QPointF(p * slideDist, 0), shot);
             });
-            runOverlay(s_hostOverlay, o, reduced ? 105 : 150, drawerEase());
+            runOverlay(s_hostOverlay, o, reduced ? 105 : 150, drawerEase(), {}, QStringLiteral("Gaveta fechando"));
             return;
         }
         const int direction = hosted ? 0 : (railOnRight() ? -1 : +1);
@@ -471,7 +473,7 @@ void closePanel(KisMainWindow *mw, QDockWidget *dw, bool animate)
                 g.setOpacity(1.0 - p);
                 g.drawPixmap(QPointF(0, 0), shot);
             });
-            runOverlay(s_hostOverlay, o, 110, uiEaseOut());
+            runOverlay(s_hostOverlay, o, 110, uiEaseOut(), {}, QStringLiteral("Painel fechando"));
         } else {
             animateOut(hosted ? s_hostOverlay : s_panelOverlay, mw, geom, shot, direction);
         }
