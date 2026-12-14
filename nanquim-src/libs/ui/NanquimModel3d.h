@@ -198,6 +198,7 @@ struct RigBoneMap {
     int clavR = -1, upperArmR = -1, lowerArmR = -1, handR = -1;
     int thighL = -1, calfL = -1, footL = -1;
     int thighR = -1, calfR = -1, footR = -1;
+    int ballL = -1, ballR = -1; // dedos do pé
     // 5 dedos x 3 falanges para cada mão: [0]=thumb, [1]=index, [2]=middle, [3]=ring, [4]=pinky
     int fingersL[5][3];
     int fingersR[5][3];
@@ -219,6 +220,65 @@ struct RigBoneMap {
     }
 };
 
+// ---------------------------------------------------------------------------------
+// Articulações para posar à mão (estilo boneco Revoltech): cada uma gira em 3 eixos
+// anatômicos. x = Dobrar (positivo = para a frente; no joelho, para trás),
+// y = Abrir (positivo = para fora do corpo; no centro, para a esquerda do modelo),
+// z = Girar (em volta do próprio osso).
+// ---------------------------------------------------------------------------------
+enum PoseJoint {
+    JPelvis = 0, JWaist, JChest, JNeck, JHead,
+    JClavL, JShoulderL, JElbowL, JWristL, JThighL, JKneeL, JAnkleL, JToesL,
+    JClavR, JShoulderR, JElbowR, JWristR, JThighR, JKneeR, JAnkleR, JToesR,
+    JCount
+};
+static const int JSideOffset = JClavR - JClavL;
+
+struct PoseJointInfo {
+    const char *name;      // nome na interface
+    float lim[3][2];       // limites anatômicos (graus) de Dobrar, Abrir, Girar; {0,0} = eixo travado
+    const char *axis[3];   // nome de cada eixo nesta articulação
+};
+
+// Lado esquerdo e direito usam os mesmos limites (o sinal de Abrir e Girar já é espelhado)
+static const PoseJointInfo kPoseJoints[JCount] = {
+    {"Quadril",     {{-40, 40}, {-30, 30}, {-45, 45}},  {"Inclinar p/ frente", "Inclinar p/ o lado", "Girar"}},
+    {"Cintura",     {{-30, 45}, {-30, 30}, {-40, 40}},  {"Dobrar", "Inclinar", "Torcer"}},
+    {"Peito",       {{-25, 35}, {-25, 25}, {-35, 35}},  {"Dobrar", "Inclinar", "Torcer"}},
+    {"Pescoço",     {{-40, 50}, {-35, 35}, {-60, 60}},  {"Baixar", "Inclinar", "Virar"}},
+    {"Cabeça",      {{-35, 35}, {-30, 30}, {-45, 45}},  {"Acenar", "Inclinar", "Virar"}},
+    {"Clavícula E", {{-20, 25}, {-15, 35}, {0, 0}},     {"Para a frente", "Erguer", "Girar"}},
+    {"Ombro E",     {{-60, 180}, {-30, 170}, {-90, 90}}, {"Levantar à frente", "Abrir", "Girar"}},
+    {"Cotovelo E",  {{0, 150}, {0, 0}, {-80, 80}},      {"Dobrar", "Abrir", "Girar antebraço"}},
+    {"Punho E",     {{-70, 80}, {-25, 35}, {0, 0}},     {"Dobrar", "Desviar", "Girar"}},
+    {"Coxa E",      {{-30, 130}, {-30, 80}, {-45, 45}}, {"Levantar", "Abrir", "Girar"}},
+    {"Joelho E",    {{0, 150}, {0, 0}, {-20, 20}},      {"Dobrar", "Abrir", "Girar"}},
+    {"Tornozelo E", {{-45, 30}, {-30, 30}, {-20, 20}},  {"Ponta p/ cima", "Virar p/ fora", "Girar"}},
+    {"Dedos do pé E", {{-40, 60}, {0, 0}, {0, 0}},      {"Dobrar", "Abrir", "Girar"}},
+    {"Clavícula D", {{-20, 25}, {-15, 35}, {0, 0}},     {"Para a frente", "Erguer", "Girar"}},
+    {"Ombro D",     {{-60, 180}, {-30, 170}, {-90, 90}}, {"Levantar à frente", "Abrir", "Girar"}},
+    {"Cotovelo D",  {{0, 150}, {0, 0}, {-80, 80}},      {"Dobrar", "Abrir", "Girar antebraço"}},
+    {"Punho D",     {{-70, 80}, {-25, 35}, {0, 0}},     {"Dobrar", "Desviar", "Girar"}},
+    {"Coxa D",      {{-30, 130}, {-30, 80}, {-45, 45}}, {"Levantar", "Abrir", "Girar"}},
+    {"Joelho D",    {{0, 150}, {0, 0}, {-20, 20}},      {"Dobrar", "Abrir", "Girar"}},
+    {"Tornozelo D", {{-45, 30}, {-30, 30}, {-20, 20}},  {"Ponta p/ cima", "Virar p/ fora", "Girar"}},
+    {"Dedos do pé D", {{-40, 60}, {0, 0}, {0, 0}},      {"Dobrar", "Abrir", "Girar"}},
+};
+
+// Sem limites anatômicos a articulação gira livre como num boneco, mas eixos travados continuam travados
+inline QVector3D clampJoint(int j, const QVector3D &deg, bool anatomical)
+{
+    const PoseJointInfo &ji = kPoseJoints[qBound(0, j, JCount - 1)];
+    float v[3] = {deg.x(), deg.y(), deg.z()};
+    for (int a = 0; a < 3; ++a) {
+        const float lo = ji.lim[a][0], hi = ji.lim[a][1];
+        if (lo == 0.0f && hi == 0.0f) v[a] = 0.0f;
+        else if (anatomical) v[a] = qBound(lo, v[a], hi);
+        else v[a] = qBound(-180.0f, v[a], 180.0f);
+    }
+    return QVector3D(v[0], v[1], v[2]);
+}
+
 struct PoseParams {
     // Alvos de IK relativos à posição em bind-pose (em metros, espaço-mundo)
     QVector3D handOffsetL;
@@ -233,6 +293,9 @@ struct PoseParams {
 
     HandState handL = handPreset(HandRelaxed);
     HandState handR = handPreset(HandRelaxed);
+
+    // Rotação de cada articulação (graus: Dobrar, Abrir, Girar), somada por cima do resto da pose
+    QVector3D joint[JCount];
 
     // 3 controles simples de proporção
     float headScale = 1.0f;      // 0.80..1.25 (~8,5 a 6,5 cabeças)
@@ -263,6 +326,7 @@ struct PoseParams {
         pelvisRot = chestRot = headRot = pelvisShift = QVector3D();
         handL = handPreset(HandRelaxed);
         handR = handPreset(HandRelaxed);
+        for (QVector3D &j : joint) j = QVector3D();
     }
 
     void mirrorPose()
@@ -280,6 +344,10 @@ struct PoseParams {
         headRot = flipRot(headRot);
         pelvisShift = flipX(pelvisShift);
         std::swap(handL, handR);
+        // Articulações: os lados trocam; Dobrar fica, Abrir já é relativo ao lado. No centro,
+        // inclinar e girar invertem.
+        for (int j = JClavL; j < JClavR; ++j) std::swap(joint[j], joint[j + JSideOffset]);
+        for (int j = JPelvis; j <= JHead; ++j) joint[j] = QVector3D(joint[j].x(), -joint[j].y(), -joint[j].z());
     }
 };
 
@@ -427,6 +495,13 @@ public:
     QVector<QMatrix4x4> fleshNormMats;
     QVector<QVector3D> shapedBind;    // bind com o físico aplicado (as guias medem aqui)
     bool shapeChanged = false;        // o físico mudou desde a última leitura (a tela re-mede as guias)
+
+    // Articulações depois da última pose: ponto de giro e os 3 eixos (Dobrar, Abrir, Girar)
+    // em espaço-mundo. A tela usa para desenhar os pontos e os anéis de giro.
+    QVector3D jointPivot[JCount];
+    QVector3D jointAxis[JCount][3];
+    bool jointValid[JCount] = {};
+    int jointNode[JCount] = {};
     float physKey[4] = {-1.0f, -1.0f, -1.0f, -1.0f};
 
     static QMatrix4x4 nodeLocalMatrix(const QJsonObject &nd)
@@ -696,6 +771,112 @@ public:
         return true;
     }
 
+    // Ossos de cada articulação: o primeiro é o ponto de giro; a direção do osso vai até 'tip'.
+    // Cintura e peito repartem o giro entre as vértebras do trecho.
+    void jointBones(int j, QVector<int> &bones, int &tip) const
+    {
+        bones.clear();
+        tip = -1;
+        const bool L = (j < JClavR);
+        const int b = (j >= JClavL && !L) ? j - JSideOffset : j;
+        const int nSp = rig.spines.size();
+        switch (b) {
+        case JPelvis: bones = {rig.pelvis}; tip = nSp > 0 ? rig.spines[0] : -1; break;
+        case JWaist:
+            for (int k = 0; k < qMin(2, nSp); ++k) bones.push_back(rig.spines[k]);
+            tip = nSp > 2 ? rig.spines[2] : rig.neck;
+            break;
+        case JChest:
+            for (int k = 2; k < nSp; ++k) bones.push_back(rig.spines[k]);
+            tip = rig.neck;
+            break;
+        case JNeck: bones = {rig.neck}; tip = rig.head; break;
+        case JHead: bones = {rig.head}; tip = -1; break;
+        case JClavL: bones = {L ? rig.clavL : rig.clavR}; tip = L ? rig.upperArmL : rig.upperArmR; break;
+        case JShoulderL: bones = {L ? rig.upperArmL : rig.upperArmR}; tip = L ? rig.lowerArmL : rig.lowerArmR; break;
+        case JElbowL: bones = {L ? rig.lowerArmL : rig.lowerArmR}; tip = L ? rig.handL : rig.handR; break;
+        case JWristL: bones = {L ? rig.handL : rig.handR}; tip = L ? rig.fingersL[2][0] : rig.fingersR[2][0]; break;
+        case JThighL: bones = {L ? rig.thighL : rig.thighR}; tip = L ? rig.calfL : rig.calfR; break;
+        case JKneeL: bones = {L ? rig.calfL : rig.calfR}; tip = L ? rig.footL : rig.footR; break;
+        case JAnkleL: bones = {L ? rig.footL : rig.footR}; tip = L ? rig.ballL : rig.ballR; break;
+        case JToesL: bones = {L ? rig.ballL : rig.ballR}; tip = -1; break;
+        default: break;
+        }
+        for (int k = bones.size() - 1; k >= 0; --k) {
+            if (bones[k] < 0) bones.removeAt(k);
+        }
+    }
+
+    // Eixos anatômicos da articulação na bind-pose: {Dobrar, Abrir, Girar}
+    bool jointBindAxes(int j, QVector3D ax[3]) const
+    {
+        QVector<int> bones;
+        int tip = -1;
+        jointBones(j, bones, tip);
+        if (bones.isEmpty()) return false;
+        const QVector3D p = nodeBindPos(bones.first());
+        QVector3D t;
+        const bool L = (j < JClavR);
+        const int b = (j >= JClavL && !L) ? j - JSideOffset : j;
+        const bool side = (j >= JClavL);
+        const QVector3D out(side ? (L ? 1.0f : -1.0f) : 1.0f, 0.0f, 0.0f);
+        if (tip >= 0) t = nodeBindPos(tip) - p;
+        if (t.lengthSquared() < 1e-8f) {
+            // Cabeça: para cima. Dedos do pé: para a frente.
+            t = (b == JToesL) ? QVector3D(0, 0, 1) : QVector3D(0, 1, 0);
+        }
+        t.normalize();
+        // Para onde o filho vai com Dobrar positivo e com Abrir positivo
+        QVector3D flexTo(0, 0, 1);
+        if (b == JKneeL) flexTo = QVector3D(0, 0, -1);
+        if (b == JAnkleL || b == JToesL) flexTo = QVector3D(0, 1, 0);
+        QVector3D sideTo = out;
+        if (b == JClavL) sideTo = QVector3D(0, 1, 0);
+        QVector3D f = QVector3D::crossProduct(t, flexTo);
+        if (f.lengthSquared() < 1e-6f) f = QVector3D::crossProduct(t, QVector3D(0, 1, 0));
+        f.normalize();
+        QVector3D sv = QVector3D::crossProduct(t, sideTo);
+        sv -= f * QVector3D::dotProduct(sv, f);
+        if (sv.lengthSquared() < 1e-6f) sv = QVector3D::crossProduct(f, t);
+        sv.normalize();
+        // Girar: no lado direito o sentido é espelhado, para o mesmo valor dar o mesmo gesto
+        ax[0] = f;
+        ax[1] = sv;
+        ax[2] = (side && !L) ? -t : t;
+        if (!side) ax[2] = t;
+        return true;
+    }
+
+    template <typename RotFn>
+    void applyJoints(const PoseParams &pp, RotFn &rotateAroundPivot)
+    {
+        for (int j = 0; j < JCount; ++j) {
+            jointValid[j] = false;
+            QVector<int> bones;
+            int tip = -1;
+            jointBones(j, bones, tip);
+            QVector3D bax[3];
+            if (bones.isEmpty() || !jointBindAxes(j, bax)) continue;
+            const int n0 = bones.first();
+            // Eixos acompanham o que já girou acima desta articulação (pais, IK, tronco)
+            const QMatrix4x4 delta = nodes[n0].worldPosed * nodes[n0].worldBind.inverted();
+            QVector3D ax[3];
+            for (int a = 0; a < 3; ++a) ax[a] = delta.mapVector(bax[a]).normalized();
+            const QVector3D r = pp.joint[j];
+            if (!r.isNull()) {
+                const float share = 1.0f / float(bones.size());
+                const QQuaternion q = QQuaternion::fromAxisAndAngle(ax[0], r.x() * share)
+                                    * QQuaternion::fromAxisAndAngle(ax[1], r.y() * share)
+                                    * QQuaternion::fromAxisAndAngle(ax[2], r.z() * share);
+                for (int bn : bones) rotateAroundPivot(bn, q);
+                for (int a = 0; a < 3; ++a) ax[a] = q.rotatedVector(ax[a]);
+            }
+            jointNode[j] = n0;
+            for (int a = 0; a < 3; ++a) jointAxis[j][a] = ax[a];
+            jointValid[j] = true;
+        }
+    }
+
     void writeCuts(int i, VertexGpu &g) const
     {
         const bool hasCuts = (vCutD.size() == bindPos.size() * kCutChannels);
@@ -876,6 +1057,9 @@ public:
                          bindFootR + pp.footOffsetR, QVector3D(-0.12f, 0.10f, 1.0f));
         }
 
+        // 4b. Articulações à mão (FK), do centro para as pontas
+        applyJoints(pp, rotateAroundPivot);
+
         // 5. Sistema anatômico das mãos: giro do punho, base ortonormal da palma, 4 dedos (leque + dobra) e polegar (oposição + dobra)
         auto applyHand = [&](int lowerArmNode, int handNode, const int fingers[5][3], const HandState &hs, float sideSign) {
             if (handNode < 0) return;
@@ -1012,6 +1196,10 @@ public:
             lift.translate(0.0f, -minFootY, 0.0f);
             for (NodeData &nd : nodes) nd.worldPosed = lift * nd.worldPosed;
         }
+        // Pontos das articulações já na posição final (o aterramento só translada)
+        for (int j = 0; j < JCount; ++j) {
+            if (jointValid[j]) jointPivot[j] = nodeWorldPos(jointNode[j]);
+        }
 
         // 7. Linear Blend Skinning (LBS) otimizado na CPU
         const int nJoints = skinJointNodes.size();
@@ -1096,6 +1284,8 @@ private:
         rig.thighR = findBone(QStringLiteral("thigh_r"));
         rig.calfR = findBone(QStringLiteral("calf_r"));
         rig.footR = findBone(QStringLiteral("foot_r"));
+        rig.ballL = findBone(QStringLiteral("ball_l"));
+        rig.ballR = findBone(QStringLiteral("ball_r"));
 
         const char *fNames[5] = {"thumb", "index", "middle", "ring", "pinky"};
         for (int f = 0; f < 5; ++f) {
