@@ -118,6 +118,9 @@ void showModel3dStudioSheet(KisMainWindow *mw)
 
     QSlider *slHead = nullptr, *slShoulder = nullptr, *slLeg = nullptr;
     QLabel *vlHead = nullptr, *vlShoulder = nullptr, *vlLeg = nullptr;
+    QSlider *slMuscle = nullptr, *slChest = nullptr, *slWaist = nullptr, *slHip = nullptr;
+    QLabel *vlMuscle = nullptr, *vlChest = nullptr, *vlWaist = nullptr, *vlHip = nullptr;
+    QWidget *physiqueBox = nullptr;
     QWidget *poseTabWidget = nullptr;
 
     // ==================== ABA 1: MODELO ====================
@@ -158,13 +161,27 @@ void showModel3dStudioSheet(KisMainWindow *mw)
         l->addWidget(openGlbBtn);
 
         l->addWidget(nqDivider(host));
-        l->addWidget(nqLabel(i18n("Proporções rápidas (corpos)"), "nqItem", host));
+        l->addWidget(nqLabel(i18n("Físico e proporções (corpos)"), "nqItem", host));
+
+        // Tipos de corpo prontos: ajustam os 7 controles de uma vez
+        physiqueBox = new QWidget(host);
+        QGridLayout *phg = new QGridLayout(physiqueBox);
+        phg->setContentsMargins(0, 0, 0, 0);
+        phg->setSpacing(6);
+        QVector<QPushButton*> physBtns;
+        for (int i = 0; i < NanquimModel3d::kPhysiquePresetCount; ++i) {
+            QPushButton *pb = nqButton(i18n(NanquimModel3d::kPhysiquePresets[i].name), physiqueBox);
+            pb->setStyleSheet(QStringLiteral("padding: 0 6px; min-height: 36px; font-size: 12px;"));
+            phg->addWidget(pb, i / 4, i % 4);
+            physBtns.push_back(pb);
+        }
+        l->addWidget(physiqueBox);
 
         auto addPropSlider = [&](const QString &lbl, int mn, int mx, int defVal, QSlider *&outS, QLabel *&outV) {
             QHBoxLayout *r = new QHBoxLayout();
             r->setSpacing(8);
             QLabel *tl = nqLabel(lbl, "nqSmall", host);
-            tl->setFixedWidth(74);
+            tl->setFixedWidth(84);
             outS = new QSlider(Qt::Horizontal, host);
             outS->setRange(mn, mx);
             outS->setValue(defVal);
@@ -177,25 +194,54 @@ void showModel3dStudioSheet(KisMainWindow *mw)
             r->addWidget(outV);
             l->addLayout(r);
         };
-        addPropSlider(i18n("Cabeça"),  80, 125, 100, slHead, vlHead);
-        addPropSlider(i18n("Ombros"),  82, 122, 100, slShoulder, vlShoulder);
-        addPropSlider(i18n("Pernas"),  85, 118, 100, slLeg, vlLeg);
+        addPropSlider(i18n("Musculatura"), 65, 130, 100, slMuscle, vlMuscle);
+        addPropSlider(i18n("Peito"),       75, 120, 100, slChest, vlChest);
+        addPropSlider(i18n("Cintura"),     75, 135, 100, slWaist, vlWaist);
+        addPropSlider(i18n("Quadril"),     85, 120, 100, slHip, vlHip);
+        addPropSlider(i18n("Ombros"),      82, 122, 100, slShoulder, vlShoulder);
+        addPropSlider(i18n("Cabeça"),      80, 125, 100, slHead, vlHead);
+        addPropSlider(i18n("Pernas"),      85, 118, 100, slLeg, vlLeg);
 
-        QObject::connect(slHead, &QSlider::valueChanged, d, [vp, vlHead](int v) {
-            vp->pose.headScale = v / 100.0f;
-            vlHead->setText(QStringLiteral("%1%").arg(v));
-            vp->applyPoseAndUpload();
-        });
-        QObject::connect(slShoulder, &QSlider::valueChanged, d, [vp, vlShoulder](int v) {
-            vp->pose.shoulderScale = v / 100.0f;
-            vlShoulder->setText(QStringLiteral("%1%").arg(v));
-            vp->applyPoseAndUpload();
-        });
-        QObject::connect(slLeg, &QSlider::valueChanged, d, [vp, vlLeg](int v) {
-            vp->pose.legScale = v / 100.0f;
-            vlLeg->setText(QStringLiteral("%1%").arg(v));
-            vp->applyPoseAndUpload();
-        });
+        // Cada controle escreve num campo da pose e refaz o corpo
+        auto bindSlider = [d, vp](QSlider *sl, QLabel *vl, float NanquimModel3d::PoseParams::*field) {
+            QObject::connect(sl, &QSlider::valueChanged, d, [vp, vl, field](int v) {
+                vp->pose.*field = v / 100.0f;
+                vl->setText(QStringLiteral("%1%").arg(v));
+                vp->applyPoseAndUpload();
+            });
+        };
+        bindSlider(slMuscle, vlMuscle, &NanquimModel3d::PoseParams::muscle);
+        bindSlider(slChest, vlChest, &NanquimModel3d::PoseParams::chest);
+        bindSlider(slWaist, vlWaist, &NanquimModel3d::PoseParams::waist);
+        bindSlider(slHip, vlHip, &NanquimModel3d::PoseParams::hip);
+        bindSlider(slShoulder, vlShoulder, &NanquimModel3d::PoseParams::shoulderScale);
+        bindSlider(slHead, vlHead, &NanquimModel3d::PoseParams::headScale);
+        bindSlider(slLeg, vlLeg, &NanquimModel3d::PoseParams::legScale);
+
+        // Preset: move os controles sem disparar 7 recálculos e refaz o corpo uma vez só
+        struct SlPair { QPointer<QSlider> s; QPointer<QLabel> v; float NanquimModel3d::PoseParams::*field; };
+        const QVector<SlPair> pairs = {
+            {slMuscle, vlMuscle, &NanquimModel3d::PoseParams::muscle},
+            {slChest, vlChest, &NanquimModel3d::PoseParams::chest},
+            {slWaist, vlWaist, &NanquimModel3d::PoseParams::waist},
+            {slHip, vlHip, &NanquimModel3d::PoseParams::hip},
+            {slShoulder, vlShoulder, &NanquimModel3d::PoseParams::shoulderScale},
+            {slHead, vlHead, &NanquimModel3d::PoseParams::headScale},
+            {slLeg, vlLeg, &NanquimModel3d::PoseParams::legScale},
+        };
+        for (int i = 0; i < physBtns.size(); ++i) {
+            QObject::connect(physBtns[i], &QPushButton::clicked, d, [vp, i, pairs]() {
+                NanquimModel3d::applyPhysiquePreset(vp->pose, i);
+                for (const SlPair &p : pairs) {
+                    if (!p.s || !p.v) continue;
+                    const int val = qRound(vp->pose.*(p.field) * 100.0f);
+                    const QSignalBlocker block(p.s.data());
+                    p.s->setValue(val);
+                    p.v->setText(QStringLiteral("%1%").arg(val));
+                }
+                vp->applyPoseAndUpload();
+            });
+        }
 
         l->addStretch(1);
     }
@@ -213,13 +259,9 @@ void showModel3dStudioSheet(KisMainWindow *mw)
             QPushButton *pb = nqButton(i18n(poseNames[i]), poseTabWidget);
             pb->setStyleSheet(QStringLiteral("padding: 0 8px; min-height: 38px; font-size: 12px;"));
             QObject::connect(pb, &QPushButton::clicked, d, [vp, i, syncHandUiFn]() {
-                const float hs = vp->pose.headScale;
-                const float ss = vp->pose.shoulderScale;
-                const float ls = vp->pose.legScale;
+                const NanquimModel3d::PoseParams body = vp->pose;
                 vp->pose = NanquimModel3d::posePreset(i);
-                vp->pose.headScale = hs;
-                vp->pose.shoulderScale = ss;
-                vp->pose.legScale = ls;
+                vp->pose.copyBodyFrom(body); // trocar de pose mantém o físico
                 if (i == 3) {
                     vp->yawDeg = -14.0f;
                     vp->pitchDeg = 4.0f;
@@ -414,11 +456,16 @@ void showModel3dStudioSheet(KisMainWindow *mw)
         l->addStretch(1);
     }
 
-    *syncRigFn = [vp, slHead, slShoulder, slLeg, poseTabWidget]() {
+    *syncRigFn = [vp, slHead, slShoulder, slLeg, slMuscle, slChest, slWaist, slHip, physiqueBox, poseTabWidget]() {
         const bool hasRig = vp->model.valid && vp->model.skinned && vp->model.rig.hasBodyRig();
+        const bool hasBody = hasRig && !vp->model.jointGroup.isEmpty(); // físico precisa do rig completo
         if (slHead) slHead->setEnabled(hasRig);
         if (slShoulder) slShoulder->setEnabled(hasRig);
         if (slLeg) slLeg->setEnabled(hasRig);
+        for (QSlider *sl : {slMuscle, slChest, slWaist, slHip}) {
+            if (sl) sl->setEnabled(hasBody);
+        }
+        if (physiqueBox) physiqueBox->setEnabled(hasBody);
         if (poseTabWidget) poseTabWidget->setEnabled(hasRig);
     };
 
@@ -429,11 +476,22 @@ void showModel3dStudioSheet(KisMainWindow *mw)
         l->addWidget(nqLabel(i18n("Estilo visual"), "nqItem", host));
 
         QButtonGroup *styleGroup = new QButtonGroup(host);
-        l->addLayout(chipRow(host, styleGroup, {
-            i18n("Argila suave"), i18n("3 Tons Mangá"), i18n("Linha azul")
-        }, 0));
+        {
+            // 2 x 2: quatro chips numa linha não cabem na coluna lateral
+            QGridLayout *sg = new QGridLayout();
+            sg->setSpacing(8);
+            const QStringList styleNames = {
+                i18n("Argila suave"), i18n("3 Tons Mangá"), i18n("Linha azul"), i18n("Boneco articulado")
+            };
+            for (int i = 0; i < styleNames.size(); ++i) {
+                QPushButton *c = nqChip(styleNames[i], host, styleGroup, i);
+                c->setChecked(i == 0);
+                sg->addWidget(c, i / 2, i % 2);
+            }
+            l->addLayout(sg);
+        }
         QObject::connect(styleGroup, &QButtonGroup::idClicked, d, [vp](int id) {
-            vp->renderStyle = static_cast<NanquimModel3d::RenderStyle>(qBound(0, id, 2));
+            vp->renderStyle = static_cast<NanquimModel3d::RenderStyle>(qBound(0, id, 3));
             vp->update();
         });
 

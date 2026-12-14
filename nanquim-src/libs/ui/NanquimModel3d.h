@@ -60,7 +60,8 @@ namespace NanquimModel3d
 enum RenderStyle {
     StyleClay = 0,
     StyleToon3 = 1,
-    StyleBlueLine = 2
+    StyleBlueLine = 2,
+    StyleDoll = 3      // argila com os cortes de boneco articulado nas juntas
 };
 
 enum HandPose {
@@ -170,7 +171,23 @@ struct NodeData {
 struct VertexGpu {
     float px, py, pz;
     float nx, ny, nz;
+    // Boneco articulado: 4 canais de corte. Em cada canal, a distância com sinal (m) ao corte
+    // daquele canal e o peso do corte (0..1). Cortes vizinhos ficam em canais diferentes.
+    float cutD[4];
+    float cutA[4];
 };
+static const int kCutChannels = 4;
+
+// Grupos de "carne" do corpo, usados pelo físico e pelos cortes do boneco articulado.
+// O lado direito é o esquerdo + BgSideOffset.
+enum BodyGroup {
+    BgNone = -1,
+    BgPelve = 0, BgAbdomen, BgPeito, BgPescoco, BgCabeca,
+    BgBracoL, BgAntebracoL, BgMaoL, BgCoxaL, BgCanelaL, BgPeL,
+    BgBracoR, BgAntebracoR, BgMaoR, BgCoxaR, BgCanelaR, BgPeR,
+    BgCount
+};
+static const int BgSideOffset = BgBracoR - BgBracoL;
 
 struct RigBoneMap {
     int pelvis = -1;
@@ -221,6 +238,24 @@ struct PoseParams {
     float headScale = 1.0f;      // 0.80..1.25 (~8,5 a 6,5 cabeças)
     float shoulderScale = 1.0f;  // 0.82..1.22
     float legScale = 1.0f;       // 0.85..1.18
+
+    // Físico (escala da "carne" em volta dos ossos, sem mexer no esqueleto)
+    float muscle = 1.0f;         // 0.65..1.30 braços, pernas e pescoço; também peito
+    float chest = 1.0f;          // 0.75..1.20 largura e profundidade do peito
+    float waist = 1.0f;          // 0.75..1.35 barriga e cintura
+    float hip = 1.0f;            // 0.85..1.20 largura do quadril (afasta as coxas)
+
+    // Leva proporções e físico de outra pose (trocar de pose ou de modelo não desfaz o corpo)
+    void copyBodyFrom(const PoseParams &o)
+    {
+        headScale = o.headScale;
+        shoulderScale = o.shoulderScale;
+        legScale = o.legScale;
+        muscle = o.muscle;
+        chest = o.chest;
+        waist = o.waist;
+        hip = o.hip;
+    }
 
     void resetPoseOnly()
     {
@@ -328,6 +363,35 @@ inline PoseParams posePreset(int id)
     return p;
 }
 
+// Tipos de corpo prontos (os valores vêm do protótipo aprovado).
+struct PhysiquePreset {
+    const char *name;
+    float muscle, chest, waist, hip, shoulders, head, legs;
+};
+static const PhysiquePreset kPhysiquePresets[] = {
+    {"Padrão",      1.00f, 1.00f, 1.00f, 1.00f, 1.00f, 1.00f, 1.00f},
+    {"Esguio",      0.88f, 0.92f, 0.88f, 0.95f, 0.94f, 1.00f, 1.04f},
+    {"Atlético",    1.12f, 1.06f, 0.94f, 0.98f, 1.06f, 1.00f, 1.00f},
+    {"Heroico",     1.20f, 1.08f, 0.92f, 0.96f, 1.10f, 0.92f, 1.05f},
+    {"Pesado",      1.12f, 1.12f, 1.28f, 1.12f, 1.08f, 1.00f, 0.96f},
+    {"Anime",       0.92f, 0.95f, 0.90f, 1.00f, 0.96f, 1.14f, 1.10f},
+    {"Jovem",       0.78f, 0.86f, 0.84f, 0.92f, 0.90f, 1.06f, 1.00f},
+    {"Muito magro", 0.70f, 0.80f, 0.80f, 0.90f, 0.86f, 1.06f, 1.02f},
+};
+static const int kPhysiquePresetCount = int(sizeof(kPhysiquePresets) / sizeof(kPhysiquePresets[0]));
+
+inline void applyPhysiquePreset(PoseParams &p, int id)
+{
+    const PhysiquePreset &k = kPhysiquePresets[qBound(0, id, kPhysiquePresetCount - 1)];
+    p.muscle = k.muscle;
+    p.chest = k.chest;
+    p.waist = k.waist;
+    p.hip = k.hip;
+    p.shoulderScale = k.shoulders;
+    p.headScale = k.head;
+    p.legScale = k.legs;
+}
+
 class GltfModel
 {
 public:
@@ -353,6 +417,17 @@ public:
     QVector<int> skinJointNodes;
     QVector<QMatrix4x4> invBindMats;
     RigBoneMap rig;
+
+    // Físico e boneco articulado (preparados ao carregar; só para corpos com rig)
+    QVector<int> jointGroup;          // BodyGroup de cada junta da skin
+    QVector<float> torsoWeight;       // peso de peito + abdômen por vértice
+    QVector<QVector3D> smoothNorm;    // normais suavizadas (amaciam o abdômen esculpido no corpo magro)
+    QVector<float> vCutD, vCutA;      // cortes do boneco, 4 canais por vértice (ver VertexGpu)
+    QVector<QMatrix4x4> fleshMats;    // escala de "carne" por junta, no espaço da bind
+    QVector<QMatrix4x4> fleshNormMats;
+    QVector<QVector3D> shapedBind;    // bind com o físico aplicado (as guias medem aqui)
+    bool shapeChanged = false;        // o físico mudou desde a última leitura (a tela re-mede as guias)
+    float physKey[4] = {-1.0f, -1.0f, -1.0f, -1.0f};
 
     static QMatrix4x4 nodeLocalMatrix(const QJsonObject &nd)
     {
@@ -604,6 +679,7 @@ public:
                 }
             }
             mapRigBones();
+            setupBody();
         } else {
             skinned = false;
         }
@@ -611,11 +687,22 @@ public:
         // Inicializa vértices GPU na bind pose
         gpuVerts.resize(bindPos.size());
         for (int i = 0; i < bindPos.size(); ++i) {
-            gpuVerts[i] = {bindPos[i].x(), bindPos[i].y(), bindPos[i].z(),
-                           bindNorm[i].x(), bindNorm[i].y(), bindNorm[i].z()};
+            VertexGpu &g = gpuVerts[i];
+            g.px = bindPos[i].x(); g.py = bindPos[i].y(); g.pz = bindPos[i].z();
+            g.nx = bindNorm[i].x(); g.ny = bindNorm[i].y(); g.nz = bindNorm[i].z();
+            writeCuts(i, g);
         }
         valid = true;
         return true;
+    }
+
+    void writeCuts(int i, VertexGpu &g) const
+    {
+        const bool hasCuts = (vCutD.size() == bindPos.size() * kCutChannels);
+        for (int c = 0; c < kCutChannels; ++c) {
+            g.cutD[c] = hasCuts ? vCutD[i * kCutChannels + c] : 1.0f;
+            g.cutA[c] = hasCuts ? vCutA[i * kCutChannels + c] : 0.0f;
+        }
     }
 
     QVector3D nodeWorldPos(int nid) const
@@ -665,7 +752,18 @@ public:
             applyDeltaSubtree(nid, d);
         };
 
+        // Físico: recalcula a escala de carne só quando os controles mudam
+        updateFlesh(pp);
+
         // 2. Proporções simples (antes de posar, direto sobre a bind-pose)
+        if (std::abs(pp.hip - 1.0f) > 0.005f) {
+            const float hx = (pp.hip - 1.0f) * 0.09f;
+            QMatrix4x4 ml, mr;
+            ml.translate(hx, 0.0f, 0.0f);
+            mr.translate(-hx, 0.0f, 0.0f);
+            if (rig.thighL >= 0) applyDeltaSubtree(rig.thighL, ml);
+            if (rig.thighR >= 0) applyDeltaSubtree(rig.thighR, mr);
+        }
         if (std::abs(pp.headScale - 1.0f) > 0.005f && rig.head >= 0) {
             scaleAroundPivot(rig.head, QVector3D(pp.headScale, pp.headScale, pp.headScale));
         }
@@ -917,18 +1015,30 @@ public:
 
         // 7. Linear Blend Skinning (LBS) otimizado na CPU
         const int nJoints = skinJointNodes.size();
-        QVector<QMatrix4x4> skinMats(nJoints);
+        // Posição: pose * bind inversa * carne. Normal: a mesma pose com a inversa da carne
+        // (a escala não uniforme pede a transposta inversa; a escala é simétrica).
+        const bool hasFlesh = (fleshMats.size() == nJoints);
+        QVector<QMatrix4x4> skinMats(nJoints), normMats(nJoints);
         for (int j = 0; j < nJoints; ++j) {
             const int nid = skinJointNodes[j];
             if (nid >= 0 && nid < nodes.size()) {
-                skinMats[j] = nodes[nid].worldPosed * invBindMats[j];
+                const QMatrix4x4 pj = nodes[nid].worldPosed * invBindMats[j];
+                skinMats[j] = hasFlesh ? pj * fleshMats[j] : pj;
+                normMats[j] = hasFlesh ? pj * fleshNormMats[j] : pj;
             }
         }
 
+        // Corpo magro: amacia o abdômen esculpido misturando com as normais suavizadas
+        const float soft = qBound(0.0f, (1.0f - pp.muscle) / 0.30f, 1.0f) * 0.85f;
+        const bool useSoft = soft > 0.001f && smoothNorm.size() == bindPos.size()
+            && torsoWeight.size() == bindPos.size();
         const int nVerts = bindPos.size();
         for (int i = 0; i < nVerts; ++i) {
             const QVector3D &bp = bindPos[i];
-            const QVector3D &bn = bindNorm[i];
+            QVector3D bn = bindNorm[i];
+            if (useSoft && torsoWeight[i] > 0.01f) {
+                bn = (bn + (smoothNorm[i] - bn) * (soft * torsoWeight[i])).normalized();
+            }
             const int base = i * 4;
             float px = 0.0f, py = 0.0f, pz = 0.0f;
             float nx = 0.0f, ny = 0.0f, nz = 0.0f;
@@ -938,16 +1048,20 @@ public:
                 const int j = jointIdx[base + k];
                 if (j < 0 || j >= nJoints) continue;
                 const float *m = skinMats[j].constData(); // column-major
+                const float *q = normMats[j].constData();
                 px += w * (m[0] * bp.x() + m[4] * bp.y() + m[8]  * bp.z() + m[12]);
                 py += w * (m[1] * bp.x() + m[5] * bp.y() + m[9]  * bp.z() + m[13]);
                 pz += w * (m[2] * bp.x() + m[6] * bp.y() + m[10] * bp.z() + m[14]);
-                nx += w * (m[0] * bn.x() + m[4] * bn.y() + m[8]  * bn.z());
-                ny += w * (m[1] * bn.x() + m[5] * bn.y() + m[9]  * bn.z());
-                nz += w * (m[2] * bn.x() + m[6] * bn.y() + m[10] * bn.z());
+                nx += w * (q[0] * bn.x() + q[4] * bn.y() + q[8]  * bn.z());
+                ny += w * (q[1] * bn.x() + q[5] * bn.y() + q[9]  * bn.z());
+                nz += w * (q[2] * bn.x() + q[6] * bn.y() + q[10] * bn.z());
             }
             const float nLen = std::sqrt(nx * nx + ny * ny + nz * nz);
             const float invN = (nLen > 1e-5f) ? (1.0f / nLen) : 1.0f;
-            gpuVerts[i] = {px, py, pz, nx * invN, ny * invN, nz * invN};
+            VertexGpu &g = gpuVerts[i];
+            g.px = px; g.py = py; g.pz = pz;
+            g.nx = nx * invN; g.ny = ny * invN; g.nz = nz * invN;
+            writeCuts(i, g);
         }
     }
 
@@ -990,6 +1104,299 @@ private:
                 rig.fingersR[f][k] = findBone(QStringLiteral("%1_0%2_r").arg(QLatin1String(fNames[f])).arg(k + 1));
             }
         }
+    }
+
+    // ---------------------------------------------------------------------------------
+    // Físico e boneco articulado
+    // ---------------------------------------------------------------------------------
+
+    bool hasLimbBones() const
+    {
+        return rig.hasBodyRig() && rig.thighL >= 0 && rig.calfL >= 0 && rig.footL >= 0
+            && rig.thighR >= 0 && rig.calfR >= 0 && rig.footR >= 0
+            && rig.neck >= 0 && rig.head >= 0 && rig.spines.size() >= 4;
+    }
+
+    static int mainBoneGroup(const QString &lowerName)
+    {
+        static const struct { const char *name; int group; } kMain[] = {
+            {"pelvis", BgPelve}, {"spine_01", BgAbdomen}, {"spine_02", BgAbdomen},
+            {"spine_03", BgPeito}, {"spine_04", BgPeito}, {"spine_05", BgPeito},
+            {"clavicle_l", BgPeito}, {"clavicle_r", BgPeito},
+            {"neck_01", BgPescoco}, {"neck_02", BgPescoco}, {"head", BgCabeca},
+            {"upperarm_l", BgBracoL}, {"lowerarm_l", BgAntebracoL}, {"hand_l", BgMaoL},
+            {"upperarm_r", BgBracoR}, {"lowerarm_r", BgAntebracoR}, {"hand_r", BgMaoR},
+            {"thigh_l", BgCoxaL}, {"calf_l", BgCanelaL}, {"foot_l", BgPeL},
+            {"thigh_r", BgCoxaR}, {"calf_r", BgCanelaR}, {"foot_r", BgPeR},
+        };
+        for (const auto &k : kMain) {
+            if (lowerName == QLatin1String(k.name)) return k.group;
+        }
+        return BgNone;
+    }
+
+    // Escala ao redor da reta (p, eixo): t na direção perpendicular ao eixo.
+    static void axisScale(const QVector3D &p, QVector3D axis, float t, QMatrix4x4 &out, QMatrix4x4 &outNorm)
+    {
+        axis.normalize();
+        const float a[3] = {axis.x(), axis.y(), axis.z()};
+        QMatrix4x4 S, Sn;
+        const float it = 1.0f / t;
+        for (int r = 0; r < 3; ++r) {
+            for (int c = 0; c < 3; ++c) {
+                const float aa = a[r] * a[c];
+                S(r, c) = (r == c ? t : 0.0f) + (1.0f - t) * aa;
+                Sn(r, c) = (r == c ? it : 0.0f) + (1.0f - it) * aa;
+            }
+        }
+        QMatrix4x4 T, Ti;
+        T.translate(p);
+        Ti.translate(-p);
+        out = T * S * Ti;
+        outNorm = Sn;
+    }
+
+    // Escala do tronco: largura (x) e profundidade (z) separadas, ao redor do centro c.
+    static void torsoScale(const QVector3D &c, float sx, float sz, QMatrix4x4 &out, QMatrix4x4 &outNorm)
+    {
+        QMatrix4x4 S;
+        S.scale(sx, 1.0f, sz);
+        QMatrix4x4 T, Ti;
+        T.translate(c);
+        Ti.translate(-c);
+        out = T * S * Ti;
+        outNorm = QMatrix4x4();
+        outNorm.scale(1.0f / sx, 1.0f, 1.0f / sz);
+    }
+
+    void setupBody()
+    {
+        jointGroup.clear();
+        torsoWeight.clear();
+        smoothNorm.clear();
+        vCutD.clear();
+        vCutA.clear();
+        fleshMats.clear();
+        fleshNormMats.clear();
+        shapedBind.clear();
+        physKey[0] = physKey[1] = physKey[2] = physKey[3] = -1.0f;
+        if (!skinned || !hasLimbBones()) return;
+
+        // 1. Cada junta herda o grupo do osso principal mais próximo acima dela
+        const int nJ = skinJointNodes.size();
+        jointGroup.fill(BgNone, nJ);
+        for (int j = 0; j < nJ; ++j) {
+            int n = skinJointNodes[j];
+            // Auxiliares do quadril (modelo feminino) ficam presos na coxa, mas a carne que
+            // movem é a do quadril e da nádega: contam como pelve
+            if (n >= 0 && n < nodes.size()) {
+                const QString nm = nodes[n].name.toLower();
+                if (nm.contains(QLatin1String("hip_fix")) || nm.contains(QLatin1String("buttscale"))) {
+                    jointGroup[j] = BgPelve;
+                    continue;
+                }
+            }
+            while (n >= 0 && n < nodes.size()) {
+                const int g = mainBoneGroup(nodes[n].name.toLower());
+                if (g != BgNone) { jointGroup[j] = g; break; }
+                n = nodes[n].parent;
+            }
+        }
+
+        // 2. Grupo dominante e peso do tronco por vértice
+        const int nV = bindPos.size();
+        QVector<int> dom(nV, BgNone);
+        torsoWeight.fill(0.0f, nV);
+        for (int i = 0; i < nV; ++i) {
+            float gw[BgCount] = {};
+            for (int k = 0; k < 4; ++k) {
+                const int j = jointIdx[i * 4 + k];
+                if (j < 0 || j >= nJ) continue;
+                const int g = jointGroup[j];
+                if (g >= 0) gw[g] += jointWeight[i * 4 + k];
+            }
+            int best = BgNone;
+            float bw = 0.0f;
+            for (int g = 0; g < BgCount; ++g) {
+                if (gw[g] > bw) { bw = gw[g]; best = g; }
+            }
+            dom[i] = best;
+            torsoWeight[i] = qBound(0.0f, gw[BgPeito] + gw[BgAbdomen], 1.0f);
+        }
+
+        // 3. Normais suavizadas (4 passadas de média pelos triângulos)
+        smoothNorm = bindNorm;
+        const int nIdx = indices32.size();
+        QVector<QVector3D> acc(nV);
+        for (int it = 0; it < 4; ++it) {
+            acc.fill(QVector3D());
+            for (int t = 0; t + 2 < nIdx; t += 3) {
+                const uint32_t a = indices32[t], b = indices32[t + 1], c = indices32[t + 2];
+                if (int(a) >= nV || int(b) >= nV || int(c) >= nV) continue;
+                const QVector3D sum = smoothNorm[a] + smoothNorm[b] + smoothNorm[c];
+                acc[a] += sum;
+                acc[b] += sum;
+                acc[c] += sum;
+            }
+            for (int i = 0; i < nV; ++i) {
+                if (acc[i].lengthSquared() > 1e-10f) smoothNorm[i] = acc[i].normalized();
+            }
+        }
+
+        // 4. Planos de corte do boneco articulado (presos aos ossos, no espaço da bind)
+        struct Cut { QVector3D P, N; uint32_t mask; float rad; float side; int ch; };
+        QVector<Cut> cuts;
+        auto bit = [](int g) { return uint32_t(1u) << g; };
+        auto add = [&](const QVector3D &P, QVector3D N, uint32_t mask, float rad, float side) {
+            N.normalize();
+            cuts.push_back({P, N, mask, rad, side, 0});
+        };
+        for (int sd = 0; sd < 2; ++sd) {
+            const bool L = (sd == 0);
+            const int off = L ? 0 : BgSideOffset;
+            const float side = L ? 1.0f : -1.0f;
+            const QVector3D ua = nodeBindPos(L ? rig.upperArmL : rig.upperArmR);
+            const QVector3D la = nodeBindPos(L ? rig.lowerArmL : rig.lowerArmR);
+            const QVector3D ha = nodeBindPos(L ? rig.handL : rig.handR);
+            const QVector3D arm = (la - ua).normalized();
+            const QVector3D fore = (ha - la).normalized();
+            add(ua + arm * 0.035f, arm, bit(BgPeito) | bit(BgBracoL + off), 0.12f, side);              // ombro
+            add(ua + (la - ua) * 0.45f, arm, bit(BgBracoL + off), 0.10f, side);                        // giro do bíceps
+            add(la, arm * 0.5f + fore * 0.5f, bit(BgBracoL + off) | bit(BgAntebracoL + off), 0.09f, side); // cotovelo
+            add(ha - fore * 0.012f, fore, bit(BgAntebracoL + off) | bit(BgMaoL + off), 0.06f, side);   // punho
+
+            const QVector3D th = nodeBindPos(L ? rig.thighL : rig.thighR);
+            const QVector3D ca = nodeBindPos(L ? rig.calfL : rig.calfR);
+            const QVector3D fo = nodeBindPos(L ? rig.footL : rig.footR);
+            const QVector3D leg = (ca - th).normalized();
+            const QVector3D shin = (fo - ca).normalized();
+            const QVector3D out(side, 0.0f, 0.0f);
+            add(th + leg * 0.05f, leg * 0.75f - out * 0.45f, bit(BgPelve) | bit(BgCoxaL + off), 0.16f, side);  // quadril
+            add(th + (ca - th) * 0.42f, leg, bit(BgCoxaL + off), 0.17f, side);                                   // giro da coxa
+            add(ca, leg * 0.5f + shin * 0.5f, bit(BgCoxaL + off) | bit(BgCanelaL + off), 0.10f, side);          // joelho
+            add(fo + QVector3D(0.0f, 0.035f, 0.0f), shin, bit(BgCanelaL + off) | bit(BgPeL + off), 0.08f, side); // tornozelo
+        }
+        {
+            const QVector3D n1 = nodeBindPos(rig.neck);
+            const QVector3D up = (nodeBindPos(rig.head) - n1).normalized();
+            add(n1 + up * 0.01f, up, bit(BgPescoco) | bit(BgPeito), 0.10f, 0.0f);                          // base do pescoço
+            const QVector3D s3 = nodeBindPos(rig.spines[2]);
+            const QVector3D s1 = nodeBindPos(rig.spines[0]);
+            add(s3 + QVector3D(0.0f, -0.03f, 0.0f), QVector3D(0.0f, 1.0f, 0.18f), bit(BgPeito) | bit(BgAbdomen), 0.22f, 0.0f); // abaixo do peito
+            add(s1 + QVector3D(0.0f, -0.01f, 0.0f), QVector3D(0.0f, 1.0f, 0.0f), bit(BgAbdomen) | bit(BgPelve), 0.26f, 0.0f);  // cintura
+        }
+
+        // Canais: dois cortes que podem pegar o mesmo vértice (mesmo grupo e regiões que se
+        // tocam) vão para canais diferentes. Assim, dentro de um canal, vizinhos de malha
+        // nunca guardam distâncias de cortes diferentes, e a linha não quebra.
+        for (int a = 0; a < cuts.size(); ++a) {
+            bool used[kCutChannels] = {};
+            for (int b = 0; b < a; ++b) {
+                const bool sameSide = cuts[a].side == 0.0f || cuts[b].side == 0.0f || cuts[a].side == cuts[b].side;
+                if (sameSide && (cuts[a].mask & cuts[b].mask)
+                    && (cuts[a].P - cuts[b].P).length() < cuts[a].rad + cuts[b].rad) {
+                    used[cuts[b].ch] = true;
+                }
+            }
+            int ch = 0;
+            while (ch < kCutChannels - 1 && used[ch]) ++ch;
+            cuts[a].ch = ch;
+        }
+
+        // Cada vértice guarda, por canal, a distância com sinal ao corte daquele canal.
+        // A GPU interpola essa distância: a linha cai exatamente onde ela passa por zero.
+        vCutD.fill(1.0f, nV * kCutChannels);
+        vCutA.fill(0.0f, nV * kCutChannels);
+        for (int i = 0; i < nV; ++i) {
+            if (dom[i] < 0) continue;
+            const QVector3D &v = bindPos[i];
+            float bestAbs[kCutChannels] = {1e9f, 1e9f, 1e9f, 1e9f};
+            for (const Cut &c : cuts) {
+                if (!(c.mask & bit(dom[i]))) continue;
+                if (c.side != 0.0f && v.x() * c.side <= 0.006f) continue;
+                if ((v - c.P).lengthSquared() >= c.rad * c.rad) continue;
+                const float dd = QVector3D::dotProduct(v - c.P, c.N);
+                if (std::abs(dd) < bestAbs[c.ch]) {
+                    bestAbs[c.ch] = std::abs(dd);
+                    vCutD[i * kCutChannels + c.ch] = dd;
+                }
+            }
+            for (int ch = 0; ch < kCutChannels; ++ch) {
+                if (bestAbs[ch] > 1e8f) continue;
+                // Some longe do plano: a borda da região do corte não vira linha falsa
+                const float x = qBound(0.0f, (bestAbs[ch] - 0.015f) / 0.015f, 1.0f);
+                vCutA[i * kCutChannels + ch] = 1.0f - x * x * (3.0f - 2.0f * x);
+            }
+        }
+    }
+
+    void updateFlesh(const PoseParams &pp)
+    {
+        if (jointGroup.isEmpty()) return;
+        const float key[4] = {pp.muscle, pp.chest, pp.waist, pp.hip};
+        if (std::abs(key[0] - physKey[0]) < 1e-4f && std::abs(key[1] - physKey[1]) < 1e-4f
+            && std::abs(key[2] - physKey[2]) < 1e-4f && std::abs(key[3] - physKey[3]) < 1e-4f) {
+            return;
+        }
+        for (int k = 0; k < 4; ++k) physKey[k] = key[k];
+
+        const float m = pp.muscle;
+        const QVector3D sp4 = nodeBindPos(rig.spines[3]);
+        const QVector3D sp2 = nodeBindPos(rig.spines[1]);
+        const QVector3D pel = nodeBindPos(rig.pelvis);
+        const QVector3D nk = nodeBindPos(rig.neck);
+        const int nJ = skinJointNodes.size();
+        fleshMats.fill(QMatrix4x4(), nJ);
+        fleshNormMats.fill(QMatrix4x4(), nJ);
+
+        for (int j = 0; j < nJ; ++j) {
+            const int g = jointGroup[j];
+            if (g == BgNone || g == BgCabeca) continue;
+            QMatrix4x4 &S = fleshMats[j];
+            QMatrix4x4 &Sn = fleshNormMats[j];
+            if (g >= BgBracoL) {
+                const bool L = (g < BgBracoR);
+                const int base = L ? g : g - BgSideOffset;
+                int a = -1, b = -1;
+                bool mainPart = false;
+                if (base == BgBracoL) { a = L ? rig.upperArmL : rig.upperArmR; b = L ? rig.lowerArmL : rig.lowerArmR; mainPart = true; }
+                else if (base == BgAntebracoL) { a = L ? rig.lowerArmL : rig.lowerArmR; b = L ? rig.handL : rig.handR; }
+                else if (base == BgCoxaL) { a = L ? rig.thighL : rig.thighR; b = L ? rig.calfL : rig.calfR; mainPart = true; }
+                else if (base == BgCanelaL) { a = L ? rig.calfL : rig.calfR; b = L ? rig.footL : rig.footR; }
+                if (a < 0 || b < 0) continue; // mãos e pés não mudam
+                const float t = mainPart ? m : 1.0f + (m - 1.0f) * 0.85f;
+                const QVector3D p = nodeBindPos(a);
+                axisScale(p, nodeBindPos(b) - p, t, S, Sn);
+            } else if (g == BgPeito) {
+                const float kx = std::pow(pp.chest, 0.6f) * (1.0f + (m - 1.0f) * 0.22f);
+                const float kz = pp.chest * (1.0f + (m - 1.0f) * 0.45f);
+                torsoScale(QVector3D(0.0f, sp4.y(), sp4.z()), kx, kz, S, Sn);
+            } else if (g == BgAbdomen) {
+                torsoScale(QVector3D(0.0f, sp2.y(), sp2.z()), pp.waist, 1.0f + (pp.waist - 1.0f) * 1.08f, S, Sn);
+            } else if (g == BgPelve) {
+                torsoScale(QVector3D(0.0f, pel.y(), pel.z()),
+                           pp.hip * (0.5f + 0.5f * std::sqrt(pp.waist)), 1.0f + (pp.waist - 1.0f) * 0.6f, S, Sn);
+            } else if (g == BgPescoco) {
+                axisScale(nk, nodeBindPos(rig.head) - nk, 1.0f + (m - 1.0f) * 0.8f, S, Sn);
+            }
+        }
+
+        // Bind com o físico (sem pose): as guias de anatomia medem o corpo novo aqui
+        const int nV = bindPos.size();
+        shapedBind.resize(nV);
+        for (int i = 0; i < nV; ++i) {
+            const QVector3D &bp = bindPos[i];
+            QVector3D r;
+            for (int k = 0; k < 4; ++k) {
+                const float w = jointWeight[i * 4 + k];
+                if (w <= 1e-4f) continue;
+                const int j = jointIdx[i * 4 + k];
+                if (j < 0 || j >= nJ) continue;
+                r += w * fleshMats[j].map(bp);
+            }
+            shapedBind[i] = r;
+        }
+        shapeChanged = true;
     }
 };
 
@@ -1112,7 +1519,7 @@ struct AnatomyGuides
     {
         *this = AnatomyGuides();
         if (!m.valid || m.bindPos.size() < 100) return;
-        const QVector<QVector3D> &V = m.bindPos;
+        const QVector<QVector3D> &V = (m.shapedBind.size() == m.bindPos.size()) ? m.shapedBind : m.bindPos;
         const RigBoneMap &rig = m.rig;
         const bool body = m.skinned && rig.hasBodyRig() && rig.head >= 0 && rig.neck >= 0
             && rig.pelvis >= 0 && rig.spines.size() >= 3 && rig.thighL >= 0 && rig.thighR >= 0;
@@ -1699,10 +2106,13 @@ public:
     bool loadModel(const QString &path, const QString &displayTitle)
     {
         if (!model.loadFromGlb(path, displayTitle)) return false;
-        guides.measure(model); // marcos medidos na bind-pose, antes de posar
-        pose = PoseParams();
+        PoseParams fresh;
+        fresh.copyBodyFrom(pose); // o físico escolhido vale para o modelo novo também
+        pose = fresh;
         frameModel();
         if (model.skinned) model.applyPose(pose);
+        guides.measure(model); // marcos medidos na bind-pose (com o físico), antes de posar
+        model.shapeChanged = false;
         m_buffersDirty = true;
         m_vertsDirty = true;
         update();
@@ -1725,6 +2135,10 @@ public:
     {
         if (model.valid && model.skinned) {
             model.applyPose(pose);
+            if (model.shapeChanged) {
+                guides.measure(model); // as guias acompanham o físico novo
+                model.shapeChanged = false;
+            }
             m_vertsDirty = true;
         }
         update();
@@ -1750,6 +2164,7 @@ public:
         const bool prevG = showGuides;
         showHandles = false;
         renderStyle = StyleBlueLine;
+        m_cutsInDraft = (prevS == StyleDoll); // no estilo Boneco o rascunho leva as linhas de corte
         showGuides = showGuides && guidesInDraft;
         m_guideInk = true;
         repaint();
@@ -1758,6 +2173,7 @@ public:
         renderStyle = prevS;
         showGuides = prevG;
         m_guideInk = false;
+        m_cutsInDraft = false;
         update();
         if (fb.isNull()) return QImage();
 
@@ -1796,23 +2212,32 @@ protected:
             "#ifdef GL_ES\nprecision highp float;\n#endif\n"
             "attribute vec3 aPos;\n"
             "attribute vec3 aNorm;\n"
+            "attribute vec4 aCutD;\n"
+            "attribute vec4 aCutA;\n"
             "uniform mat4 uMvp;\n"
             "uniform vec3 uCamPos;\n"
             "varying vec3 vNorm;\n"
             "varying vec3 vView;\n"
+            "varying vec4 vCutD;\n"
+            "varying vec4 vCutA;\n"
             "void main() {\n"
             "  gl_Position = uMvp * vec4(aPos, 1.0);\n"
             "  vNorm = normalize(aNorm);\n"
             "  vView = normalize(uCamPos - aPos);\n"
+            "  vCutD = aCutD;\n"
+            "  vCutA = aCutA;\n"
             "}\n";
 
         const char *fsSrc =
             "#ifdef GL_ES\nprecision mediump float;\n#endif\n"
             "varying vec3 vNorm;\n"
             "varying vec3 vView;\n"
+            "varying vec4 vCutD;\n"
+            "varying vec4 vCutA;\n"
             "uniform vec3 uLight;\n"
             "uniform float uRim;\n"
             "uniform int uStyle;\n"
+            "uniform float uCuts;\n"
             "void main() {\n"
             "  vec3 N = normalize(vNorm);\n"
             "  vec3 V = normalize(vView);\n"
@@ -1821,11 +2246,18 @@ protected:
             "  float ndl = max(dot(N, L), 0.0);\n"
             "  float ndv = clamp(dot(N, V), 0.0, 1.0);\n"
             "  float rim = uRim * pow(1.0 - ndv, 2.8) * max(0.25, -dot(N, L) * 0.5 + 0.5);\n"
+            "  // Boneco articulado: sulco largo e linha fina onde a distância ao corte passa por zero\n"
+            "  vec4 cd = vCutD * 1000.0;\n"
+            "  vec4 ca = clamp(vCutA, 0.0, 1.0) * uCuts;\n"
+            "  vec4 g4 = exp(-(cd / 4.5) * (cd / 4.5)) * ca;\n"
+            "  vec4 s4 = exp(-(cd / 1.1) * (cd / 1.1)) * ca;\n"
+            "  float groove = max(max(g4.x, g4.y), max(g4.z, g4.w));\n"
+            "  float seam = max(max(s4.x, s4.y), max(s4.z, s4.w));\n"
             "  if (uStyle == 2) {\n"
             "    // Linha azul (silhueta + quebra de plano)\n"
             "    float edge = 1.0 - smoothstep(0.14, 0.34, ndv);\n"
             "    float crease = (1.0 - smoothstep(0.0, 0.12, abs(ndl - 0.18))) * 0.45;\n"
-            "    float ink = clamp(edge + crease, 0.0, 1.0);\n"
+            "    float ink = clamp(edge + crease + seam * 0.85, 0.0, 1.0);\n"
             "    vec3 col = mix(vec3(0.985, 0.98, 0.965), vec3(0.14, 0.45, 0.84), ink);\n"
             "    gl_FragColor = vec4(col, 1.0);\n"
             "    return;\n"
@@ -1844,6 +2276,8 @@ protected:
             "  float diff = ndl * 0.76;\n"
             "  float val = clamp(hemi + diff + rim * 0.42, 0.0, 1.0);\n"
             "  vec3 col = vec3(val * 0.94, val * 0.92, val * 0.89);\n"
+            "  col *= 1.0 - 0.55 * groove;\n"
+            "  col = mix(col, vec3(0.10, 0.09, 0.08), seam * 0.85);\n"
             "  gl_FragColor = vec4(col, 1.0);\n"
             "}\n";
 
@@ -1931,14 +2365,27 @@ protected:
             m_prog->setUniformValue("uCamPos", camPos);
             m_prog->setUniformValue("uLight", worldLight);
             m_prog->setUniformValue("uRim", rimLight ? 1.0f : 0.0f);
-            m_prog->setUniformValue("uStyle", int(renderStyle));
+            // O shader trata o Boneco como Argila com os cortes ligados
+            const bool doll = (renderStyle == StyleDoll);
+            m_prog->setUniformValue("uStyle", doll ? int(StyleClay) : int(renderStyle));
+            m_prog->setUniformValue("uCuts", (doll || (renderStyle == StyleBlueLine && m_cutsInDraft)) ? 1.0f : 0.0f);
 
             const int posLoc = m_prog->attributeLocation("aPos");
             const int normLoc = m_prog->attributeLocation("aNorm");
+            const int cutDLoc = m_prog->attributeLocation("aCutD");
+            const int cutALoc = m_prog->attributeLocation("aCutA");
             m_prog->enableAttributeArray(posLoc);
             m_prog->enableAttributeArray(normLoc);
             m_prog->setAttributeBuffer(posLoc, GL_FLOAT, 0, 3, sizeof(VertexGpu));
             m_prog->setAttributeBuffer(normLoc, GL_FLOAT, 3 * sizeof(float), 3, sizeof(VertexGpu));
+            if (cutDLoc >= 0) {
+                m_prog->enableAttributeArray(cutDLoc);
+                m_prog->setAttributeBuffer(cutDLoc, GL_FLOAT, 6 * sizeof(float), 4, sizeof(VertexGpu));
+            }
+            if (cutALoc >= 0) {
+                m_prog->enableAttributeArray(cutALoc);
+                m_prog->setAttributeBuffer(cutALoc, GL_FLOAT, 10 * sizeof(float), 4, sizeof(VertexGpu));
+            }
 
             if (model.useU16Indices) {
                 glDrawElements(GL_TRIANGLES, model.indices16.size(), GL_UNSIGNED_SHORT, nullptr);
@@ -1948,6 +2395,8 @@ protected:
 
             m_prog->disableAttributeArray(posLoc);
             m_prog->disableAttributeArray(normLoc);
+            if (cutDLoc >= 0) m_prog->disableAttributeArray(cutDLoc);
+            if (cutALoc >= 0) m_prog->disableAttributeArray(cutALoc);
             m_ebo.release();
             m_vbo.release();
             m_prog->release();
@@ -2147,6 +2596,7 @@ private:
     QOpenGLBuffer m_vbo = QOpenGLBuffer(QOpenGLBuffer::VertexBuffer);
     QOpenGLBuffer m_ebo = QOpenGLBuffer(QOpenGLBuffer::IndexBuffer);
     bool m_guideInk = false; // guias em traço escuro único durante o carimbo do rascunho
+    bool m_cutsInDraft = false; // linhas do boneco articulado no carimbo do rascunho
     bool m_glReady = false;
     bool m_buffersDirty = false;
     bool m_vertsDirty = false;
