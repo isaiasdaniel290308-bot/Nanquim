@@ -1,0 +1,42 @@
+# Checagem rápida (~2 min) antes da build Android de ~15 min: compila os arquivos próprios
+# do Nanquim que só dependem do Qt e roda os testes da Cena 3D e do Estúdio 3D (testes/).
+# Pega erro de compilação e regressões de geometria (faces que somem) e de poses.
+name: Checar código
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "nanquim-src/**"
+      - "testes/**"
+      - "assets/modelos-3d/**"
+      - ".github/workflows/checar-codigo.yml"
+  pull_request:
+    paths:
+      - "nanquim-src/**"
+      - "testes/**"
+      - "assets/modelos-3d/**"
+      - ".github/workflows/checar-codigo.yml"
+
+concurrency:
+  group: checar-codigo-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  checar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Baixar o repositório Nanquim
+        uses: actions/checkout@v4
+
+      - name: Instalar g++ e Qt 5 de desenvolvimento
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q g++ pkg-config qtbase5-dev libqt5svg5-dev
+
+      - name: Compilar e rodar os testes
+        run: bash testes/checar.sh

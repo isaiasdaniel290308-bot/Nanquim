@@ -6,7 +6,8 @@ Guia para qualquer pessoa ou IA que for mexer no código do Nanquim nesta arquit
 
 - **`KRITA_REF`**: commit estável do Krita no servidor oficial (`https://invent.kde.org/graphics/krita.git`). Hoje: `1706bc8e0469b330017001fe9ddf89ddbfe15950` (Krita 5.3.5 final).
 - **`nanquim-src/`**: arquivos 100% próprios do Nanquim (espelhando o caminho dentro do Krita).
-  - C++: `libs/ui/NanquimTabletUi.cpp`, `NanquimTabletUi.h`, `NanquimSutImport.cpp`, `NanquimSutImport.h`, `NanquimWheel.h`, `libs/global/NanquimStepTimer.h`.
+  - C++: `libs/ui/NanquimTabletUi.cpp`, `NanquimTabletUi.h`, `NanquimSutImport.cpp`, `NanquimSutImport.h`, `NanquimWheel.h`, `libs/global/NanquimStepTimer.h`, além dos cabeçalhos das peças grandes (`NanquimScene3d.h`, `NanquimModel3d.h`, `NanquimTheme.h`, `NanquimSubView.h`, `NanquimSlider.h`, `NanquimActionRuler.h`).
+  - **A interface de tablet fica dividida por área em arquivos `.inc.h`** (`NanquimGallery.inc.h`, `NanquimBrushes.inc.h`, `NanquimFocusMode.inc.h`, `NanquimStudio.inc.h`...). O `NanquimTabletUi.cpp` só os inclui, na ordem, dentro do namespace anônimo, e guarda `install()` e `applyLayout()`. Para mexer numa área, edite o `.inc.h` dela. Um `.inc.h` novo entra com uma linha `#include` no `.cpp`, no ponto em que as declarações de que ele depende já existem, sem mexer em `patches/` nem no CMake. O mapa de funções por arquivo está em `docs/MAPA-codigo-nanquim.txt`.
   - Android/Java e recursos: `packaging/android/apk/...`, `krita/pics/nanquim/...`, `krita/data/themes/Nanquim.colors`, `krita/data/splash/...`.
   - **Edite esses arquivos diretamente em `nanquim-src/`** — sem gerar `.patch`!
 - **`patches/`**: apenas 4 patches temáticos e disjuntos (nenhum arquivo do Krita aparece em dois patches):
@@ -20,7 +21,8 @@ Guia para qualquer pessoa ou IA que for mexer no código do Nanquim nesta arquit
 1. Atualize o ramo (`git pull --rebase`).
 2. Edite o arquivo diretamente em `nanquim-src/` (ex.: `nanquim-src/libs/ui/NanquimTabletUi.cpp`).
 3. Confira todas as APIs do Krita contra os cabeçalhos do commit em `KRITA_REF` (no 5.3.5, use `KoToolManager::instance()` — não existe `viewManager()->toolManager()`).
-4. Faça commit normal no Git. O workflow `Verificar patches` valida automaticamente se não há colisões nem marcas de conflito.
+4. Rode `testes/checar.sh` (cerca de 20 s, precisa de `g++`, `qtbase5-dev` e `libqt5svg5-dev`). Ele compila os cabeçalhos que só dependem do Qt e roda os testes da Cena 3D (faces que somem, em todos os objetos e presets) e do Estúdio 3D (modelos, poses e pés no chão).
+5. Faça commit normal no Git. Os workflows `Checar código` (os mesmos testes, cerca de 2 min) e `Verificar patches` (colisões e marcas de conflito) rodam sozinhos. Só depois vale rodar a build Android.
 
 ## Como alterar um arquivo do Krita (`patches/`)
 
@@ -44,6 +46,7 @@ Só mexa em `patches/` se precisar de um gancho novo no código do Krita:
 ## Regras de ouro (lições aprendidas)
 
 - **Uma mudança arriscada por build:** misturar mudanças esconde a causa de bugs.
+- **Teste novo junto com o recurso novo:** se der para medir sem o Krita (geometria, poses, cálculos), acrescente a checagem em `testes/` no mesmo commit.
 - **Medir antes de otimizar:** validar no `KritaUsageLog.txt` e em gravação de tela antes e depois.
 - **Só usar APIs confirmadas no `KRITA_REF`:** nunca usar método do Krita "de memória".
 - **Mudança visual vai para protótipo antes do código.**

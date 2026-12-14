@@ -1,3 +1,99 @@
+## libs/ui/NanquimBrushPanel.inc.h
+15:struct StrokeJob { QString key; int id; QSize px; QColor ink; };
+21:QImage renderPresetStroke(KisMainWindow *mw, const KisPaintOpPresetSP &preset, const QSize &px, const QColor &ink)
+86:void runStrokeQueue()
+120:QImage strokePreview(const KisPaintOpPresetSP &preset, const QSizeF &logical, const QColor &ink, QWidget *viewer)
+143:class BrushRowDelegate : public QStyledItemDelegate
+242:class BrushTileDelegate : public QStyledItemDelegate
+291:void fillBrushModel(QStandardItemModel *model, const QVector<BrushItem> &items, bool removable = false)
+309:void selectBrush(KisMainWindow *mw, const QModelIndex &index)
+324:void syncCurrentBrush(KisMainWindow *mw)
+332:QListView *makeBrushList(QWidget *parent, bool tiles)
+354:QString localCopyOf(const QString &file)
+375:void importBrushFiles(KisMainWindow *mw)
+400:bool saveCurrentAsNewBrush(KisMainWindow *mw)
+430:void openBrushEditor(KisMainWindow *mw)
+469:void placeBrushPanel(KisMainWindow *mw, QFrame *panel)
+526:void buildBrushPanel(KisMainWindow *mw)
+837:void setBrushPanelVisible(KisMainWindow *mw, bool visible)
+920:void markBrushPanelDirty(KisMainWindow *mw)
+930:void warmUpPopups(KisMainWindow *mw)
+951:class BrushPanelCloser : public QObject
+989:QDockWidget *buildBrushDock(KisMainWindow *mw)
+## libs/ui/NanquimBrushSettings.inc.h
+10:struct PressureCurve { const char *name; const char *curve; };
+17:int currentPressureCurve()
+26:void setPressureCurve(int index)
+35:class CurvePreview : public QWidget
+74:class StrokePreview : public QWidget
+136:qreal stabDistance(int strength) { return 10.0 + qBound(0, strength, 100) * 1.9; }
+138:QString currentPresetName(KisMainWindow *mw)
+146:void readStabilizer(KisMainWindow *mw, bool *on, int *strength)
+161:void applyStabilizer(KisMainWindow *mw, bool on, int strength)
+172:void storeStabilizer(KisMainWindow *mw, bool on, int strength)
+181:class StabilizerPad : public QWidget
+274:class NqSwitch : public QAbstractButton
+304:QDockWidget *buildBrushSettingsDock(KisMainWindow *mw)
+548:void installStabilizerPerBrush(KisMainWindow *mw)
+564:void showBrushSettings(KisMainWindow *mw)
+## libs/ui/NanquimBrushes.inc.h
+15:struct NanquimBrush {
+51:struct BrushItem {
+61:KisResourceModel *allPresetsModel()
+70:KisPaintOpPresetSP presetForId(int id)
+81:qreal weightForPreset(const KisPaintOpPresetSP &preset)
+88:KisPaintOpPresetSP findBundledPreset(const QString &file)
+106:QVector<BrushItem> nanquimBrushItems(const QString &category, bool classicOnly)
+132:bool isBundledNanquimFile(const QString &filename)
+144:BrushItem itemForPreset(const KisPaintOpPresetSP &preset)
+172:int syncImportedBundleBrushes()
+216:bool importBrushFileQuietly(QWidget *parent, const QString &path, QString *message)
+257:QVector<BrushItem> importedBrushItems()
+318:QVector<BrushItem> allBrushItems()
+335:void paintStrokeSample(QPainter &g, const QRectF &r, StrokeStyle style, qreal weight,
+461:KisTagSP favoritesTag()
+471:QVector<KisPaintOpPresetSP> favoritePresets()
+487:void refreshFavoriteIds()
+500:void notifyFavoritesChanged(KisMainWindow *mw)
+512:void setFavorite(KisMainWindow *mw, int id, bool on)
+526:bool removeImportedBrushesById(KisMainWindow *mw, const QVector<int> &ids)
+562:bool isCurrentBrush(const QModelIndex &index)
+570:void resolveLazyBrush(const QModelIndex &index)
+592:QImage brushThumb(const KisPaintOpPresetSP &preset)
+613:void paintBrushThumb(QPainter &g, const QRectF &r, const QModelIndex &index)
+## libs/ui/NanquimChapterFilmstrip.inc.h
+12:void toggleFilmstripDrawer(KisMainWindow *mw)
+166:void buildTopBar(KisMainWindow *mw)
+## libs/ui/NanquimChapters.inc.h
+11:class ChapterStore : public QObject
+180:QString chapterNameOf(const QString &path)
+187:QUrl urlForPath(const QString &path)
+199:QString displayNameFor(const QString &path)
+209:void attachDocumentToChapter(KisDocument *doc, const QString &chapterId)
+234:QPixmap &openShot() { static QPixmap *p = new QPixmap; return *p; }
+238:QRect &canvasAreaSlot() { static QRect r; return r; }
+240:QRect storedCanvasArea(QWidget *window)
+252:void rememberCanvasArea(KisMainWindow *mw)
+264:QRectF fitPageInto(const QSizeF &page, const QRect &area)
+273:void setOpenOrigin(QWidget *from, const QRect &local, const QPixmap &shot)
+283:class OpeningVeil : public QWidget
+419:void openPageWithFeedback(KisMainWindow *mw, const QString &path)
+466:void focusBarOpenPage(KisMainWindow *mw, const QString &path)
+471:void refreshFocusBarInfo(KisMainWindow *mw)
+516:void createPage(const PagePreset &p)
+530:QToolButton *makeMoreButton(KisMainWindow *mw, QWidget *parent)
+573:class RecentsFilter : public QSortFilterProxyModel
+## libs/ui/NanquimColorWheel.inc.h
+12:void setForeground(KisMainWindow *mw, const QColor &c)
+27:void trackRecentBrushes(KisMainWindow *mw)
+52:NanquimWheel *wheelFor(KisMainWindow *mw)
+94:bool openWheel(KisMainWindow *mw, const QPoint &mwPos)
+155:class WheelCloser : public QObject
+221:QDockWidget *buildColorDock(KisMainWindow *mw)
+## libs/ui/NanquimComicsHelpers.inc.h
+10:QString xmlEscape(const QString &s)
+21:void insertBalloonWithText(KisMainWindow *mw, int kind, const QString &text, int sizeIndex)
+75:QPixmap balloonKindIcon(int kind)
 ## libs/ui/NanquimComicsSheets.inc.h
 7:void showComicsSheet(KisMainWindow *mw, int tab)
 180:void showComicHubSheet(KisMainWindow *mw)
@@ -7,8 +103,10 @@
 787:QImage extractLineImage(const QImage &src, int sensitivity, int cleanup, bool keepDark)
 852:void showExtractLineSheet(KisMainWindow *mw)
 989:QImage renderSpeedlinesImage(const QSize &size, int mode, const QPointF &centerNorm,
+1066:class SpeedlinesPreview : public QWidget
 1129:void showSpeedlinesSheet(KisMainWindow *mw)
 ## libs/ui/NanquimCommunitySheet.inc.h
+12:struct CommunityCatalogItem
 27:QString defaultCommunityCatalogUrl()
 32:QString communityCatalogCachePath()
 39:QString communityDownloadsDir()
@@ -22,12 +120,187 @@
 273:bool looksLikeHtmlResponse(const QNetworkReply *reply, const QByteArray &data)
 285:QString extractDownloadUrlFromHtml(const QByteArray &htmlBytes, const QUrl &baseUrl)
 343:void installCatalogItem(KisMainWindow *mw, QNetworkAccessManager *net, QObject *ctx,
+426:class NanquimResizeWatcher : public QObject
 445:QWidget *buildCommunityPage(KisMainWindow *mw, QWidget *parent)
 929:void showCommunityCatalogSheet(KisMainWindow *mw)
+## libs/ui/NanquimFocusMode.inc.h
+15:QFrame *focusDivider(QWidget *parent)
+23:void closeFocusSizeBox(KisMainWindow *mw)
+35:QString focusCapsuleStyle(const QString &objectName)
+56:QFrame *focusVDivider(QWidget *parent)
+64:void syncFocusPanelButtons(KisMainWindow *mw)
+105:void showFocusBarAnimated(KisMainWindow *mw, bool visible, bool animate)
+173:struct FocusBarItemSpec {
+181:static QVector<FocusBarItemSpec> focusBarCatalog()
+208:static QStringList defaultFocusBarIds()
+224:static QStringList loadFocusBarIds()
+242:static void saveFocusBarIds(const QStringList &ids)
+249:void rebuildFocusBarTools(KisMainWindow *mw)
+402:void buildFocusWidgets(KisMainWindow *mw)
+## libs/ui/NanquimFrameShapes.inc.h
+12:struct PanelRow { qreal height; QList<qreal> columns; };
+13:struct PanelLayout { const char *name; QList<PanelRow> rows; };
+15:QList<PanelLayout> panelLayouts()
+30:QList<QRectF> layoutRects(const PanelLayout &layout, const QRectF &area, qreal gutterX, qreal gutterY)
+53:QIcon layoutIcon(const PanelLayout &layout)
+73:void activateWhenReady(QPointer<KisViewManager> vm, QPointer<KisDocument> doc, KisNodeSP node, int tries)
+88:bool addVectorShapes(KisMainWindow *mw, const QString &layerName, const QString &svgBody, bool reuseLayer)
+141:QString balloonPath(int kind, const QRectF &r, qreal unit)
+203:void addBalloonButton(KisMainWindow *mw, QToolBar *top)
+## libs/ui/NanquimGallery.inc.h
+12:QPixmap renderSvg(const QString &svg, const QSize &logical)
+30:QPixmap brandWordmark(int pixelSize, const QColor &color)
+129:QPixmap trimmedThumb(const QIcon &icon)
+179:QRect fitPage(const QSize &content, const QRect &box)
+188:QRect paintPage(QPainter *g, const QRect &box, const QIcon &icon, int radius)
+210:QString relativeWhen(const QDateTime &t)
+227:QString recentSubtitle(const QString &path)
+240:class RecentDelegate : public QStyledItemDelegate
+374:class PaperTile : public QAbstractButton
+434:class NewPageTile : public QAbstractButton
+477:class ChapterProgress : public QWidget
+536:class ChapterTransition : public QWidget
+583:struct PagePreset {
+## libs/ui/NanquimHomeScreen.inc.h
+13:QPixmap cachedPaper(const QIcon &icon, const QSize &area, int radius)
+32:QColor stageColor(int s)
+37:QString stageName(int s)
+43:void paintPill(QPainter *g, const QRectF &pill, const QString &text, const QColor &dot, bool accent, const QFont &base)
+69:qreal pillWidth(const QString &text, bool withDot, const QFont &base)
+77:class PageTileDelegate : public QStyledItemDelegate
+162:class SpreadDelegate : public QStyledItemDelegate
+237:class BackKeyFilter : public QObject
+253:QPushButton *galleryButton(const QString &text, const char *svg, QWidget *parent)
+266:void runChapterTransition(QStackedWidget *stack, QWidget *homePage, QWidget *chapterPage,
+327:class ContinueCard : public QAbstractButton
+422:class GalleryReturnFly : public QWidget
+481:void showGalleryAnimated(KisMainWindow *mw)
+530:QWidget *buildGallery(KisMainWindow *mw)
+1576:void installGallery(KisMainWindow *mw)
+## libs/ui/NanquimHoverScroll.inc.h
+17:static bool isCoralHoverTarget(const QWidget *w)
+28:class HoverHalo : public QWidget
+146:class HoverPill : public QWidget
+276:void animateIconScale(QToolButton *b, qreal factor, int ms, const QEasingCurve &curve)
+324:class TouchRipple : public QWidget
+377:class PenHover : public QObject
+729:void tuneSmoothScroller(QScroller *scroller)
+750:class SmoothScroll : public QObject
+781:void installPanelBehavior(KisMainWindow *mw)
+790:KoCanvasResourceProvider *resources(KisMainWindow *mw)
+797:int sizeToSlider(qreal px) { return qBound(0, qRound(std::log(qMax(1.0, px)) / std::log(1000.0) * 1000.0), 1000); }
+798:qreal sliderToSize(int v) { return qMax(1.0, std::round(std::pow(1000.0, v / 1000.0))); }
+## libs/ui/NanquimMenuIdentity.inc.h
+11:void switchUiMode(KisMainWindow *mw)
+27:void fillNanquimMenu(KisMainWindow *mw, QMenu *menu)
+91:void buildNanquimMenu(KisMainWindow *mw)
+135:void styleClassicDocks(KisMainWindow *mw, bool force = false)
+180:void arrangeClassic(KisMainWindow *mw)
+298:QDialog *makeSheet(KisMainWindow *mw, int width, int height = 0)
+312:QLabel *nqLabel(const QString &text, const char *name, QWidget *parent, bool wrap = false)
+320:QPushButton *nqButton(const QString &text, QWidget *parent, const char *name = nullptr)
+328:QPushButton *nqChip(const QString &text, QWidget *parent, QButtonGroup *group, int id)
+337:QFrame *nqDivider(QWidget *parent)
+345:QHBoxLayout *sheetHeader(QDialog *d, const QString &section, const QString &title)
+361:bool nqConfirm(KisMainWindow *mw, const QString &section, const QString &title, const QString &text, const QString &confirm)
+383:QHBoxLayout *chipRow(QWidget *parent, QButtonGroup *group, const QStringList &labels, int checked)
+396:QPushButton *swatchButton(QWidget *parent, const QColor &c, const QString &tip)
 ## libs/ui/NanquimModel3dSheet.inc.h
 7:void showModel3dStudioSheet(KisMainWindow *mw)
+## libs/ui/NanquimNewPageExport.inc.h
+10:struct PageFormat { const char *name; const char *detail; double wmm; double hmm; int wpx; int hpx; };
+22:QPixmap chapterCoverArt(int w)
+54:void showChapterSheet(KisMainWindow *mw, const QString &chapterId, std::function<void(const QString &)> done)
+153:void showNewPage(KisMainWindow *mw)
+348:QString publishExport(const QString &path, const QString &name, const QString &mime, QString *uriOut)
+374:void shareExport(const QString &uri, const QString &mime)
+390:bool isDraftLayerName(const QString &name)
+397:QImage renderPage(KisImageSP image, bool hideDraft)
+424:QImage finishImage(QImage img, int sizeMode, bool blackWhite, bool opaque)
+448:QString exportBaseName(KisDocument *doc)
+459:QString chapterOf(const QString &path)
+465:void showExport(KisMainWindow *mw)
+## libs/ui/NanquimNotices.inc.h
+10:void showToast(KisMainWindow *mw, const QString &text)
+80:class SavePill : public QWidget
+279:void showSaveState(KisMainWindow *mw, int state, const QString &title, const QString &sub)
+311:void dressMessageBox(QMessageBox *mb)
+382:void replaceMessageBox(QPointer<QMessageBox> mb, QPointer<KisMainWindow> mw)
+465:class MessageStyler : public QObject
+522:qint64 estimateImageBytes(KisImageSP image)
+538:void showMemoryWarning(KisMainWindow *mw, KisView *view)
+585:void showAbout(KisMainWindow *mw)
+## libs/ui/NanquimPanels.inc.h
+34:bool isPopoverDock(QDockWidget *dw)
+40:bool isPinned(QDockWidget *dw)
+54:static bool nanquimPenDevice(QTabletEvent *te)
+67:QSize popupContentSize(QDockWidget *dw)
+90:void storePinned(QDockWidget *dw, bool on)
+97:int panelWidthFor(KisMainWindow *mw)
+102:bool canPin(KisMainWindow *mw)
+111:QFrame *panelHost(KisMainWindow *mw)
+126:QDockWidget *hostedDock(KisMainWindow *mw)
+136:bool isRightEdgeDock(QDockWidget *dw)
+141:void placePanelHost(KisMainWindow *mw)
+238:void returnToMainWindow(KisMainWindow *mw, QDockWidget *dw)
+251:void dockPinned(KisMainWindow *mw, QDockWidget *dw)
+271:class HostContentWatcher : public QObject
+296:void showHosted(KisMainWindow *mw, QDockWidget *dw, bool animate)
+394:void closePanel(KisMainWindow *mw, QDockWidget *dw, bool animate)
+484:bool panelOpen(KisMainWindow *mw, QDockWidget *dw)
+496:void ensurePanelHeader(KisMainWindow *mw, QDockWidget *dw)
+527:void syncPinButton(KisMainWindow *mw, QDockWidget *dw)
+537:void setPanelPinned(KisMainWindow *mw, QDockWidget *dw, bool pinned)
+553:void togglePanel(KisMainWindow *mw, QDockWidget *dw)
+579:void togglePanelFrom(KisMainWindow *mw, QDockWidget *dw, QWidget *anchor)
+589:class PanelCloser : public QObject
+734:class PanelHostWatcher : public QObject
 ## libs/ui/NanquimScene3dSheet.inc.h
 7:void showScene3dSheet(KisMainWindow *mw)
+## libs/ui/NanquimSelectionBar.inc.h
+15:void placeSelectionBar(KisMainWindow *mw)
+36:void updateSelectionBar(KisMainWindow *mw, bool animate)
+137:void buildSelectionBar(KisMainWindow *mw)
+277:void applyFocusVisibility(KisMainWindow *mw)
+292:void setFocusMode(KisMainWindow *mw, bool on)
+307:void setRailSide(KisMainWindow *mw, bool right)
+## libs/ui/NanquimSettings.inc.h
+11:void applyNanquimTheme(KisMainWindow *mw)
+113:void showCustomize(KisMainWindow *mw)
+118:void populateCustomizePage(QWidget *pageWidget, QVBoxLayout *pageLayout, QDialog *d, QWidget *navBar, KisMainWindow *mw)
+419:QWidget *settingRow(QWidget *parent, const QString &title, const QString &info, QWidget *control)
+435:void showSettings(KisMainWindow *mw)
+440:void showSettingsAt(KisMainWindow *mw, int initialTab)
+## libs/ui/NanquimStudio.inc.h
+45:QIcon studioIcon(const char *body, int size = 22)
+56:QToolButton *studioButton(QWidget *parent, const QString &tip, const char *svg, bool checkable = false, int side = 48)
+64:QFrame *studioDivider(QWidget *parent, bool vertical)
+73:QFrame *studioPiece(KisMainWindow *mw, const QString &id)
+84:QMargins studioInsets(KisMainWindow *mw)
+95:class StudioColorButton : public QAbstractButton
+135:BrushItem itemForPresetSafe(const KisPaintOpPresetSP &preset)
+157:class StudioBrushSlot : public QAbstractButton
+206:QVector<KisPaintOpPresetSP> studioBrushes()
+233:void refreshStudioBrushes(KisMainWindow *mw)
+252:class StudioLayerThumb : public QAbstractButton
+295:void refreshStudioLayers(KisMainWindow *mw, bool thumbs, bool onlyActive = false)
+334:void refreshStudioTitle(KisMainWindow *mw)
+357:void refreshStudioPages(KisMainWindow *mw)
+384:void placeStudio(KisMainWindow *mw)
+428:void animateStudioIn(KisMainWindow *mw)
+474:void setStudioVisible(KisMainWindow *mw, bool on)
+505:void setKritaChromeHidden(KisMainWindow *mw, bool hidden)
+533:void hideKritaChrome(KisMainWindow *mw)
+539:class StudioWatcher : public QObject
+558:void buildStudio(KisMainWindow *mw)
+## libs/ui/NanquimSubViewRuler.inc.h
+7:NanquimSubView::FloatingSubView *ensureSubView(KisMainWindow *mw)
+50:void toggleSubView(KisMainWindow *mw)
+67:void syncSubViewVisibility(KisMainWindow *mw)
+91:NanquimActionRuler::ActionRulerBar *ensureActionRuler(KisMainWindow *mw)
+146:void toggleActionRuler(KisMainWindow *mw)
+168:void syncActionRulerVisibility(KisMainWindow *mw)
+179:void showFocusBarEditorSheet(KisMainWindow *mw)
 ## libs/ui/NanquimSutImport.cpp
 55:QByteArray tarEntry(const QByteArray &tar, const QString &wanted)
 80:bool readSut(const QString &path, SutBrush *brush, QString *error)
@@ -37,277 +310,111 @@
 225:bool NanquimSutImport::importFile(QWidget *parent, const QString &path, QString *message)
 ## libs/ui/NanquimSutImport.h
 ## libs/ui/NanquimTabletUi.cpp
-253:bool isClassicMode()
-262:QPixmap svgPixmap(const QString &body, const QColor &color, int logicalSize)
-283:QIcon designIcon(const char *body, int size = 22)
-442:void runOverlay(QPointer<NanquimOverlay> &slot, NanquimOverlay *overlay, int durationMs,
-481:QPixmap lightShot(const QPixmap &shot)
-492:void fadeSwitch(QStackedWidget *stack, QWidget *to, int durationMs = 190)
-516:QEasingCurve uiEaseOut()
-524:QEasingCurve drawerEase()
-532:bool reducedMotionEnabled()
-538:QEasingCurve softSpring()
-546:void flushLayouts()
-554:void animateIn(QPointer<NanquimOverlay> &slot, QWidget *host, QWidget *w, int direction, const QColor &bg)
-571:void animateOut(QPointer<NanquimOverlay> &slot, QWidget *host, const QRect &geom, const QPixmap &shot, int direction)
-586:void animateScreenIn(KisMainWindow *mw)
-611:QToolButton *iconButton(QWidget *parent, const QString &tip, const QIcon &icon, bool checkable = false)
-624:QDockWidget *findDock(KisMainWindow *mw, const QStringList &ids)
-634:QAction *act(KisMainWindow *mw, const char *name)
-641:bool railOnRight()
-647:Qt::DockWidgetArea panelArea()
-679:bool isPopoverDock(QDockWidget *dw)
-685:bool isPinned(QDockWidget *dw)
-699:static bool nanquimPenDevice(QTabletEvent *te)
-712:QSize popupContentSize(QDockWidget *dw)
-735:void storePinned(QDockWidget *dw, bool on)
-742:int panelWidthFor(KisMainWindow *mw)
-747:bool canPin(KisMainWindow *mw)
-756:QFrame *panelHost(KisMainWindow *mw)
-771:QDockWidget *hostedDock(KisMainWindow *mw)
-781:bool isRightEdgeDock(QDockWidget *dw)
-786:void placePanelHost(KisMainWindow *mw)
-883:void returnToMainWindow(KisMainWindow *mw, QDockWidget *dw)
-896:void dockPinned(KisMainWindow *mw, QDockWidget *dw)
-941:void showHosted(KisMainWindow *mw, QDockWidget *dw, bool animate)
-1039:void closePanel(KisMainWindow *mw, QDockWidget *dw, bool animate)
-1129:bool panelOpen(KisMainWindow *mw, QDockWidget *dw)
-1141:void ensurePanelHeader(KisMainWindow *mw, QDockWidget *dw)
-1172:void syncPinButton(KisMainWindow *mw, QDockWidget *dw)
-1182:void setPanelPinned(KisMainWindow *mw, QDockWidget *dw, bool pinned)
-1198:void togglePanel(KisMainWindow *mw, QDockWidget *dw)
-1224:void togglePanelFrom(KisMainWindow *mw, QDockWidget *dw, QWidget *anchor)
-1425:static bool isCoralHoverTarget(const QWidget *w)
-1684:void animateIconScale(QToolButton *b, qreal factor, int ms, const QEasingCurve &curve)
-2137:void tuneSmoothScroller(QScroller *scroller)
-2189:void installPanelBehavior(KisMainWindow *mw)
-2198:KoCanvasResourceProvider *resources(KisMainWindow *mw)
-2205:int sizeToSlider(qreal px) { return qBound(0, qRound(std::log(qMax(1.0, px)) / std::log(1000.0) * 1000.0), 1000); }
-2206:qreal sliderToSize(int v) { return qMax(1.0, std::round(std::pow(1000.0, v / 1000.0))); }
-2228:void updateSafeTop(KisMainWindow *mw)
-2266:QIcon colorSwatchIcon(const QColor &c)
-2553:void exportTimelapse(KisMainWindow *mw, NanquimTimelapseRecorder *recorder, int seconds)
-2576:void fillTimelapseMenu(KisMainWindow *mw, QMenu *menu)
-2613:static void waitForLayerThenTransform(KisMainWindow *mw, QPointer<KisView> guard, int before, int tries)
-2628:void insertImageAsLayer(KisMainWindow *mw)
-2652:QList<PanelLayout> panelLayouts()
-2667:QList<QRectF> layoutRects(const PanelLayout &layout, const QRectF &area, qreal gutterX, qreal gutterY)
-2690:QIcon layoutIcon(const PanelLayout &layout)
-2710:void activateWhenReady(QPointer<KisViewManager> vm, QPointer<KisDocument> doc, KisNodeSP node, int tries)
-2725:bool addVectorShapes(KisMainWindow *mw, const QString &layerName, const QString &svgBody, bool reuseLayer)
-2778:QString balloonPath(int kind, const QRectF &r, qreal unit)
-2840:void addBalloonButton(KisMainWindow *mw, QToolBar *top)
-2903:KisResourceModel *allPresetsModel()
-2912:KisPaintOpPresetSP presetForId(int id)
-2923:qreal weightForPreset(const KisPaintOpPresetSP &preset)
-2930:KisPaintOpPresetSP findBundledPreset(const QString &file)
-2948:QVector<BrushItem> nanquimBrushItems(const QString &category, bool classicOnly)
-2974:bool isBundledNanquimFile(const QString &filename)
-2986:BrushItem itemForPreset(const KisPaintOpPresetSP &preset)
-3014:int syncImportedBundleBrushes()
-3058:bool importBrushFileQuietly(QWidget *parent, const QString &path, QString *message)
-3099:QVector<BrushItem> importedBrushItems()
-3160:QVector<BrushItem> allBrushItems()
-3177:void paintStrokeSample(QPainter &g, const QRectF &r, StrokeStyle style, qreal weight,
-3303:KisTagSP favoritesTag()
-3313:QVector<KisPaintOpPresetSP> favoritePresets()
-3329:void refreshFavoriteIds()
-3342:void notifyFavoritesChanged(KisMainWindow *mw)
-3354:void setFavorite(KisMainWindow *mw, int id, bool on)
-3368:bool removeImportedBrushesById(KisMainWindow *mw, const QVector<int> &ids)
-3404:bool isCurrentBrush(const QModelIndex &index)
-3412:void resolveLazyBrush(const QModelIndex &index)
-3434:QImage brushThumb(const KisPaintOpPresetSP &preset)
-3455:void paintBrushThumb(QPainter &g, const QRectF &r, const QModelIndex &index)
-3489:QImage renderPresetStroke(KisMainWindow *mw, const KisPaintOpPresetSP &preset, const QSize &px, const QColor &ink)
-3554:void runStrokeQueue()
-3588:QImage strokePreview(const KisPaintOpPresetSP &preset, const QSizeF &logical, const QColor &ink, QWidget *viewer)
-3759:void fillBrushModel(QStandardItemModel *model, const QVector<BrushItem> &items, bool removable = false)
-3777:void selectBrush(KisMainWindow *mw, const QModelIndex &index)
-3792:void syncCurrentBrush(KisMainWindow *mw)
-3800:QListView *makeBrushList(QWidget *parent, bool tiles)
-3822:QString localCopyOf(const QString &file)
-3843:void importBrushFiles(KisMainWindow *mw)
-3868:bool saveCurrentAsNewBrush(KisMainWindow *mw)
-3898:void openBrushEditor(KisMainWindow *mw)
-3937:void placeBrushPanel(KisMainWindow *mw, QFrame *panel)
-3994:void buildBrushPanel(KisMainWindow *mw)
-4305:void setBrushPanelVisible(KisMainWindow *mw, bool visible)
-4388:void markBrushPanelDirty(KisMainWindow *mw)
-4398:void warmUpPopups(KisMainWindow *mw)
-4457:QDockWidget *buildBrushDock(KisMainWindow *mw)
-4544:void toggleFilmstripDrawer(KisMainWindow *mw)
-4698:void buildTopBar(KisMainWindow *mw)
-4906:QString navStyle()
-4916:QString expandTabStyle()
-4939:QList<FlyoutGroup> flyoutGroups()
-5008:void placeFlyout(KisMainWindow *mw, QFrame *flyout)
-5031:void setFlyoutVisible(KisMainWindow *mw, bool visible)
-5111:void buildToolsFlyout(KisMainWindow *mw)
-5376:void showBrushHud(KisMainWindow *mw)
-5412:QWidget *sliderBlock(QWidget *parent, QSlider *slider, QLabel *label, int height)
-5425:void positionExpandTab(KisMainWindow *mw, QToolButton *tab)
-5467:void buildToolNav(KisMainWindow *mw)
-5622:void setNavCollapsed(KisMainWindow *mw, bool collapsed, bool animate)
-5679:QIcon swatchIcon(const QColor &c, int size)
-5727:QColor pinnedQuickColor(int slot)
-5733:void setPinnedQuickColor(int slot, const QColor &c)
-5742:QList<QColor> rankedUsedColors()
-5758:QList<QColor> mostUsedColors()
-5776:QIcon quickColorIcon(const QColor &c, bool active, int size, bool pinned = false)
-5805:void refreshQuickColors(KisMainWindow *mw)
-5821:bool isPaintingTool(const QString &id)
-5873:void buildQuickColors(KisMainWindow *mw)
-5934:void placeFocusWidgets(KisMainWindow *mw)
-6000:void placeThumbDock(KisMainWindow *mw)
-6029:bool canvasOnlyActive(KisMainWindow *mw)
-6040:void animateChrome(KisMainWindow *mw, bool entering)
-6101:void setCanvasDim(KisMainWindow *mw, bool dim)
-6122:void setThumbDockVisible(KisMainWindow *mw, bool visible)
-6260:void buildThumbDock(KisMainWindow *mw)
-6447:QFrame *focusDivider(QWidget *parent)
-6455:void closeFocusSizeBox(KisMainWindow *mw)
-6467:QString focusCapsuleStyle(const QString &objectName)
-6488:QFrame *focusVDivider(QWidget *parent)
-6496:void syncFocusPanelButtons(KisMainWindow *mw)
-6537:void showFocusBarAnimated(KisMainWindow *mw, bool visible, bool animate)
-6613:static QVector<FocusBarItemSpec> focusBarCatalog()
-6640:static QStringList defaultFocusBarIds()
-6656:static QStringList loadFocusBarIds()
-6674:static void saveFocusBarIds(const QStringList &ids)
-6681:void rebuildFocusBarTools(KisMainWindow *mw)
-6834:void buildFocusWidgets(KisMainWindow *mw)
-7179:void placeSelectionBar(KisMainWindow *mw)
-7200:void updateSelectionBar(KisMainWindow *mw, bool animate)
-7301:void buildSelectionBar(KisMainWindow *mw)
-7441:void applyFocusVisibility(KisMainWindow *mw)
-7456:void setFocusMode(KisMainWindow *mw, bool on)
-7471:void setRailSide(KisMainWindow *mw, bool right)
-7514:QPixmap renderSvg(const QString &svg, const QSize &logical)
-7532:QPixmap brandWordmark(int pixelSize, const QColor &color)
-7631:QPixmap trimmedThumb(const QIcon &icon)
-7681:QRect fitPage(const QSize &content, const QRect &box)
-7690:QRect paintPage(QPainter *g, const QRect &box, const QIcon &icon, int radius)
-7712:QString relativeWhen(const QDateTime &t)
-7729:QString recentSubtitle(const QString &path)
-8267:QString chapterNameOf(const QString &path)
-8274:QUrl urlForPath(const QString &path)
-8286:QString displayNameFor(const QString &path)
-8296:void attachDocumentToChapter(KisDocument *doc, const QString &chapterId)
-8321:QPixmap &openShot() { static QPixmap *p = new QPixmap; return *p; }
-8325:QRect &canvasAreaSlot() { static QRect r; return r; }
-8327:QRect storedCanvasArea(QWidget *window)
-8339:void rememberCanvasArea(KisMainWindow *mw)
-8351:QRectF fitPageInto(const QSizeF &page, const QRect &area)
-8360:void setOpenOrigin(QWidget *from, const QRect &local, const QPixmap &shot)
-8506:void openPageWithFeedback(KisMainWindow *mw, const QString &path)
-8553:void focusBarOpenPage(KisMainWindow *mw, const QString &path)
-8558:void refreshFocusBarInfo(KisMainWindow *mw)
-8603:void createPage(const PagePreset &p)
-8617:QToolButton *makeMoreButton(KisMainWindow *mw, QWidget *parent)
-8727:QPixmap cachedPaper(const QIcon &icon, const QSize &area, int radius)
-8746:QColor stageColor(int s)
-8751:QString stageName(int s)
-8757:void paintPill(QPainter *g, const QRectF &pill, const QString &text, const QColor &dot, bool accent, const QFont &base)
-8783:qreal pillWidth(const QString &text, bool withDot, const QFont &base)
-8967:QPushButton *galleryButton(const QString &text, const char *svg, QWidget *parent)
-8980:void runChapterTransition(QStackedWidget *stack, QWidget *homePage, QWidget *chapterPage,
-9195:void showGalleryAnimated(KisMainWindow *mw)
-9244:QWidget *buildGallery(KisMainWindow *mw)
-10290:void installGallery(KisMainWindow *mw)
-10314:void setupNanquimBrushes(KisMainWindow *mw)
-10367:void seedNanquimFavorites(KisMainWindow *mw)
-10405:QWidget *guideRow(QWidget *parent, const char *svg, const QString &title, const QString &text)
-10430:void showWelcome(KisMainWindow *mw, bool startAtGuide)
-10534:void switchUiMode(KisMainWindow *mw)
-10550:void fillNanquimMenu(KisMainWindow *mw, QMenu *menu)
-10614:void buildNanquimMenu(KisMainWindow *mw)
-10658:void styleClassicDocks(KisMainWindow *mw, bool force = false)
-10703:void arrangeClassic(KisMainWindow *mw)
-10821:QDialog *makeSheet(KisMainWindow *mw, int width, int height = 0)
-10835:QLabel *nqLabel(const QString &text, const char *name, QWidget *parent, bool wrap = false)
-10843:QPushButton *nqButton(const QString &text, QWidget *parent, const char *name = nullptr)
-10851:QPushButton *nqChip(const QString &text, QWidget *parent, QButtonGroup *group, int id)
-10860:QFrame *nqDivider(QWidget *parent)
-10868:QHBoxLayout *sheetHeader(QDialog *d, const QString &section, const QString &title)
-10884:bool nqConfirm(KisMainWindow *mw, const QString &section, const QString &title, const QString &text, const QString &confirm)
-10906:QHBoxLayout *chipRow(QWidget *parent, QButtonGroup *group, const QStringList &labels, int checked)
-10919:QPushButton *swatchButton(QWidget *parent, const QColor &c, const QString &tip)
-10931:void showToast(KisMainWindow *mw, const QString &text)
-11200:void showSaveState(KisMainWindow *mw, int state, const QString &title, const QString &sub)
-11232:void dressMessageBox(QMessageBox *mb)
-11303:void replaceMessageBox(QPointer<QMessageBox> mb, QPointer<KisMainWindow> mw)
-11443:qint64 estimateImageBytes(KisImageSP image)
-11459:void showMemoryWarning(KisMainWindow *mw, KisView *view)
-11506:void showAbout(KisMainWindow *mw)
-11637:void setForeground(KisMainWindow *mw, const QColor &c)
-11652:void trackRecentBrushes(KisMainWindow *mw)
-11677:NanquimWheel *wheelFor(KisMainWindow *mw)
-11719:bool openWheel(KisMainWindow *mw, const QPoint &mwPos)
-11846:QDockWidget *buildColorDock(KisMainWindow *mw)
-12102:int currentPressureCurve()
-12111:void setPressureCurve(int index)
-12221:qreal stabDistance(int strength) { return 10.0 + qBound(0, strength, 100) * 1.9; }
-12223:QString currentPresetName(KisMainWindow *mw)
-12231:void readStabilizer(KisMainWindow *mw, bool *on, int *strength)
-12246:void applyStabilizer(KisMainWindow *mw, bool on, int strength)
-12257:void storeStabilizer(KisMainWindow *mw, bool on, int strength)
-12389:QDockWidget *buildBrushSettingsDock(KisMainWindow *mw)
-12633:void installStabilizerPerBrush(KisMainWindow *mw)
-12649:void showBrushSettings(KisMainWindow *mw)
-12677:QPixmap chapterCoverArt(int w)
-12709:void showChapterSheet(KisMainWindow *mw, const QString &chapterId, std::function<void(const QString &)> done)
-12808:void showNewPage(KisMainWindow *mw)
-13003:QString publishExport(const QString &path, const QString &name, const QString &mime, QString *uriOut)
-13029:void shareExport(const QString &uri, const QString &mime)
-13045:bool isDraftLayerName(const QString &name)
-13052:QImage renderPage(KisImageSP image, bool hideDraft)
-13079:QImage finishImage(QImage img, int sizeMode, bool blackWhite, bool opaque)
-13103:QString exportBaseName(KisDocument *doc)
-13114:QString chapterOf(const QString &path)
-13120:void showExport(KisMainWindow *mw)
-13418:void applyNanquimTheme(KisMainWindow *mw)
-13520:void showCustomize(KisMainWindow *mw)
-13525:void populateCustomizePage(QWidget *pageWidget, QVBoxLayout *pageLayout, QDialog *d, QWidget *navBar, KisMainWindow *mw)
-13826:QWidget *settingRow(QWidget *parent, const QString &title, const QString &info, QWidget *control)
-13842:void showSettings(KisMainWindow *mw)
-13847:void showSettingsAt(KisMainWindow *mw, int initialTab)
-14166:QString xmlEscape(const QString &s)
-14177:void insertBalloonWithText(KisMainWindow *mw, int kind, const QString &text, int sizeIndex)
-14231:QPixmap balloonKindIcon(int kind)
-14244:#include "NanquimComicsSheets.inc.h"
-14246:#include "NanquimScene3dSheet.inc.h"
-14248:NanquimSubView::FloatingSubView *ensureSubView(KisMainWindow *mw)
-14291:void toggleSubView(KisMainWindow *mw)
-14308:void syncSubViewVisibility(KisMainWindow *mw)
-14332:NanquimActionRuler::ActionRulerBar *ensureActionRuler(KisMainWindow *mw)
-14387:void toggleActionRuler(KisMainWindow *mw)
-14409:void syncActionRulerVisibility(KisMainWindow *mw)
-14420:void showFocusBarEditorSheet(KisMainWindow *mw)
-14590:#include "NanquimModel3dSheet.inc.h"
-14592:#include "NanquimWebtoonSheets.inc.h"
-14594:#include "NanquimCommunitySheet.inc.h"
-14634:QIcon studioIcon(const char *body, int size = 22)
-14645:QToolButton *studioButton(QWidget *parent, const QString &tip, const char *svg, bool checkable = false, int side = 48)
-14653:QFrame *studioDivider(QWidget *parent, bool vertical)
-14662:QFrame *studioPiece(KisMainWindow *mw, const QString &id)
-14673:QMargins studioInsets(KisMainWindow *mw)
-14724:BrushItem itemForPresetSafe(const KisPaintOpPresetSP &preset)
-14795:QVector<KisPaintOpPresetSP> studioBrushes()
-14822:void refreshStudioBrushes(KisMainWindow *mw)
-14884:void refreshStudioLayers(KisMainWindow *mw, bool thumbs, bool onlyActive = false)
-14923:void refreshStudioTitle(KisMainWindow *mw)
-14946:void refreshStudioPages(KisMainWindow *mw)
-14973:void placeStudio(KisMainWindow *mw)
-15017:void animateStudioIn(KisMainWindow *mw)
-15063:void setStudioVisible(KisMainWindow *mw, bool on)
-15094:void setKritaChromeHidden(KisMainWindow *mw, bool hidden)
-15122:void hideKritaChrome(KisMainWindow *mw)
-15147:void buildStudio(KisMainWindow *mw)
-15519:void NanquimTabletUi::install(KisMainWindow *mw)
-15734:bool NanquimTabletUi::toggleWheel(QWidget *canvasWidget, const QPoint &pos)
-15742:void NanquimTabletUi::applyLayout(KisMainWindow *mw, bool canvasMode)
+192:#include "NanquimUiBase.inc.h"
+194:#include "NanquimPanels.inc.h"
+196:#include "NanquimHoverScroll.inc.h"
+198:#include "NanquimTopBar.inc.h"
+201:#include "NanquimTimelapse.inc.h"
+204:#include "NanquimFrameShapes.inc.h"
+206:#include "NanquimBrushes.inc.h"
+208:#include "NanquimBrushPanel.inc.h"
+210:#include "NanquimChapterFilmstrip.inc.h"
+212:#include "NanquimTools.inc.h"
+214:#include "NanquimThumbDock.inc.h"
+216:#include "NanquimFocusMode.inc.h"
+218:#include "NanquimSelectionBar.inc.h"
+221:#include "NanquimGallery.inc.h"
+224:#include "NanquimChapters.inc.h"
+226:#include "NanquimHomeScreen.inc.h"
+229:#include "NanquimWelcome.inc.h"
+232:#include "NanquimMenuIdentity.inc.h"
+234:#include "NanquimNotices.inc.h"
+236:#include "NanquimColorWheel.inc.h"
+238:#include "NanquimBrushSettings.inc.h"
+240:#include "NanquimNewPageExport.inc.h"
+242:#include "NanquimSettings.inc.h"
+244:#include "NanquimComicsHelpers.inc.h"
+246:#include "NanquimComicsSheets.inc.h"
+248:#include "NanquimScene3dSheet.inc.h"
+250:#include "NanquimSubViewRuler.inc.h"
+252:#include "NanquimModel3dSheet.inc.h"
+254:#include "NanquimWebtoonSheets.inc.h"
+256:#include "NanquimCommunitySheet.inc.h"
+258:#include "NanquimStudio.inc.h"
+262:void NanquimTabletUi::install(KisMainWindow *mw)
+477:bool NanquimTabletUi::toggleWheel(QWidget *canvasWidget, const QPoint &pos)
+485:void NanquimTabletUi::applyLayout(KisMainWindow *mw, bool canvasMode)
 ## libs/ui/NanquimTabletUi.h
+## libs/ui/NanquimThumbDock.inc.h
+28:QIcon swatchIcon(const QColor &c, int size)
+76:QColor pinnedQuickColor(int slot)
+82:void setPinnedQuickColor(int slot, const QColor &c)
+91:QList<QColor> rankedUsedColors()
+107:QList<QColor> mostUsedColors()
+125:QIcon quickColorIcon(const QColor &c, bool active, int size, bool pinned = false)
+154:void refreshQuickColors(KisMainWindow *mw)
+170:bool isPaintingTool(const QString &id)
+179:class ColorUseCounter : public QObject
+222:void buildQuickColors(KisMainWindow *mw)
+283:void placeFocusWidgets(KisMainWindow *mw)
+349:void placeThumbDock(KisMainWindow *mw)
+378:bool canvasOnlyActive(KisMainWindow *mw)
+389:void animateChrome(KisMainWindow *mw, bool entering)
+450:void setCanvasDim(KisMainWindow *mw, bool dim)
+471:void setThumbDockVisible(KisMainWindow *mw, bool visible)
+588:class ThumbDockWatcher : public QObject
+609:void buildThumbDock(KisMainWindow *mw)
+## libs/ui/NanquimTimelapse.inc.h
+16:class NanquimTimelapseCopyJob : public KisSpontaneousJob
+36:class NanquimTimelapseRecorder : public QObject
+278:void exportTimelapse(KisMainWindow *mw, NanquimTimelapseRecorder *recorder, int seconds)
+301:void fillTimelapseMenu(KisMainWindow *mw, QMenu *menu)
+338:static void waitForLayerThenTransform(KisMainWindow *mw, QPointer<KisView> guard, int before, int tries)
+353:void insertImageAsLayer(KisMainWindow *mw)
+## libs/ui/NanquimTools.inc.h
+27:QString navStyle()
+37:QString expandTabStyle()
+57:struct FlyoutTool { const char *id; const char *label; };
+58:struct FlyoutGroup { const char *title; QList<FlyoutTool> tools; };
+60:QList<FlyoutGroup> flyoutGroups()
+129:void placeFlyout(KisMainWindow *mw, QFrame *flyout)
+152:void setFlyoutVisible(KisMainWindow *mw, bool visible)
+191:class FlyoutCloser : public QObject
+232:void buildToolsFlyout(KisMainWindow *mw)
+321:class PopupAnimator : public QObject
+387:class NanquimBrushHud : public QWidget
+497:void showBrushHud(KisMainWindow *mw)
+526:struct ToolEntry {
+533:QWidget *sliderBlock(QWidget *parent, QSlider *slider, QLabel *label, int height)
+546:void positionExpandTab(KisMainWindow *mw, QToolButton *tab)
+558:class ResizeWatcher : public QObject
+588:void buildToolNav(KisMainWindow *mw)
+743:void setNavCollapsed(KisMainWindow *mw, bool collapsed, bool animate)
+## libs/ui/NanquimTopBar.inc.h
+27:void updateSafeTop(KisMainWindow *mw)
+65:QIcon colorSwatchIcon(const QColor &c)
+## libs/ui/NanquimUiBase.inc.h
+68:bool isClassicMode()
+77:QPixmap svgPixmap(const QString &body, const QColor &color, int logicalSize)
+98:QIcon designIcon(const char *body, int size = 22)
+217:class NanquimOverlay : public QWidget
+257:void runOverlay(QPointer<NanquimOverlay> &slot, NanquimOverlay *overlay, int durationMs,
+282:class EventFn : public QObject
+296:QPixmap lightShot(const QPixmap &shot)
+307:void fadeSwitch(QStackedWidget *stack, QWidget *to, int durationMs = 190)
+331:QEasingCurve uiEaseOut()
+339:QEasingCurve drawerEase()
+347:bool reducedMotionEnabled()
+353:QEasingCurve softSpring()
+361:void flushLayouts()
+369:void animateIn(QPointer<NanquimOverlay> &slot, QWidget *host, QWidget *w, int direction, const QColor &bg)
+386:void animateOut(QPointer<NanquimOverlay> &slot, QWidget *host, const QRect &geom, const QPixmap &shot, int direction)
+401:void animateScreenIn(KisMainWindow *mw)
+426:QToolButton *iconButton(QWidget *parent, const QString &tip, const QIcon &icon, bool checkable = false)
+439:QDockWidget *findDock(KisMainWindow *mw, const QStringList &ids)
+449:QAction *act(KisMainWindow *mw, const char *name)
+456:bool railOnRight()
+462:Qt::DockWidgetArea panelArea()
 ## libs/ui/NanquimWebtoonSheets.inc.h
 8:void edt1D(const float *f, float *d, int n, int *v, double *z, float inf)
 52:QImage renderLayerOutlineImage(const QImage &src, int radiusPx, const QColor &color)
@@ -315,6 +422,11 @@
 245:void applyBlueDraftLayer(KisMainWindow *mw)
 332:void toggleComicBucketPreset(KisMainWindow *mw)
 371:void showWebtoonToolsSheet(KisMainWindow *mw, int initialTab)
+## libs/ui/NanquimWelcome.inc.h
+12:void setupNanquimBrushes(KisMainWindow *mw)
+65:void seedNanquimFavorites(KisMainWindow *mw)
+103:QWidget *guideRow(QWidget *parent, const char *svg, const QString &title, const QString &text)
+128:void showWelcome(KisMainWindow *mw, bool startAtGuide)
 ## libs/ui/NanquimWheel.h
 ## packaging/android/apk/src/org/krita/android/NanquimCrashLog.java
 ## packaging/android/apk/src/org/krita/android/NanquimImport.java

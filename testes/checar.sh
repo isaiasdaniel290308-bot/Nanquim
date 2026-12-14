@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Checagem rápida do Nanquim (~2 min), sem o Krita: compila os arquivos próprios que só
+# dependem do Qt e roda os testes da Cena 3D e do Estúdio 3D.
+# Uso: testes/checar.sh   (precisa de g++ e do Qt 5 de desenvolvimento: qtbase5-dev, libqt5svg5-dev)
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+QT_FLAGS="$(pkg-config --cflags --libs Qt5Widgets Qt5Svg)"
+CXX="${CXX:-g++}"
+COMUM=(-std=c++17 -fPIC -O2 -Wall -Wextra -Wno-unused-parameter -Itestes/stub -Inanquim-src/libs/ui)
+SAIDA="$(mktemp -d)"
+trap 'rm -rf "$SAIDA"' EXIT
+export QT_QPA_PLATFORM=offscreen
+
+echo "== Compilando os cabeçalhos que só dependem do Qt"
+for h in NanquimTheme.h NanquimScene3d.h NanquimModel3d.h NanquimSlider.h NanquimSubView.h NanquimWheel.h NanquimTabletUi.h NanquimSutImport.h; do
+    printf '#include <QApplication>\n#include "%s"\nint main() { return 0; }\n' "$h" > "$SAIDA/h.cpp"
+    # shellcheck disable=SC2086
+    $CXX "${COMUM[@]}" -fsyntax-only "$SAIDA/h.cpp" $QT_FLAGS
+    echo "   ok  $h"
+done
+
+for t in cena3d estudio3d; do
+    echo "== Compilando testes/$t.cpp"
+    # shellcheck disable=SC2086
+    $CXX "${COMUM[@]}" "testes/$t.cpp" -o "$SAIDA/$t" $QT_FLAGS
+done
+
+echo "== Estúdio 3D"
+"$SAIDA/estudio3d" assets/modelos-3d
+echo "== Cena 3D"
+"$SAIDA/cena3d"
