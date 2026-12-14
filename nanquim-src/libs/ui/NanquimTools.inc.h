@@ -676,17 +676,13 @@ void buildToolNav(KisMainWindow *mw)
     QObject::connect(size, &QSlider::valueChanged, mw, [mw, sizeLabel](int v) {
         const qreal px = sliderToSize(v);
         sizeLabel->setText(QStringLiteral("%1 px").arg(px));
-        if (KoCanvasResourceProvider *r = resources(mw)) {
-            r->setResource(KoCanvasResource::Size, px);
-            showBrushHud(mw);
-        }
+        setBrushResourceThrottled(mw, KoCanvasResource::Size, px);
+        showBrushHud(mw);
     });
     QObject::connect(opacity, &QSlider::valueChanged, mw, [mw, opacityLabel](int v) {
         opacityLabel->setText(QStringLiteral("%1%").arg(v));
-        if (KoCanvasResourceProvider *r = resources(mw)) {
-            r->setResource(KoCanvasResource::Opacity, v / 100.0);
-            showBrushHud(mw);
-        }
+        setBrushResourceThrottled(mw, KoCanvasResource::Opacity, v / 100.0);
+        showBrushHud(mw);
     });
 
     auto pull = [mw, size, sizeLabel, opacity, opacityLabel]() {

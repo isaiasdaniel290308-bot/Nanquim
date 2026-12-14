@@ -531,18 +531,14 @@ void buildFocusWidgets(KisMainWindow *mw)
         if (!mwGuard) return;
         const qreal px = sliderToSize(v);
         sizeScrub->setSilentValue(v, QStringLiteral("%1 px").arg(qRound(px)));
-        if (KoCanvasResourceProvider *r = resources(mwGuard)) {
-            r->setResource(KoCanvasResource::Size, px);
-            showBrushHud(mwGuard);
-        }
+        setBrushResourceThrottled(mwGuard, KoCanvasResource::Size, px);
+        showBrushHud(mwGuard);
     };
     opScrub->onChanged = [mwGuard, opScrub](int v) {
         if (!mwGuard) return;
         opScrub->setSilentValue(v, QStringLiteral("%1%").arg(v));
-        if (KoCanvasResourceProvider *r = resources(mwGuard)) {
-            r->setResource(KoCanvasResource::Opacity, v / 100.0);
-            showBrushHud(mwGuard);
-        }
+        setBrushResourceThrottled(mwGuard, KoCanvasResource::Opacity, v / 100.0);
+        showBrushHud(mwGuard);
     };
     auto pullSliders = [mwGuard, sizeScrub, opScrub]() {
         if (!mwGuard) return;
