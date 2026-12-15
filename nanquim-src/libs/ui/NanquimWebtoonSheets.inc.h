@@ -198,7 +198,7 @@ void showLayerOutlineSheet(KisMainWindow *mw)
         const QImage outline = renderLayerOutlineImage(smallSrc, prevRad, pickColor());
         if (outline.isNull()) return;
         QImage composed(outline.size(), QImage::Format_ARGB32);
-        composed.fill(QColor(0x3a, 0x39, 0x34));
+        composed.fill(NanquimTheme::palette().surface2);
         QPainter p(&composed);
         p.drawImage(0, 0, outline);
         const int pad = prevRad + 2;
@@ -465,7 +465,7 @@ void showWebtoonToolsSheet(KisMainWindow *mw, int initialTab)
             for (int y = sliceStepPhone; y < drawn.height(); y += sliceStepPhone, ++idx) {
                 p.drawLine(0, y, drawn.width(), y);
                 const QRect badge(drawn.width() - 62, y - 16, 56, 15);
-                p.fillRect(badge, QColor(36, 35, 31, 210));
+                p.fillRect(badge, nqAlpha(NanquimTheme::palette().bg, 210));
                 p.setPen(NanquimTheme::palette().accentLight);
                 p.drawText(badge, Qt::AlignCenter, i18n("Corte %1", idx));
                 p.setPen(dash);

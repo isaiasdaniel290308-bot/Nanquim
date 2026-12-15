@@ -21,15 +21,15 @@ void applyNanquimTheme(KisMainWindow *mw)
         appPal.setColor(QPalette::AlternateBase, tp.elevated);
         appPal.setColor(QPalette::Button, tp.elevated);
         appPal.setColor(QPalette::Highlight, tp.accentTint);
-        appPal.setColor(QPalette::HighlightedText, QColor(0xee, 0xea, 0xe0));
+        appPal.setColor(QPalette::HighlightedText, NanquimTheme::palette().text);
         appPal.setColor(QPalette::Link, tp.accentLight);
         qApp->setPalette(appPal);
 
         QPalette tip = QToolTip::palette();
         tip.setColor(QPalette::ToolTipBase, tp.surface);
-        tip.setColor(QPalette::ToolTipText, QColor(0xee, 0xea, 0xe0));
+        tip.setColor(QPalette::ToolTipText, NanquimTheme::palette().text);
         tip.setColor(QPalette::Window, tp.surface);
-        tip.setColor(QPalette::WindowText, QColor(0xee, 0xea, 0xe0));
+        tip.setColor(QPalette::WindowText, NanquimTheme::palette().text);
         QToolTip::setPalette(tip);
     }
     {
@@ -142,6 +142,7 @@ void populateCustomizePage(QWidget *pageWidget, QVBoxLayout *pageLayout, QDialog
     auto commitNow = [cur, mwGuard, dlgGuard, navGuard]() {
         NanquimTheme::saveAndRebuild(*cur);
         if (mwGuard) applyNanquimTheme(mwGuard);
+        if (mwGuard) applyDeskColor(mwGuard);
         if (dlgGuard) {
             dlgGuard->setStyleSheet(NanquimTheme::recolorStyle(QLatin1String(SHEET_STYLE))
                                     + NanquimTheme::panelTextureRule(QStringLiteral("QDialog#nanquimSheet")));
@@ -155,6 +156,46 @@ void populateCustomizePage(QWidget *pageWidget, QVBoxLayout *pageLayout, QDialog
     };
     QObject::connect(debounce, &QTimer::timeout, d, commitNow);
     auto scheduleCommit = [debounce]() { debounce->start(); };
+
+    // --- 0. Base: preto (Material escuro) ou grafite ---
+    l->addWidget(nqLabel(i18n("Base"), "nqSmall", body));
+    {
+        QHBoxLayout *baseRow = new QHBoxLayout();
+        baseRow->setSpacing(8);
+        struct BaseOpt { const char *id; const char *name; const char *bar; const char *desk; };
+        const BaseOpt bases[] = {{"preto", "Preto", "#141414", "#0e0e0e"}, {"grafite", "Grafite", "#24231f", "#1b1a17"}};
+        auto baseBtns = std::make_shared<QList<QPushButton*>>();
+        for (const BaseOpt &o : bases) {
+            QPushButton *b = nqButton(i18n(o.name), body);
+            b->setCheckable(true);
+            b->setChecked(cur->base == QLatin1String(o.id));
+            b->setMinimumHeight(52);
+            // miniatura do tema no próprio botão: barra, mesa e a página
+            b->setStyleSheet(QStringLiteral(
+                "QPushButton { text-align: left; padding: 0 14px 0 64px; border: 2px solid %3; border-radius: 10px;"
+                "  color: %4; font-weight: 600;"
+                "  background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 %1, stop:0.06 %1, stop:0.0601 %2, stop:0.19 %2,"
+                "  stop:0.1901 #f3eee3, stop:0.25 #f3eee3, stop:0.2501 %2, stop:0.32 %2, stop:0.3201 #1c1c1c, stop:1 #1c1c1c); }"
+                "QPushButton:checked { border: 2px solid %5; }")
+                .arg(QLatin1String(o.bar), QLatin1String(o.desk), NanquimTheme::palette().line.name(),
+                     NanquimTheme::palette().text.name(), NanquimTheme::palette().accent.name()));
+            const QString id = QLatin1String(o.id);
+            QObject::connect(b, &QPushButton::clicked, d, [cur, id, baseBtns, commitNow]() {
+                cur->base = id;
+                for (QPushButton *x : *baseBtns) {
+                    QSignalBlocker blk(x);
+                    x->setChecked(x->property("nqBase").toString() == id);
+                }
+                commitNow();
+            });
+            b->setProperty("nqBase", id);
+            baseRow->addWidget(b, 1);
+            baseBtns->append(b);
+        }
+        l->addLayout(baseRow);
+        l->addWidget(nqLabel(i18n("O preto deixa a área em volta da página quase preta, para o desenho ser o que mais aparece."), "nqSmall", body));
+    }
+    l->addWidget(nqDivider(body));
 
     // --- 1. Combinações prontas ---
     l->addWidget(nqLabel(i18n("Combinações prontas"), "nqSmall", body));
@@ -465,7 +506,7 @@ void showAnimMeterSheet(KisMainWindow *mw)
         if (mwGuard) showToast(mwGuard, i18n("Relatório copiado"));
     });
     QObject::connect(clear, &QPushButton::clicked, d, [txt]() {
-        nqAnimLog().clear();
+        nqClearMeasurements();
         txt->setPlainText(nqAnimReport());
     });
     d->show();

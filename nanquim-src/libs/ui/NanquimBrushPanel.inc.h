@@ -161,7 +161,7 @@ public:
             g->drawRoundedRect(card.adjusted(0.7, 0.7, -0.7, -0.7), 10, 10);
         } else if (option.state & QStyle::State_Sunken) {
             g->setPen(Qt::NoPen);
-            g->setBrush(QColor(58, 57, 52));
+            g->setBrush(NanquimTheme::palette().surface2);
             g->drawRoundedRect(card, 10, 10);
         } else if (parent() && parent()->property("nanquimHoverRow").toInt() == index.row()
                    && parent()->property("nanquimHoverRows").toBool()) {
@@ -187,7 +187,7 @@ public:
         const QRectF nameRect(textL, card.top() + 12, textW, 22);
         const QRectF subRect(textL, card.top() + 34, textW, 18);
         g->setFont(nameFont);
-        g->setPen(QColor(238, 234, 224));
+        g->setPen(NanquimTheme::palette().text);
         g->drawText(nameRect, Qt::AlignLeft | Qt::AlignVCenter,
                     QFontMetrics(nameFont).elidedText(index.data(BrushNameRole).toString(), Qt::ElideRight, int(nameRect.width())));
         g->setFont(subFont);
@@ -218,7 +218,7 @@ public:
                 g->drawPixmap(QPointF(tc.x() - 10, tc.y() - 10), trashIcon);
             }
             static QPixmap gear;
-            if (gear.isNull()) gear = svgPixmap(QString::fromUtf8(Svg::SETTINGS), QColor(168, 163, 152), 22);
+            if (gear.isNull()) gear = svgPixmap(QString::fromUtf8(Svg::SETTINGS), NanquimTheme::palette().textMuted, 22);
             const QPointF gc(card.right() - (removable ? 60 : 68), card.center().y());
             g->drawPixmap(QPointF(gc.x() - 11, gc.y() - 11), gear);
         }
@@ -231,7 +231,7 @@ public:
             const qreal rad = (i % 2 == 0) ? 8.5 : 3.8;
             star << c + QPointF(std::cos(a) * rad, std::sin(a) * rad);
         }
-        g->setPen(QPen(fav ? NanquimTheme::palette().accentLight : QColor(122, 118, 109), 1.4, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        g->setPen(QPen(fav ? NanquimTheme::palette().accentLight : NanquimTheme::palette().textFaint, 1.4, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
         g->setBrush(fav ? NanquimTheme::palette().accentLight : QColor(Qt::transparent));
         g->drawPolygon(star);
         g->restore();
@@ -262,7 +262,7 @@ public:
             QFont plus = option.font;
             plus.setPixelSize(22);
             g->setFont(plus);
-            g->setPen(QColor(168, 163, 152));
+            g->setPen(NanquimTheme::palette().textMuted);
             g->drawText(QRectF(tile.left(), tile.top() + 4, tile.width(), tile.height() * 0.5), Qt::AlignCenter, QStringLiteral("+"));
             QFont f = option.font;
             f.setPixelSize(11);
@@ -272,15 +272,15 @@ public:
             return;
         }
         const bool current = isCurrentBrush(index);
-        g->setPen(QPen(current ? NanquimTheme::palette().accent : QColor(74, 72, 66), current ? 1.4 : 1.0));
-        g->setBrush(current ? NanquimTheme::palette().accentTint : QColor(52, 51, 46));
+        g->setPen(QPen(current ? NanquimTheme::palette().accent : NanquimTheme::palette().line, current ? 1.4 : 1.0));
+        g->setBrush(current ? NanquimTheme::palette().accentTint : NanquimTheme::palette().elevated);
         g->drawRoundedRect(tile.adjusted(0.5, 0.5, -0.5, -0.5), 9, 9);
         const qreal thumbS = qMin(tile.width() - 14, tile.height() - 30);
         paintBrushThumb(*g, QRectF(tile.center().x() - thumbS / 2, tile.top() + 6, thumbS, thumbS), index);
         QFont f = option.font;
         f.setPixelSize(11);
         g->setFont(f);
-        g->setPen(current ? QColor(238, 234, 224) : QColor(198, 193, 182));
+        g->setPen(current ? NanquimTheme::palette().text : QColor(198, 193, 182));
         const QRectF label(tile.left() + 3, tile.bottom() - 22, tile.width() - 6, 18);
         g->drawText(label, Qt::AlignCenter,
                     QFontMetrics(f).elidedText(index.data(BrushShortRole).toString(), Qt::ElideRight, int(label.width())));

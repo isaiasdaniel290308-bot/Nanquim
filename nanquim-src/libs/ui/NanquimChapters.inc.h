@@ -371,13 +371,13 @@ protected:
             QRectF pill(width() / 2.0 - lw / 2.0, target.bottom() + 12, lw, 34);
             if (pill.bottom() > height() - 8) pill.moveBottom(target.bottom() - 16);
             g.setPen(Qt::NoPen);
-            g.setBrush(QColor(36, 35, 31, 215));
+            g.setBrush(nqAlpha(NanquimTheme::palette().bg, 215));
             g.drawRoundedRect(pill, 17, 17);
             g.setPen(QColor(0xcf, 0xca, 0xbf));
             g.drawText(pill, Qt::AlignCenter, label);
             return;
         } else {
-            g.fillRect(rect(), QColor(36, 35, 31, 215));
+            g.fillRect(rect(), nqAlpha(NanquimTheme::palette().bg, 215));
         }
         QFont f = font();
         f.setPixelSize(17);
@@ -391,17 +391,17 @@ protected:
         g.setBrush(QColor(0x3d, 0x3c, 0x37));
         g.drawRoundedRect(card, 18, 18);
         const QRectF ring(card.left() + 24, card.center().y() - 16, 32, 32);
-        g.setPen(QPen(QColor(0x5a, 0x57, 0x4f), 4));
+        g.setPen(QPen(NanquimTheme::palette().border3, 4));
         g.drawEllipse(ring);
         g.setPen(QPen(NanquimTheme::palette().accentLight, 4, Qt::SolidLine, Qt::RoundCap));
         g.drawArc(ring, -m_angle * 16, 100 * 16);
         const QRectF text(ring.right() + 16, card.top() + 18, card.right() - ring.right() - 36, 52);
         g.setFont(f);
-        g.setPen(QColor(0xee, 0xea, 0xe0));
+        g.setPen(NanquimTheme::palette().text);
         g.drawText(QRectF(text.left(), text.top(), text.width(), 26), Qt::AlignLeft | Qt::AlignVCenter,
                    QFontMetrics(f).elidedText(m_name, Qt::ElideMiddle, int(text.width())));
         g.setFont(s);
-        g.setPen(QColor(0xa8, 0xa3, 0x98));
+        g.setPen(NanquimTheme::palette().textMuted);
         g.drawText(QRectF(text.left(), text.top() + 28, text.width(), 22), Qt::AlignLeft | Qt::AlignVCenter,
                    QFontMetrics(s).elidedText(m_detail, Qt::ElideRight, int(text.width())));
     }
@@ -443,8 +443,14 @@ void openPageWithFeedback(KisMainWindow *mw, const QString &path)
     QPointer<OpeningVeil> veilGuard(veil);
     QPointer<KisMainWindow> mwGuard(mw);
     auto close = [veilGuard]() { if (veilGuard) veilGuard->fadeAndClose(); };
-    QObject::connect(KisPart::instance(), &KisPart::sigViewAdded, veil, [close, mwGuard](KisView *) {
+    // tempo de abertura da página (medidor em Configurações > Desempenho)
+    auto openClock = std::make_shared<QElapsedTimer>();
+    openClock->start();
+    const QString openName = QStringLiteral("%1 (%2 MB)").arg(QFileInfo(path).fileName())
+                                 .arg(qRound(QFileInfo(path).size() / 1048576.0));
+    QObject::connect(KisPart::instance(), &KisPart::sigViewAdded, veil, [close, mwGuard, openClock, openName](KisView *) {
         KisUsageLogger::log(QStringLiteral("[Nanquim] abertura: sigViewAdded disparado"));
+        nqLogTiming(QStringLiteral("Abrir página até aparecer: ") + openName, openClock->elapsed());
         QTimer::singleShot(200, close);
         QTimer::singleShot(600, mwGuard.data(), [mwGuard]() { rememberCanvasArea(mwGuard); });
     });
@@ -452,11 +458,14 @@ void openPageWithFeedback(KisMainWindow *mw, const QString &path)
     // espera o véu chegar à tela (e a página terminar de crescer) antes de a
     // leitura travar o app
     const int delay = veil->hasGrowth() ? OpeningVeil::GROW_MS + 40 : 60;
-    QTimer::singleShot(delay, mw, [mwGuard, path, close]() {
+    QTimer::singleShot(delay, mw, [mwGuard, path, close, openName]() {
         if (!mwGuard) { close(); return; }
         KisUsageLogger::log(QStringLiteral("[Nanquim] abertura: iniciando openDocument (%1)")
                             .arg(QFileInfo(path).fileName()));
+        QElapsedTimer readClock;
+        readClock.start();
         const bool ok = mwGuard->openDocument(path, KisMainWindow::None);
+        nqLogTiming(QStringLiteral("Ler o arquivo: ") + openName, readClock.elapsed());
         KisUsageLogger::log(QStringLiteral("[Nanquim] abertura: openDocument retornou %1")
                             .arg(ok ? QStringLiteral("ok") : QStringLiteral("falhou")));
         if (!ok) close();

@@ -41,6 +41,7 @@ namespace NanquimTheme
 {
 
 struct Settings {
+    QString base = QStringLiteral("preto");          // preto (Material escuro) ou grafite (o de antes)
     QString accent = QStringLiteral("#3e8e7e");      // Verdete padrão do Nanquim
     int intensity = 0;                               // 0..100% (tinge fundos e painéis)
     QString texture = QStringLiteral("perspectiva"); // perspectiva, nenhuma, pontos, favo, reticula, hachura, grao
@@ -191,23 +192,36 @@ inline Palette computePalette(const Settings &s)
     if (!acc.isValid()) acc = QColor(0x3e, 0x8e, 0x7e);
     const qreal t = qBound(0, s.intensity, 100) / 100.0;
 
+    // Escala de superfícies. Preto: quanto mais perto da mão, mais claro, e a
+    // profundidade vem só do tom (sem sombra). Grafite: o tom quente de antes.
+    const bool black = s.base != QLatin1String("grafite");
+    const QColor base[7] = {
+        black ? QColor(0x14, 0x14, 0x14) : QColor(0x24, 0x23, 0x1f),  // barra
+        black ? QColor(0x17, 0x17, 0x17) : QColor(0x2e, 0x2d, 0x29),  // painel
+        black ? QColor(0x1c, 0x1c, 0x1c) : QColor(0x34, 0x33, 0x2e),  // controle
+        black ? QColor(0x24, 0x24, 0x24) : QColor(0x3a, 0x39, 0x34),  // pressionado
+        black ? QColor(0x26, 0x26, 0x26) : QColor(0x4a, 0x48, 0x42),  // linha
+        black ? QColor(0x2e, 0x2e, 0x2e) : QColor(0x52, 0x4f, 0x48),  // borda 2
+        black ? QColor(0x3a, 0x3a, 0x3a) : QColor(0x5a, 0x57, 0x4f),  // borda 3
+    };
     Palette p;
-    p.bg          = mixColor(QColor(0x24, 0x23, 0x1f), acc, t * 0.30);
-    p.surface     = mixColor(QColor(0x2e, 0x2d, 0x29), acc, t * 0.42);
-    p.elevated    = mixColor(QColor(0x34, 0x33, 0x2e), acc, t * 0.48);
-    p.surface2    = mixColor(QColor(0x3a, 0x39, 0x34), acc, t * 0.55);
-    p.line        = mixColor(QColor(0x4a, 0x48, 0x42), acc, t * 0.55);
-    p.border2     = mixColor(QColor(0x52, 0x4f, 0x48), acc, t * 0.55);
-    p.border3     = mixColor(QColor(0x5a, 0x57, 0x4f), acc, t * 0.55);
+    p.bg          = mixColor(base[0], acc, t * 0.30);
+    p.surface     = mixColor(base[1], acc, t * 0.42);
+    p.elevated    = mixColor(base[2], acc, t * 0.48);
+    p.surface2    = mixColor(base[3], acc, t * 0.55);
+    p.line        = mixColor(base[4], acc, t * 0.55);
+    p.border2     = mixColor(base[5], acc, t * 0.55);
+    p.border3     = mixColor(base[6], acc, t * 0.55);
     p.accent      = acc;
     p.accentDark  = mixColor(acc, QColor(0, 0, 0), 0.18);
     p.accentLight = mixColor(acc, QColor(255, 255, 255), 0.35);
-    p.accentTint  = mixColor(p.surface, acc, 0.32);
-    p.accentTint2 = mixColor(p.surface, acc, 0.42);
+    p.accentTint  = mixColor(p.surface, acc, black ? 0.26 : 0.32);
+    p.accentTint2 = mixColor(p.surface, acc, black ? 0.34 : 0.42);
     p.accentText  = mixColor(acc, QColor(255, 255, 255), 0.72);
-    p.text        = QColor(0xee, 0xea, 0xe0);
-    p.textMuted   = QColor(0xa8, 0xa3, 0x98);
-    p.textFaint   = QColor(0x7a, 0x76, 0x6d);
+    // texto neutro no preto (16,5 : 1, 6,5 : 1 e 3,6 : 1 sobre a barra)
+    p.text        = black ? QColor(0xf2, 0xf2, 0xf2) : QColor(0xee, 0xea, 0xe0);
+    p.textMuted   = black ? QColor(0x9a, 0x9a, 0x9a) : QColor(0xa8, 0xa3, 0x98);
+    p.textFaint   = black ? QColor(0x6e, 0x6e, 0x6e) : QColor(0x7a, 0x76, 0x6d);
     p.paper       = QColor(0xf3, 0xee, 0xe3);
     p.danger      = QColor(0xff, 0x6b, 0x8b);
     p.success     = QColor(0x5e, 0xc9, 0x8c);
@@ -544,6 +558,7 @@ inline void ensureLoaded()
     if (st.loaded) return;
     st.loaded = true;
     KConfigGroup cfg = KSharedConfig::openConfig()->group(QStringLiteral("Nanquim"));
+    st.s.base            = cfg.readEntry("themeBase", QStringLiteral("preto"));
     st.s.accent          = cfg.readEntry("themeAccent", QStringLiteral("#3e8e7e"));
     st.s.intensity       = qBound(0, cfg.readEntry("themeIntensity", 0), 100);
     st.s.texture         = cfg.readEntry("themeTexture", QStringLiteral("perspectiva"));
@@ -584,6 +599,7 @@ inline void saveAndRebuild(const Settings &next)
     State &st = state();
     st.s = next;
     KConfigGroup cfg = KSharedConfig::openConfig()->group(QStringLiteral("Nanquim"));
+    cfg.writeEntry("themeBase", st.s.base);
     cfg.writeEntry("themeAccent", st.s.accent);
     cfg.writeEntry("themeIntensity", st.s.intensity);
     cfg.writeEntry("themeTexture", st.s.texture);
@@ -593,6 +609,14 @@ inline void saveAndRebuild(const Settings &next)
     cfg.writeEntry("themePanelArtTint", st.s.panelArtTint);
     cfg.sync();
     rebuildAssets();
+}
+
+// Cor em volta da página (a "mesa"): o mais escuro da escala, para o desenho
+// ser o ponto mais claro da tela
+inline QColor deskColor()
+{
+    ensureLoaded();
+    return state().s.base == QLatin1String("grafite") ? QColor(0x1b, 0x1a, 0x17) : QColor(0x0e, 0x0e, 0x0e);
 }
 
 inline QString recolorStyle(const QString &qss)
@@ -634,6 +658,11 @@ inline QString recolorStyle(const QString &qss)
         {"#253430", "__NQ_TINT4__", p.accentTint.name()},
         {"#cde9e1", "__NQ_ACCT__",  p.accentText.name()},
         {"#d8f2eb", "__NQ_ACCT2__", p.accentText.name()},
+        // texto: neutro no tema preto, quente no grafite
+        {"#eeeae0", "__NQ_TXT__",   p.text.name()},
+        {"#a8a398", "__NQ_TXTM__",  p.textMuted.name()},
+        {"#7a766d", "__NQ_TXTF__",  p.textFaint.name()},
+        {"#cfcabf", "__NQ_TXTI__",  mixColor(p.text, p.textMuted, 0.4).name()},
     };
     QString out = qss;
     for (const Map &m : maps) {

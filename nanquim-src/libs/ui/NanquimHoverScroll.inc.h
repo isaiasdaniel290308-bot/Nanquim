@@ -259,7 +259,7 @@ protected:
         g.setBrush(m_dot);
         g.drawEllipse(QPointF(box.left() + 10.0, box.center().y()), 3.0, 3.0);
 
-        g.setPen(Cor::TEXTO);
+        g.setPen(NanquimTheme::palette().text);
         g.setFont(font());
         const QRectF tr = box.adjusted(18.0, 0.0, -8.0, 0.0);
         g.drawText(tr, Qt::AlignVCenter | Qt::AlignLeft,

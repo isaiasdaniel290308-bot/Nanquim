@@ -285,7 +285,7 @@ public:
             const QRectF left(paper.left() + 8, cy - 18, 36, 36);
             const QRectF right(paper.right() - 44, cy - 18, 36, 36);
             g->setPen(Qt::NoPen);
-            g->setBrush(QColor(36, 35, 31, 220));
+            g->setBrush(nqAlpha(NanquimTheme::palette().bg, 220));
             g->drawEllipse(left);
             g->drawEllipse(right);
             g->setPen(QPen(C_ACCENT, 2.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
@@ -300,7 +300,7 @@ public:
             const QString num = QString::number(index.row() + 1).rightJustified(2, QLatin1Char('0'));
             const QRectF pill(paper.left() + 6, paper.top() + 6, QFontMetrics(nf).horizontalAdvance(num) + 14, 22);
             g->setPen(Qt::NoPen);
-            g->setBrush(QColor(36, 35, 31, 230));
+            g->setBrush(nqAlpha(NanquimTheme::palette().bg, 230));
             g->drawRoundedRect(pill, 11, 11);
             g->setFont(nf);
             g->setPen(C_TEXT);
@@ -317,13 +317,13 @@ public:
             const int pw = QFontMetrics(sf).horizontalAdvance(label) + 28;
             const QRectF pill(paper.left() + 8, paper.bottom() - 30, pw, 22);
             g->setPen(QPen(QColor(dot.red(), dot.green(), dot.blue(), 110), 1));
-            g->setBrush(QColor(46, 45, 41, 232));
+            g->setBrush(nqAlpha(NanquimTheme::palette().surface, 232));
             g->drawRoundedRect(pill, 11, 11);
             g->setPen(Qt::NoPen);
             g->setBrush(dot);
             g->drawEllipse(QPointF(pill.left() + 11, pill.center().y()), 4, 4);
             g->setFont(sf);
-            g->setPen(QColor(0xee, 0xea, 0xe0));
+            g->setPen(NanquimTheme::palette().text);
             g->drawText(pill.adjusted(20, 0, -6, 0), Qt::AlignVCenter | Qt::AlignLeft, label);
         }
         if (option.widget && option.widget->property("nanquimRemoveMode").toBool()) {
@@ -352,7 +352,7 @@ public:
                 f.setPixelSize(11);
                 f.setWeight(QFont::Normal);
                 g->setFont(f);
-                g->setPen(QColor(0xa8, 0xa3, 0x98));
+                g->setPen(NanquimTheme::palette().textMuted);
                 const QRect subRect(r.left(), nameRect.bottom() + 2, r.width(), 16);
                 g->drawText(subRect, Qt::AlignLeft | Qt::AlignVCenter,
                             QFontMetrics(f).elidedText(sub, Qt::ElideRight, subRect.width()));
@@ -391,8 +391,8 @@ protected:
         const QRectF r = QRectF(rect()).adjusted(1, 1, -1, -1);
         const bool on = isChecked();
         const bool down = isDown();
-        g.setPen(QPen(on || down ? C_ACCENT : QColor(0x4a, 0x48, 0x42), on ? 2 : 1));
-        g.setBrush(on ? NanquimTheme::palette().accentTint : down ? QColor(0x34, 0x33, 0x2e) : QColor(0x34, 0x33, 0x2e));
+        g.setPen(QPen(on || down ? C_ACCENT : NanquimTheme::palette().line, on ? 2 : 1));
+        g.setBrush(on ? NanquimTheme::palette().accentTint : down ? NanquimTheme::palette().elevated : NanquimTheme::palette().elevated);
         g.drawRoundedRect(r, 15, 15);
 
         QFont nf = font();
@@ -422,7 +422,7 @@ protected:
         g.setPen(C_TEXT);
         g.drawText(nameRect, al | Qt::AlignVCenter, QFontMetrics(nf).elidedText(m_name, Qt::ElideRight, int(nameRect.width())));
         g.setFont(df);
-        g.setPen(QColor(0xa8, 0xa3, 0x98));
+        g.setPen(NanquimTheme::palette().textMuted);
         g.drawText(detRect, al | Qt::AlignVCenter, QFontMetrics(df).elidedText(m_detail, Qt::ElideRight, int(detRect.width())));
     }
 private:
@@ -496,7 +496,7 @@ protected:
         for (const Item &it : items) legendW += 18 + fm.horizontalAdvance(it.t) + 16;
         const QRectF bar(0, height() / 2 - 4, qMax(80, width() - legendW - 8), 8);
         g.setPen(Qt::NoPen);
-        g.setBrush(QColor(0x34, 0x33, 0x2e));
+        g.setBrush(NanquimTheme::palette().elevated);
         g.drawRoundedRect(bar, 4, 4);
         const int total = m_ready + m_ink + m_draft;
         if (total > 0) {
@@ -549,14 +549,14 @@ protected:
     {
         QPainter g(this);
         g.setRenderHint(QPainter::SmoothPixmapTransform);
-        g.fillRect(rect(), QColor(0x24, 0x23, 0x1f));
+        g.fillRect(rect(), NanquimTheme::palette().bg);
         g.drawPixmap(0, 0, m_home);
         const qreal veil = qBound(0.0, m_t * 1.5, 1.0);
         g.setOpacity(veil);
         g.setClipRegion(QRegion(rect()) - QRegion(m_grid));
         g.drawPixmap(0, 0, m_chapter);
         g.setClipping(false);
-        g.fillRect(m_grid, QColor(0x24, 0x23, 0x1f));
+        g.fillRect(m_grid, NanquimTheme::palette().bg);
         const qreal dpr = m_chapter.devicePixelRatio();
         const QEasingCurve ease(QEasingCurve::OutCubic);
         for (int i = m_cells.size() - 1; i >= 0; --i) {

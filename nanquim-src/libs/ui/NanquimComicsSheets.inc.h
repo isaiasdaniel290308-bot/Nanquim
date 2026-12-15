@@ -1103,7 +1103,7 @@ protected:
             g.drawLine(c + QPointF(0, -11), c + QPointF(0, 11));
         }
         g.restore();
-        g.setPen(QPen(QColor(0x52, 0x4f, 0x48), 1.0));
+        g.setPen(QPen(NanquimTheme::palette().border2, 1.0));
         g.setBrush(Qt::NoBrush);
         g.drawRoundedRect(box, 12.0, 12.0);
     }

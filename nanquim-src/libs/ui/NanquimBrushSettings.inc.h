@@ -43,8 +43,8 @@ protected:
         QPainter g(this);
         g.setRenderHint(QPainter::Antialiasing);
         const QRectF r = QRectF(rect()).adjusted(1, 1, -1, -1);
-        g.setPen(QPen(QColor(0x4a, 0x48, 0x42), 1));
-        g.setBrush(QColor(0x2e, 0x2d, 0x29));
+        g.setPen(QPen(NanquimTheme::palette().line, 1));
+        g.setBrush(NanquimTheme::palette().surface);
         g.drawRoundedRect(r, 12, 12);
         for (int i = 1; i < 4; i++) {
             g.drawLine(QPointF(r.left() + r.width() * i / 4, r.top() + 6), QPointF(r.left() + r.width() * i / 4, r.bottom() - 6));
@@ -225,11 +225,11 @@ protected:
         QPainter g(this);
         g.setRenderHint(QPainter::Antialiasing);
         const QRectF r = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
-        g.setPen(QPen(QColor(0x4a, 0x48, 0x42), 1));
-        g.setBrush(QColor(0x24, 0x23, 0x1f));
+        g.setPen(QPen(NanquimTheme::palette().line, 1));
+        g.setBrush(NanquimTheme::palette().bg);
         g.drawRoundedRect(r, 12, 12);
         if (m_points.size() < 2) {
-            g.setPen(QColor(0x7a, 0x76, 0x6d));
+            g.setPen(NanquimTheme::palette().textFaint);
             g.drawText(r, Qt::AlignCenter, i18n("Risque aqui"));
             return;
         }
@@ -238,7 +238,7 @@ protected:
         QPainterPath raw;
         raw.moveTo(toWidget(m_points.first().p));
         for (int i = 1; i < m_points.size(); i++) raw.lineTo(toWidget(m_points[i].p));
-        g.setPen(QPen(QColor(0x7a, 0x76, 0x6d), 1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        g.setPen(QPen(NanquimTheme::palette().textFaint, 1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
         g.setBrush(Qt::NoBrush);
         g.drawPath(raw);
         // com estabilizador: média dos pontos vizinhos, mais larga quanto mais força
@@ -252,7 +252,7 @@ protected:
             }
             smooth << toWidget(acc / n);
         }
-        QColor ink = m_color.lightnessF() < 0.25 ? QColor(0xee, 0xea, 0xe0) : m_color;
+        QColor ink = m_color.lightnessF() < 0.25 ? NanquimTheme::palette().text : m_color;
         ink.setAlphaF(qBound(0.15, m_opacity, 1.0));
         const qreal maxW = qBound(1.5, 2.0 + m_size * 0.15, 12.0);
         for (int i = 1; i < smooth.size(); i++) {
@@ -293,10 +293,10 @@ protected:
             grad.setColorAt(1, NanquimTheme::palette().accentLight);
             g.setBrush(grad);
         } else {
-            g.setBrush(QColor(0x5a, 0x57, 0x4f));
+            g.setBrush(NanquimTheme::palette().border3);
         }
         g.drawRoundedRect(rect(), 16, 16);
-        g.setBrush(isChecked() ? QColor(0x13, 0x23, 0x20) : QColor(0xee, 0xea, 0xe0));
+        g.setBrush(isChecked() ? QColor(0x13, 0x23, 0x20) : NanquimTheme::palette().text);
         g.drawEllipse(QRectF(isChecked() ? 24 : 4, 4, 24, 24));
     }
 };

@@ -38,7 +38,7 @@ import org.krita.R;
  */
 public final class NanquimSplash {
     private static final String TAG = "nanquim.Splash";
-    private static final int BG = 0xFF24231F;
+    private static final int BG = 0xFF0E0E0E;   // tema preto: a mesa, o mais escuro da escala
     private static final int FILL_MS = 400;
     private static final int MOVE_MS = 260;
     private static final int BEAT_MS = 60;
@@ -101,7 +101,7 @@ public final class NanquimSplash {
         wordMask.setClipToPadding(true);
         final TextView word = new TextView(a);
         word.setText("NANQUIM");
-        word.setTextColor(0xFFEEEAE0);
+        word.setTextColor(0xFFF2F2F2);
         word.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 60);
         word.setTypeface(font(a, R.font.brand_bold, Typeface.create("sans-serif", Typeface.BOLD)));
         word.setLetterSpacing(-0.015f);
@@ -123,7 +123,7 @@ public final class NanquimSplash {
         // --- carregamento: discreto, embaixo, só se demorar ------------------
         final TextView status = new TextView(a);
         status.setText("Carregando…");
-        status.setTextColor(0xFFA8A398);
+        status.setTextColor(0xFF9A9A9A);
         status.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         status.setSingleLine(true);
         status.setAlpha(0f);

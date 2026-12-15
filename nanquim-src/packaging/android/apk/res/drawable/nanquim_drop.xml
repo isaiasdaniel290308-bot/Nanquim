@@ -12,6 +12,6 @@
       </gradient>
     </aapt:attr>
   </path>
-  <path android:pathData="M32,36L32,58" android:strokeColor="#FF24231F" android:strokeWidth="3.4" android:strokeLineCap="round"/>
-  <path android:pathData="M32,28m-4.6,0a4.6,4.6 0,1 1,9.2 0a4.6,4.6 0,1 1,-9.2 0" android:fillColor="#FF24231F"/>
+  <path android:pathData="M32,36L32,58" android:strokeColor="#FF0E0E0E" android:strokeWidth="3.4" android:strokeLineCap="round"/>
+  <path android:pathData="M32,28m-4.6,0a4.6,4.6 0,1 1,9.2 0a4.6,4.6 0,1 1,-9.2 0" android:fillColor="#FF0E0E0E"/>
 </vector>

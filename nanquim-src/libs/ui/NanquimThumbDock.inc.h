@@ -49,10 +49,10 @@ QIcon swatchIcon(const QColor &c, int size)
         g.drawEllipse(QRectF(0, 0, size, size));
     }
     // anel escuro + anel claro: a cor aparece sobre papel branco e sobre a interface
-    g.setPen(QPen(QColor(0x24, 0x23, 0x1f), 3));
+    g.setPen(QPen(NanquimTheme::palette().bg, 3));
     g.setBrush(Qt::NoBrush);
     g.drawEllipse(QRectF(4.5, 4.5, size - 9, size - 9));
-    g.setPen(QPen(QColor(0xee, 0xea, 0xe0), 2));
+    g.setPen(QPen(NanquimTheme::palette().text, 2));
     g.setBrush(c);
     g.drawEllipse(QRectF(6, 6, size - 12, size - 12));
     g.end();
@@ -139,11 +139,11 @@ QIcon quickColorIcon(const QColor &c, bool active, int size, bool pinned = false
         g.setBrush(Qt::NoBrush);
         g.drawEllipse(ringRect);
     }
-    g.setPen(QPen(QColor(0x5a, 0x57, 0x4f), 1));
+    g.setPen(QPen(NanquimTheme::palette().border3, 1));
     g.setBrush(c);
     g.drawEllipse(QRectF(6, 6, size - 12, size - 12));
     if (pinned) {   // marquinha de "fixada"
-        g.setPen(QPen(QColor(0x24, 0x23, 0x1f), 2));
+        g.setPen(QPen(NanquimTheme::palette().bg, 2));
         g.setBrush(NanquimTheme::palette().accentLight);
         g.drawEllipse(QRectF(size - 15, size - 15, 11, 11));
     }
@@ -466,6 +466,30 @@ void setCanvasDim(KisMainWindow *mw, bool dim)
     QMetaObject::invokeMethod(canvasWidget, "slotConfigChanged");
     if (dim) cfg.setCanvasBorderColor(normal);
     canvasWidget->update();
+}
+
+// A cor em volta da página segue o tema (preto ou grafite). Só troca quem
+// ainda usa uma cor padrão: uma cor escolhida à mão nas configurações do Krita fica.
+void applyDeskColor(KisMainWindow *mw)
+{
+    KisConfig cfg(false);
+    const QColor now = cfg.canvasBorderColor();
+    const QColor known[] = {QColor(43, 43, 49), QColor(36, 35, 31), QColor(0x0e, 0x0e, 0x0e), QColor(0x1b, 0x1a, 0x17)};
+    bool isDefault = false;
+    for (const QColor &k : known) {
+        if (now == k) isDefault = true;
+    }
+    const QColor desk = NanquimTheme::deskColor();
+    if (!isDefault || now == desk) return;
+    cfg.setCanvasBorderColor(desk);
+    if (!mw) return;
+    if (KisView *view = mw->activeView()) {
+        if (view->canvasBase() && view->canvasBase()->canvasWidget()) {
+            QWidget *canvasWidget = view->canvasBase()->canvasWidget();
+            QMetaObject::invokeMethod(canvasWidget, "slotConfigChanged");
+            canvasWidget->update();
+        }
+    }
 }
 
 void setThumbDockVisible(KisMainWindow *mw, bool visible)

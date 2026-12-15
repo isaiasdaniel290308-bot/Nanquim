@@ -9,12 +9,13 @@
 // ---------------------------------------------------------------------------
 const char *NAV_STYLE =
     "QToolBar#nanquimTools { background: #24231f; border: none; border-right: 1px solid #4a4842;"
-    "  spacing: 4px; padding: 10px 12px; }"
-    "QToolBar#nanquimTools QToolButton { border: none; border-radius: 10px; padding: 10px 13px; }"
+    "  spacing: 4px; padding: 8px 8px; }"
+    "QToolBar#nanquimTools::separator { background: #4a4842; height: 1px; margin: 6px 10px; }"
+    "QToolBar#nanquimTools QToolButton { border: none; border-radius: 10px; padding: 9px 12px; }"
     "QToolBar#nanquimTools QToolButton:hover { background: rgba(255,255,255,0.06); }"
     "QToolBar#nanquimTools QToolButton:pressed { background: #4a4842; }"
     "QToolBar#nanquimTools QToolButton:checked:pressed { background: #253430; }"
-    "QToolBar#nanquimTools QToolButton:checked { background: #2f4a43; border: 1px solid #3e8e7e; }"
+    "QToolBar#nanquimTools QToolButton:checked { background: #2f4a43; border: none; }"
     "QToolBar#nanquimTools QToolButton[nanquimHover=\"true\"]:!checked { background: rgba(255,255,255,0.08); }"
     "QToolBar#nanquimTools QLabel { color: #a8a398; font-size: 11px; }"
     "QToolBar#nanquimTools QSlider:vertical { min-width: 38px; background: transparent; }"
@@ -150,7 +151,8 @@ void placeFlyout(KisMainWindow *mw, QFrame *flyout)
     // o botão "Todas as ferramentas" mora na barra do topo: o painel abre
     // embaixo dele, alinhado pela direita
     QToolButton *toggle = mw->findChild<QToolButton*>(QStringLiteral("nanquimAllToolsButton"));
-    if (toggle && toggle->isVisible()) {
+    if (toggle && toggle->isVisible() && toggle->parentWidget()
+            && toggle->parentWidget()->objectName() == QLatin1String("nanquimTop")) {
         const QPoint t = toggle->mapTo(mw, QPoint(0, 0));
         x = qBound(margin, t.x() + toggle->width() - w, mw->width() - margin - w);
         y = qMax(y, t.y() + toggle->height() + 8);
@@ -291,8 +293,10 @@ void buildToolsFlyout(KisMainWindow *mw)
         for (int i = 0; i < present.size(); i++) {
             QAction *a = present[i].first;
             QToolButton *b = new QToolButton(content);
-            b->setIcon(a->icon());
-            b->setIconSize(QSize(26, 26));
+            // o mesmo desenho da coluna da esquerda e do modo foco, quando há
+            const char *svg = nqToolSvg(QLatin1String(present[i].second.id));
+            b->setIcon(svg ? designIcon(svg, 24) : a->icon());
+            b->setIconSize(QSize(24, 24));
             b->setText(i18n(present[i].second.label));
             b->setToolTip(a->toolTip());
             b->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
@@ -472,7 +476,7 @@ protected:
         p.setPen(QPen(QBrush(ringGrad), 2.0));
         p.drawEllipse(center, radius, radius);
 
-        p.setPen(QPen(QColor(0xee, 0xea, 0xe0, 150), 1.0));
+        p.setPen(QPen(nqAlpha(NanquimTheme::palette().text, 150), 1.0));
         p.drawLine(center - QPointF(4, 0), center + QPointF(4, 0));
         p.drawLine(center - QPointF(0, 4), center + QPointF(0, 4));
 
@@ -492,7 +496,7 @@ protected:
         p.setBrush(pillBg);
         p.setPen(QPen(pillBd, 1.0));
         p.drawRoundedRect(pill, 14, 14);
-        p.setPen(QColor(0xee, 0xea, 0xe0));
+        p.setPen(NanquimTheme::palette().text);
         p.drawText(pill, Qt::AlignCenter, label);
     }
 
@@ -610,9 +614,78 @@ void buildToolNav(KisMainWindow *mw)
     nav->setIconSize(QSize(22, 22));
     mw->addToolBar(railOnRight() ? Qt::RightToolBarArea : Qt::LeftToolBarArea, nav);
 
-    // as ferramentas foram para a barra do topo (pincel, borracha, seleção e
-    // "Todas as ferramentas"); a coluna fica com tamanho e opacidade
+    // ferramentas na coluna da esquerda, na ordem que quem vem de outros apps
+    // conhece: mover e seleções em cima, pintura no meio, texto embaixo
+    const QList<ToolEntry> tools = {
+        {"Mover", Svg::MOVE, "KritaTransform/KisToolMove", false},
+        {"Seleção retangular", Svg::SELECT, "KisToolSelectRectangular", false},
+        {"Laço", Svg::LASSO, "KisToolSelectOutline", false},
+        {"Transformar", Svg::TRANSFORM, "KisToolTransform", false},
+        {"Pincel", Svg::BRUSH, "KritaShape/KisToolBrush", false},
+        {"Borracha", Svg::ERASER, "KritaShape/KisToolBrush", true},
+        {"Balde", Svg::BUCKET, "KritaFill/KisToolFill", false},
+        {"Conta-gotas", Svg::PICKER, "KritaSelected/KisToolColorSampler", false},
+        {"Texto", Svg::TYPE, "SvgTextTool", false},
+    };
+
+    QAction *erase = act(mw, "erase_action");
     KoToolManager *toolManager = KoToolManager::instance();
+    QList<QPair<QToolButton*, ToolEntry>> buttons;
+
+    Q_FOREACH (const ToolEntry &t, tools) {
+        QAction *toolAction = act(mw, t.toolId);
+        if (!toolAction || (t.eraser && !erase)) {
+            continue;
+        }
+        QToolButton *b = iconButton(nav, i18n(t.tip), designIcon(t.svg), true);
+        b->setProperty(NEEDS_CANVAS, true);
+        QObject::connect(b, &QToolButton::clicked, mw, [toolAction, erase, t]() {
+            toolAction->trigger();
+            if (erase && QLatin1String(t.toolId) == QLatin1String("KritaShape/KisToolBrush")
+                    && erase->isChecked() != t.eraser) {
+                erase->trigger();
+            }
+        });
+        nav->addWidget(b);
+        buttons << qMakePair(b, t);
+        if (QLatin1String(t.toolId) == QLatin1String("KisToolTransform")) {
+            nav->addSeparator();
+        }
+    }
+
+    // marca a ferramenta ativa (inclusive quando ela muda por atalho ou pelo Krita)
+    auto sync = [buttons, erase, toolManager]() {
+        const QString active = toolManager->activeToolId();
+        const bool erasing = erase && erase->isChecked();
+        for (const auto &pair : buttons) {
+            const bool isBrush = QLatin1String(pair.second.toolId) == QLatin1String("KritaShape/KisToolBrush");
+            const bool on = active == QLatin1String(pair.second.toolId) && (!isBrush || pair.second.eraser == erasing);
+            pair.first->setChecked(on);
+        }
+    };
+    QObject::connect(toolManager, &KoToolManager::changedTool, nav, [sync](KoCanvasController *) { sync(); });
+    if (erase) {
+        QObject::connect(erase, &QAction::toggled, nav, [sync](bool) { sync(); });
+    }
+    QTimer::singleShot(0, nav, sync);
+    // o toque marca na hora (checkable); logo depois volta a seguir a ferramenta real
+    for (const auto &pair : buttons) {
+        QObject::connect(pair.first, &QToolButton::clicked, nav, [nav, sync]() {
+            QTimer::singleShot(0, nav, sync);
+            QTimer::singleShot(150, nav, sync);
+        });
+    }
+
+    // todas as ferramentas, num painel ao lado da coluna, por categoria
+    QToolButton *all = iconButton(nav, i18n("Todas as ferramentas"), designIcon(Svg::ALL_TOOLS), true);
+    all->setObjectName(QStringLiteral("nanquimAllToolsButton"));
+    all->setProperty(NEEDS_CANVAS, true);
+    QObject::connect(all, &QToolButton::clicked, mw, [mw, all]() {
+        QFrame *flyout = mw->findChild<QFrame*>(FLYOUT_ID);
+        setFlyoutVisible(mw, !(flyout && flyout->isVisible()));
+        all->setChecked(flyout && flyout->isVisible());
+    });
+    nav->addWidget(all);
 
     QWidget *spacer = new QWidget(nav);
     spacer->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
@@ -627,8 +700,8 @@ void buildToolNav(KisMainWindow *mw)
     QLabel *opacityLabel = new QLabel(QStringLiteral("100%"), nav);
     size->setProperty(NEEDS_CANVAS, true);
     opacity->setProperty(NEEDS_CANVAS, true);
-    nav->addWidget(sliderBlock(nav, size, sizeLabel, 130));
-    nav->addWidget(sliderBlock(nav, opacity, opacityLabel, 100));
+    nav->addWidget(sliderBlock(nav, size, sizeLabel, 110));
+    nav->addWidget(sliderBlock(nav, opacity, opacityLabel, 84));
 
     QObject::connect(size, &QSlider::valueChanged, mw, [mw, sizeLabel](int v) {
         const qreal px = sliderToSize(v);

@@ -184,11 +184,11 @@ protected:
         const QRectF r = QRectF(rect()).adjusted(1, 1, -1, -1);
         if (isChecked()) {
             g.setPen(QPen(NanquimTheme::palette().accentLight, 2));
-            g.setBrush(QColor(0x3a, 0x39, 0x34));
+            g.setBrush(NanquimTheme::palette().surface2);
             g.drawRoundedRect(r.adjusted(1, 1, -1, -1), 12, 12);
         } else if (isDown()) {
             g.setPen(Qt::NoPen);
-            g.setBrush(QColor(0x3a, 0x39, 0x34));
+            g.setBrush(NanquimTheme::palette().surface2);
             g.drawRoundedRect(r, 12, 12);
         }
         if (!m_preset) return;
@@ -278,14 +278,14 @@ protected:
             g.restore();
         }
         if (node && !node->visible()) {
-            g.fillPath(clip, QColor(36, 35, 31, 150));
+            g.fillPath(clip, nqAlpha(NanquimTheme::palette().bg, 150));
         }
         g.setBrush(Qt::NoBrush);
         if (isChecked()) {
             g.setPen(QPen(NanquimTheme::palette().accentLight, 2.5));
             g.drawRoundedRect(r.adjusted(-1.5, -1.5, 1.5, 1.5), 6, 6);
         } else {
-            g.setPen(QPen(QColor(0x4a, 0x48, 0x42), 1));
+            g.setPen(QPen(NanquimTheme::palette().line, 1));
             g.drawRoundedRect(r, 5, 5);
         }
     }

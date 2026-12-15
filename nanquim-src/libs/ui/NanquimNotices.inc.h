@@ -195,10 +195,10 @@ protected:
         }
 
         const int tx = int(dot.right()) + 12;
-        g.setPen(Cor::TEXTO);
+        g.setPen(NanquimTheme::palette().text);
         g.setFont(titleFont());
         g.drawText(QRect(tx, 8, width() - tx - 18, height() / 2 - 6), Qt::AlignLeft | Qt::AlignBottom, m_title);
-        g.setPen(Cor::TEXTO_SUAVE);
+        g.setPen(NanquimTheme::palette().textMuted);
         g.setFont(subFont());
         g.drawText(QRect(tx, height() / 2, width() - tx - 18, height() / 2 - 8), Qt::AlignLeft | Qt::AlignTop,
                    QFontMetrics(subFont()).elidedText(m_sub, Qt::ElideRight, width() - tx - 18));
@@ -370,9 +370,9 @@ void dressMessageBox(QMessageBox *mb)
 
     // no Android a caixa aparecia com faixa branca e o texto cortado à direita
     QPalette pal = mb->palette();
-    pal.setColor(QPalette::Window, QColor(0x2e, 0x2d, 0x29));
-    pal.setColor(QPalette::Base, QColor(0x2e, 0x2d, 0x29));
-    pal.setColor(QPalette::WindowText, QColor(0xee, 0xea, 0xe0));
+    pal.setColor(QPalette::Window, NanquimTheme::palette().surface);
+    pal.setColor(QPalette::Base, NanquimTheme::palette().surface);
+    pal.setColor(QPalette::WindowText, NanquimTheme::palette().text);
     mb->setPalette(pal);
     mb->setAutoFillBackground(true);
     for (const char *name : {"qt_msgbox_label", "qt_msgbox_informativelabel"}) {
@@ -604,7 +604,7 @@ void showAbout(KisMainWindow *mw)
     art->setFixedSize(artW, artH);
     QPixmap src(QStringLiteral(":/splash/hd.jpg"));
     QPixmap canvas(artW, artH);
-    canvas.fill(QColor(0x24, 0x23, 0x1f));
+    canvas.fill(NanquimTheme::palette().bg);
     {
         QPainter g(&canvas);
         g.setRenderHint(QPainter::SmoothPixmapTransform);
@@ -615,20 +615,20 @@ void showAbout(KisMainWindow *mw)
             g.drawPixmap(0, 0, scaled, sx, 0, artW, artH);
         }
         QLinearGradient fade(0, artH * 0.45, 0, artH);
-        fade.setColorAt(0, QColor(36, 35, 31, 0));
-        fade.setColorAt(1, QColor(36, 35, 31, 235));
+        fade.setColorAt(0, nqAlpha(NanquimTheme::palette().bg, 0));
+        fade.setColorAt(1, nqAlpha(NanquimTheme::palette().bg, 235));
         g.fillRect(QRect(0, 0, artW, artH), fade);
         g.drawPixmap(28, artH - 116, renderSvg(QLatin1String(DROP_SVG), QSize(56, 56)));
         QFont f = g.font();
         f.setPixelSize(34);
         f.setWeight(QFont::Black);
         g.setFont(f);
-        g.setPen(QColor(0xee, 0xea, 0xe0));
+        g.setPen(NanquimTheme::palette().text);
         g.drawText(QRect(96, artH - 118, artW - 110, 44), Qt::AlignLeft | Qt::AlignVCenter, QStringLiteral("Nanquim"));
         f.setPixelSize(13);
         f.setWeight(QFont::Normal);
         g.setFont(f);
-        g.setPen(QColor(0xa8, 0xa3, 0x98));
+        g.setPen(NanquimTheme::palette().textMuted);
         g.drawText(QRect(96, artH - 76, artW - 110, 22), Qt::AlignLeft | Qt::AlignVCenter, i18n("Desenho e quadrinhos no tablet"));
         f.setPixelSize(11);
         g.setFont(f);

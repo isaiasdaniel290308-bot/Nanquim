@@ -262,8 +262,43 @@ namespace
 
 } // namespace
 
+#ifdef Q_OS_UNIX
+#include <unistd.h>
+#endif
+
+// Há quanto tempo o processo do app começou (ms), lido do sistema. -1 se não der.
+static qint64 nanquimProcessAgeMs()
+{
+#ifdef Q_OS_UNIX
+    QFile stat(QStringLiteral("/proc/self/stat"));
+    QFile up(QStringLiteral("/proc/uptime"));
+    if (!stat.open(QIODevice::ReadOnly) || !up.open(QIODevice::ReadOnly)) return -1;
+    const QByteArray st = stat.readAll();
+    const int close = st.lastIndexOf(')');
+    if (close < 0) return -1;
+    // depois do nome entre parênteses, o campo 22 (starttime) é o 20º
+    const QList<QByteArray> f = st.mid(close + 2).split(' ');
+    if (f.size() < 20) return -1;
+    const double ticks = double(sysconf(_SC_CLK_TCK));
+    const double startS = f.at(19).toDouble() / (ticks > 0 ? ticks : 100.0);
+    const double uptimeS = up.readAll().split(' ').value(0).toDouble();
+    return uptimeS > startS ? qint64((uptimeS - startS) * 1000.0) : -1;
+#else
+    return -1;
+#endif
+}
+
 void NanquimTabletUi::install(KisMainWindow *mw)
 {
+    // tempo de abertura do app, para o medidor (Configurações > Desempenho)
+    {
+        const qint64 age = nanquimProcessAgeMs();
+        if (age >= 0) nqLogTiming(QStringLiteral("Abrir o app: até montar a interface"), age);
+        QTimer::singleShot(0, mw, []() {
+            const qint64 a = nanquimProcessAgeMs();
+            if (a >= 0) nqLogTiming(QStringLiteral("Abrir o app: até a primeira tela"), a);
+        });
+    }
     s_classic = isClassicMode();
     s_recorder = new NanquimTimelapseRecorder(mw);
     {
@@ -458,6 +493,8 @@ void NanquimTabletUi::install(KisMainWindow *mw)
             c.writeEntry("paletteVerdeteV1", true);
         }
     }
+    // em volta da página: a cor da mesa do tema (preto por padrão)
+    applyDeskColor(nullptr);
 
     // camadas com miniaturas maiores (uma vez; o tamanho vale ao abrir de novo)
     {

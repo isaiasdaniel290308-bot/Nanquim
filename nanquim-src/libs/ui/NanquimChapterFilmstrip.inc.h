@@ -394,42 +394,9 @@ void buildTopBar(KisMainWindow *mw)
     }
     QTimer::singleShot(0, brushButton, refreshBrush);
 
-    // borracha e seleção ao lado do pincel; o resto fica em "Todas as ferramentas"
+    // borracha, seleção e as outras ferramentas ficam na coluna da esquerda
     QToolButton *eraserButton = nullptr;
-    if (brushTool && erase) {
-        eraserButton = iconButton(top, i18n("Borracha"), designIcon(Svg::ERASER), true);
-        eraserButton->setObjectName(QStringLiteral("nanquimEraserButton"));
-        eraserButton->setProperty(NEEDS_CANVAS, true);
-        QObject::connect(eraserButton, &QToolButton::clicked, mw, [brushTool, erase, toolManager]() {
-            const bool onBrush = toolManager->activeToolId() == QLatin1String("KritaShape/KisToolBrush");
-            if (!onBrush) {
-                brushTool->trigger();
-                if (!erase->isChecked()) erase->trigger();
-            } else {
-                erase->trigger();
-            }
-        });
-        top->addWidget(eraserButton);
-    }
     QToolButton *selectButton = nullptr;
-    QAction *selectTool = act(mw, "KisToolSelectRectangular");
-    if (selectTool) {
-        selectButton = iconButton(top, i18n("Seleção"), designIcon(Svg::SELECT), true);
-        selectButton->setObjectName(QStringLiteral("nanquimSelectButton"));
-        selectButton->setProperty(NEEDS_CANVAS, true);
-        QObject::connect(selectButton, &QToolButton::clicked, mw, [selectTool]() { selectTool->trigger(); });
-        top->addWidget(selectButton);
-    }
-    QToolButton *all = iconButton(top, i18n("Todas as ferramentas"), designIcon(Svg::ALL_TOOLS), true);
-    all->setObjectName(QStringLiteral("nanquimAllToolsButton"));
-    all->setProperty(NEEDS_CANVAS, true);
-    QObject::connect(all, &QToolButton::clicked, mw, [mw, all]() {
-        // o painel é criado em NanquimTools.inc.h (incluído depois deste arquivo)
-        QFrame *flyout = mw->findChild<QFrame*>(QStringLiteral("nanquimToolsFlyout"));
-        setFlyoutVisible(mw, !(flyout && flyout->isVisible()));
-        all->setChecked(flyout && flyout->isVisible());
-    });
-    top->addWidget(all);
 
     // marca o que está ativo, inclusive quando muda por atalho ou pelo Krita
     auto syncTools = [toolManager, erase, brushButton, eraserButton, selectButton]() {

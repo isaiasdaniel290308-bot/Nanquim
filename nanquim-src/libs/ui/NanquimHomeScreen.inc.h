@@ -52,7 +52,7 @@ void paintPill(QPainter *g, const QRectF &pill, const QString &text, const QColo
         lg.setColorAt(1, NanquimTheme::palette().accentLight);
         g->setBrush(lg);
     } else {
-        g->setBrush(QColor(36, 35, 31, 215));
+        g->setBrush(nqAlpha(NanquimTheme::palette().bg, 215));
     }
     g->drawRoundedRect(pill, pill.height() / 2, pill.height() / 2);
     qreal tx = pill.left() + 10;
@@ -62,7 +62,7 @@ void paintPill(QPainter *g, const QRectF &pill, const QString &text, const QColo
         tx = pill.left() + 20;
     }
     g->setFont(f);
-    g->setPen(accent ? QColor(0x13, 0x23, 0x20) : QColor(0xee, 0xea, 0xe0));
+    g->setPen(accent ? QColor(0x13, 0x23, 0x20) : NanquimTheme::palette().text);
     g->drawText(QRectF(tx, pill.top(), pill.right() - tx - 8, pill.height()), Qt::AlignVCenter | Qt::AlignLeft, text);
 }
 
@@ -104,8 +104,8 @@ public:
         const bool selecting = option.widget && option.widget->property("nanquimSelectMode").toBool();
         const bool picked = selecting && index.data(ROLE_SELECTED).toBool();
         const QRectF card = QRectF(tile).adjusted(0.5, 0.5, -0.5, -0.5);
-        g->setPen(picked ? QPen(NanquimTheme::palette().accentLight, 2) : cont ? QPen(C_ACCENT, 2) : QPen(QColor(0x4a, 0x48, 0x42), 1));
-        g->setBrush(picked ? NanquimTheme::palette().accentTint : QColor(0x2e, 0x2d, 0x29));
+        g->setPen(picked ? QPen(NanquimTheme::palette().accentLight, 2) : cont ? QPen(C_ACCENT, 2) : QPen(NanquimTheme::palette().line, 1));
+        g->setBrush(picked ? NanquimTheme::palette().accentTint : NanquimTheme::palette().surface);
         g->drawRoundedRect(card, 14, 14);
         const QRect paperArea = tile.adjusted(12, 12, -12, -8);
         g->drawPixmap(paperArea.topLeft(), cachedPaper(index.data(Qt::DecorationRole).value<QIcon>(), paperArea.size(), 4));
@@ -123,8 +123,8 @@ public:
         }
         if (selecting) {
             const QRectF box(tile.right() - 38, tile.top() + 10, 28, 28);
-            g->setPen(QPen(picked ? NanquimTheme::palette().accentLight : QColor(0xee, 0xea, 0xe0), 2));
-            g->setBrush(picked ? NanquimTheme::palette().accentLight : QColor(36, 35, 31, 170));
+            g->setPen(QPen(picked ? NanquimTheme::palette().accentLight : NanquimTheme::palette().text, 2));
+            g->setBrush(picked ? NanquimTheme::palette().accentLight : nqAlpha(NanquimTheme::palette().bg, 170));
             g->drawEllipse(box);
             if (picked) {
                 g->setPen(QPen(QColor(0x13, 0x23, 0x20), 2.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
@@ -147,7 +147,7 @@ public:
             QFont sf = option.font;
             sf.setPixelSize(13);
             g->setFont(sf);
-            g->setPen(QColor(0xa8, 0xa3, 0x98));
+            g->setPen(NanquimTheme::palette().textMuted);
             const QRect subRect(nameRect.left(), nameRect.bottom() + 1, nameRect.width(), 18);
             g->drawText(subRect, Qt::AlignLeft | Qt::AlignVCenter, QFontMetrics(sf).elidedText(sub, Qt::ElideRight, subRect.width()));
         }
@@ -184,8 +184,8 @@ public:
         g->setRenderHint(QPainter::Antialiasing);
         const QRect cell = option.rect.adjusted(8, 8, -8, -8);
         const QRect card(cell.left(), cell.top(), cell.width(), cell.height() - 30);
-        g->setPen(QPen(QColor(0x4a, 0x48, 0x42), 1));
-        g->setBrush(QColor(0x2e, 0x2d, 0x29));
+        g->setPen(QPen(NanquimTheme::palette().line, 1));
+        g->setBrush(NanquimTheme::palette().surface);
         g->drawRoundedRect(QRectF(card).adjusted(0.5, 0.5, -0.5, -0.5), 14, 14);
         const QStringList paths = index.data(ROLE_SPREAD_PATHS).toStringList();
         const QVariantList nums = index.data(ROLE_SPREAD_NUMS).toList();
@@ -194,7 +194,7 @@ public:
         for (int side = 0; side < 2 && side < paths.size(); side++) {
             const QRect r(card.center().x() - (side == 0 ? pageW : 0) + (side == 0 ? -1 : 1), card.top() + 14, pageW, pageH);
             if (paths[side].isEmpty()) {
-                g->setPen(QPen(QColor(0x5a, 0x57, 0x4f), 1.4, Qt::DashLine));
+                g->setPen(QPen(NanquimTheme::palette().border3, 1.4, Qt::DashLine));
                 g->setBrush(Qt::NoBrush);
                 g->drawRoundedRect(QRectF(r).adjusted(4, 0, -4, -6), 3, 3);
                 continue;
@@ -214,7 +214,7 @@ public:
             const QString num = QString::number(side < nums.size() ? nums[side].toInt() : 0);
             const QRectF pill(paper.left() + 6, paper.top() + 6, QFontMetrics(nf).horizontalAdvance(num) + 14, 22);
             g->setPen(Qt::NoPen);
-            g->setBrush(QColor(36, 35, 31, 230));
+            g->setBrush(nqAlpha(NanquimTheme::palette().bg, 230));
             g->drawRoundedRect(pill, 11, 11);
             g->setFont(nf);
             g->setPen(C_TEXT);
@@ -224,7 +224,7 @@ public:
         f.setPixelSize(13);
         f.setWeight(QFont::DemiBold);
         g->setFont(f);
-        g->setPen(QColor(0xa8, 0xa3, 0x98));
+        g->setPen(NanquimTheme::palette().textMuted);
         g->drawText(QRect(cell.left(), card.bottom() + 4, cell.width(), 24), Qt::AlignCenter, index.data(Qt::DisplayRole).toString());
         g->restore();
     }
@@ -351,8 +351,8 @@ protected:
         g.setRenderHint(QPainter::Antialiasing);
         g.setRenderHint(QPainter::SmoothPixmapTransform);
         const QRectF r = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -24.5);
-        g.setPen(QPen(QColor(238, 234, 224, 20), 1));
-        g.setBrush(isDown() ? QColor(0x34, 0x33, 0x2e) : QColor(0x2e, 0x2d, 0x29));
+        g.setPen(QPen(nqAlpha(NanquimTheme::palette().text, 20), 1));
+        g.setBrush(isDown() ? NanquimTheme::palette().elevated : NanquimTheme::palette().surface);
         g.drawRoundedRect(r, 24, 24);
 
         QFont small = font();
@@ -567,7 +567,7 @@ QWidget *buildGallery(KisMainWindow *mw)
     logo->setPixmap(renderSvg(QLatin1String(DROP_SVG), QSize(32, 32)));
     QLabel *brand = new QLabel(header);
     brand->setObjectName(QStringLiteral("nanquimBrand"));
-    brand->setPixmap(brandWordmark(24, QColor(0xee, 0xea, 0xe0)));
+    brand->setPixmap(brandWordmark(24, NanquimTheme::palette().text));
     hl->addWidget(logo);
     hl->addWidget(brand);
     hl->addSpacing(14);

@@ -608,7 +608,7 @@ QWidget *buildCommunityPage(KisMainWindow *mw, QWidget *parent)
         p->setAttribute(Qt::WA_TransparentForMouseEvents);
         p->setProperty("nqPreviewUrl", it.previewUrl);
         p->setPixmap(svgPixmap(QString::fromUtf8(it.downloadUrl.isEmpty() ? Svg::BOOK : Svg::BRUSH),
-                               QColor(122, 118, 109), 34));
+                               NanquimTheme::palette().textFaint, 34));
         requestPreview(it.previewUrl);
         return p;
     };
@@ -1222,7 +1222,7 @@ void showCommunityCatalogSheet(KisMainWindow *mw)
             thumb->setProperty("nqPreviewUrl", it.previewUrl);
             thumb->setStyleSheet(QStringLiteral("background: #3a3934; border-radius: 10px;"));
             thumb->setPixmap(svgPixmap(QString::fromUtf8(it.downloadUrl.isEmpty() ? Svg::BOOK : Svg::BRUSH),
-                                       QColor(122, 118, 109), 30));
+                                       NanquimTheme::palette().textFaint, 30));
             outer->addWidget(thumb, 0, Qt::AlignTop);
             QVBoxLayout *cl = new QVBoxLayout();
             cl->setContentsMargins(0, 0, 0, 0);

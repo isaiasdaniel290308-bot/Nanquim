@@ -7,10 +7,11 @@
 // ---------------------------------------------------------------------------
 // Cores do design (artboards "Desenho" e "Main")
 // ---------------------------------------------------------------------------
-const QColor C_HEADER(0x24, 0x23, 0x1f);
-const QColor C_NAV(0x2e, 0x2d, 0x29);
-const QColor C_TEXT(0xee, 0xea, 0xe0);
-const QColor C_MUTED(0xa8, 0xa3, 0x98);
+#define C_HEADER (NanquimTheme::palette().bg)
+#define C_NAV (NanquimTheme::palette().surface)
+// texto e ícones seguem o tema (neutro no preto, quente no grafite)
+#define C_TEXT (NanquimTheme::palette().text)
+#define C_MUTED (NanquimTheme::palette().textMuted)
 const QColor C_DISABLED(0x5e, 0x5b, 0x54);
 // Destaque: sempre a cor escolhida em Ajustes (nunca um verdete escrito à mão)
 #define C_ACCENT (NanquimTheme::palette().accent)
@@ -38,10 +39,7 @@ namespace Cor
 const QColor CORAL(0xff, 0x6b, 0x8b);
 const QColor VERDE(0x5e, 0xc9, 0x8c);
 const QColor AMBAR(0xe6, 0xb4, 0x5a);
-const QColor TEXTO(0xee, 0xea, 0xe0);
-const QColor TEXTO_SUAVE(0xa8, 0xa3, 0x98);
-const QColor FUNDO(0x2e, 0x2d, 0x29);
-const QColor LINHA(0x4a, 0x48, 0x42);
+// texto, fundo e linha também vêm de NanquimTheme::palette() (text, textMuted, surface, line)
 }
 
 // ---------------------------------------------------------------------------
@@ -131,7 +129,9 @@ const char *PANELS = "<rect x='3.5' y='3.5' width='17' height='17' rx='1.5'/><pa
 const char *MORE = "<circle cx='5' cy='12' r='1.8' fill='currentColor' stroke='none'/><circle cx='12' cy='12' r='1.8' fill='currentColor' stroke='none'/><circle cx='19' cy='12' r='1.8' fill='currentColor' stroke='none'/>";
 const char *OPTIONS = "<path d='M4 7h9M17 7h3M4 17h3M11 17h9'/><circle cx='15' cy='7' r='2'/><circle cx='9' cy='17' r='2'/>";
 const char *ERASER = "<path d='M9 20h11'/><path d='M4.6 14.6l8.8-8.8a2 2 0 0 1 2.8 0l2.6 2.6a2 2 0 0 1 0 2.8L11 19H8.9z'/>";
-const char *MOVE = "<path d='M12 3v18M3 12h18'/><path d='M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3'/>";
+// Ferramentas: formas que quem vem do Photoshop, do Clip Studio ou do Krita
+// já reconhece (desenho próprio do Nanquim, traço de 1,8)
+const char *MOVE = "<path d='M5 3.5l9.5 5.8-4 1-1.8 3.9z'/><path d='M17 13v8M13 17h8'/><path d='M15.6 14.4L17 13l1.4 1.4M15.6 19.6L17 21l1.4-1.4M14.4 15.6L13 17l1.4 1.4M19.6 15.6L21 17l-1.4 1.4'/>";
 const char *BUCKET = "<path d='M4.5 11.5L11 5l7 7-6.5 6.5a2 2 0 0 1-2.8 0l-4.2-4.2a2 2 0 0 1 0-2.8z'/><path d='M4.5 12h13.5'/><path d='M20 15.5c.8 1.2 1.3 2 1.3 2.7a1.3 1.3 0 0 1-2.6 0c0-.7.5-1.5 1.3-2.7z'/>";
 const char *SELECT = "<rect x='4' y='4' width='16' height='16' rx='1' stroke-dasharray='3 2.5'/>";
 const char *TRANSFORM = "<rect x='6' y='6' width='12' height='12' rx='1'/><rect x='3' y='3' width='4' height='4' rx='.8'/><rect x='17' y='3' width='4' height='4' rx='.8'/><rect x='3' y='17' width='4' height='4' rx='.8'/><rect x='17' y='17' width='4' height='4' rx='.8'/>";
@@ -163,8 +163,47 @@ const char *SAVE = "<path d='M5 3h11l3 3v15H5zM8 3v5h8V3M8 21v-7h8v7'/>";
 const char *SIDEBAR = "<rect x='4' y='4' width='16' height='16' rx='2'/><path d='M9 4v16'/>";
 const char *EXIT_FOCUS = "<path d='M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5M9 9L4 4M15 9l5-5M9 15l-5 5M15 15l5 5'/>";
 const char *PALETTE = "<path d='M12 3a9 9 0 1 0 0 18c1.5 0 2-1 2-2s-1-1.5-1-2.5 1-1.5 2-1.5h2a4 4 0 0 0 4-4c0-4.4-4-8-9-8z'/><circle cx='7.5' cy='11' r='1' fill='currentColor' stroke='none'/><circle cx='10' cy='7.5' r='1' fill='currentColor' stroke='none'/><circle cx='14.5' cy='7.5' r='1' fill='currentColor' stroke='none'/>";
-const char *LASSO = "<path d='M5 13c-2-5 3-9 8-8.5S21 9 19 13s-8 4-10 3'/><path d='M9 16c-1 2 0 4 2 5'/>";
+const char *LASSO = "<path d='M7.5 15.5C4 14 3 11 4.5 8.5S10 4 14 4.5s6.5 3 6 6-4.5 5-9 5'/><path d='M8 15.5a1.8 1.8 0 1 0 3 0'/><path d='M9.5 17.3c-.6 1.5 0 3 1.5 3.7'/>";
+const char *POLY_LASSO = "<path d='M8 15.5L3.5 9 9 4l11 2.5-2 8L11 15.5'/><path d='M8 15.5a1.8 1.8 0 1 0 3 0'/><path d='M9.5 17.3c-.6 1.5 0 3 1.5 3.7'/>";
+const char *WAND = "<path d='M4 20L14 10'/><path d='M12.5 8.5l3 3'/><path d='M17 3v3M17 9.5v1M20.5 6.5h-3M14.5 6.5h-1M19.5 4l-1.2 1.2M15.7 7.8l-.7.7'/>";
+const char *CROP = "<path d='M7 3v14h14'/><path d='M3 7h14v14'/>";
+const char *GRADIENT = "<rect x='3.5' y='3.5' width='17' height='17' rx='2'/><path d='M7 20.5L20.5 7M3.5 16L16 3.5M12 20.5l8.5-8.5'/>";
+const char *LINE = "<path d='M5 19L19 5'/><circle cx='5' cy='19' r='1.6'/><circle cx='19' cy='5' r='1.6'/>";
+const char *RECT = "<rect x='4' y='5' width='16' height='14' rx='1.5'/>";
+const char *ELLIPSE = "<ellipse cx='12' cy='12' rx='8.5' ry='7'/>";
+const char *HAND = "<path d='M8 12.5V6.5a1.5 1.5 0 0 1 3 0v5M11 11V4.5a1.5 1.5 0 0 1 3 0V11M14 11V6a1.5 1.5 0 0 1 3 0v8.5c0 3.6-2.7 6.5-6.2 6.5-2.6 0-4.3-1.3-5.5-3.6L4 14.6a1.5 1.5 0 0 1 2.6-1.5L8 15'/>";
+const char *ZOOM = "<circle cx='10.5' cy='10.5' r='6.5'/><path d='M15.5 15.5L20.5 20.5'/>";
+const char *TYPE = "<path d='M5 6V4.5h14V6M12 4.5v15M9 19.5h6'/>";
 const char *CUBE_3D = "<path d='M12 3l8 4.5v9L12 21l-8-4.5v-9z'/><path d='M12 12l8-4.5M12 12v9M12 12L4 7.5'/>";
+}
+
+// Ícone do Nanquim para cada ferramenta do Krita: o mesmo desenho na coluna da
+// esquerda, no painel de todas as ferramentas e no modo foco. nullptr = usa o
+// ícone do próprio Krita.
+const char *nqToolSvg(const QString &toolId)
+{
+    static const QHash<QString, const char *> map = {
+        {QStringLiteral("KritaShape/KisToolBrush"), Svg::BRUSH},
+        {QStringLiteral("KritaTransform/KisToolMove"), Svg::MOVE},
+        {QStringLiteral("KisToolSelectRectangular"), Svg::SELECT},
+        {QStringLiteral("KisToolSelectOutline"), Svg::LASSO},
+        {QStringLiteral("KisToolSelectPolygonal"), Svg::POLY_LASSO},
+        {QStringLiteral("KisToolSelectContiguous"), Svg::WAND},
+        {QStringLiteral("KisToolTransform"), Svg::TRANSFORM},
+        {QStringLiteral("KisToolCrop"), Svg::CROP},
+        {QStringLiteral("KritaFill/KisToolFill"), Svg::BUCKET},
+        {QStringLiteral("KritaFill/KisToolGradient"), Svg::GRADIENT},
+        {QStringLiteral("KritaSelected/KisToolColorSampler"), Svg::PICKER},
+        {QStringLiteral("SvgTextTool"), Svg::TYPE},
+        {QStringLiteral("KritaShape/KisToolLine"), Svg::LINE},
+        {QStringLiteral("KritaShape/KisToolRectangle"), Svg::RECT},
+        {QStringLiteral("KritaShape/KisToolEllipse"), Svg::ELLIPSE},
+        {QStringLiteral("PanTool"), Svg::HAND},
+        {QStringLiteral("ZoomTool"), Svg::ZOOM},
+        {QStringLiteral("ToolReferenceImages"), Svg::REFERENCE},
+        {QStringLiteral("KisAssistantTool"), Svg::RULER},
+    };
+    return map.value(toolId, nullptr);
 }
 
 // telas do Nanquim (definidas mais adiante)

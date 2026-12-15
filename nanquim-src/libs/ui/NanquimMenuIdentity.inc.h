@@ -154,7 +154,7 @@ void styleClassicDocks(KisMainWindow *mw, bool force = false)
         // a lista de camadas pinta a seleção com a cor de destaque da paleta
         QPalette pal = dw->palette();
         pal.setColor(QPalette::Highlight, tp.accentTint);
-        pal.setColor(QPalette::HighlightedText, QColor(0xee, 0xea, 0xe0));
+        pal.setColor(QPalette::HighlightedText, NanquimTheme::palette().text);
         pal.setColor(QPalette::Base, tp.surface);
         pal.setColor(QPalette::AlternateBase, tp.elevated);
         pal.setColor(QPalette::Window, tp.surface);

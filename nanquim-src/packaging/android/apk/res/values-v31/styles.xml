@@ -4,8 +4,8 @@
     <style name="DefaultTheme" parent="android:Theme.Material">
         <item name="android:windowBackground">@android:color/black</item>
         <item name="android:windowOptOutEdgeToEdgeEnforcement">true</item>
-        <item name="android:windowSplashScreenBackground">#FF24231F</item>
+        <item name="android:windowSplashScreenBackground">#FF0E0E0E</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_next_foreground</item>
-        <item name="android:windowSplashScreenIconBackgroundColor">#FF24231F</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">#FF0E0E0E</item>
     </style>
 </resources>

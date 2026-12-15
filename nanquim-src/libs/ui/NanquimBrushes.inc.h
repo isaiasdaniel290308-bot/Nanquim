@@ -333,7 +333,7 @@ QVector<BrushItem> allBrushItems()
 
 // traço de amostra, desenhado na hora (sem renderizar o pincel de verdade)
 void paintStrokeSample(QPainter &g, const QRectF &r, StrokeStyle style, qreal weight,
-                       const QColor &inkColor = QColor(238, 234, 224))
+                       const QColor &inkColor = NanquimTheme::palette().text)
 {
     g.save();
     g.setRenderHint(QPainter::Antialiasing);
@@ -625,7 +625,7 @@ void paintBrushThumb(QPainter &g, const QRectF &r, const QModelIndex &index)
     } else {
         // preset sem arte: a onda desenhada segura o lugar
         paintStrokeSample(g, r.adjusted(5, 8, -5, -8), StrokeStyle(index.data(BrushStyleRole).toInt()),
-                          qMax<qreal>(0.12, index.data(BrushWeightRole).toReal()), QColor(0x3a, 0x39, 0x34));
+                          qMax<qreal>(0.12, index.data(BrushWeightRole).toReal()), NanquimTheme::palette().surface2);
     }
     g.restore();
 }
