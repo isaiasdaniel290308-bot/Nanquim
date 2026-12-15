@@ -499,7 +499,12 @@ protected:
         if (m_tile.isNull() || !qFuzzyCompare(m_tile.devicePixelRatioF(), dpr)) {
             m_tile = nqDeskTile(m_kind, dpr);
         }
-        const QRectF area = converter->documentToWidget(updateArea);
+        // a tela inteira: o canvas em OpenGL limpa tudo a cada quadro, e a área
+        // pedida costuma ser só a da página (os pontos ficavam só perto dela)
+        Q_UNUSED(updateArea);
+        const QRectF area = gc.device()
+                ? QRectF(0, 0, gc.device()->width(), gc.device()->height())
+                : converter->documentToWidget(updateArea);
         const QPolygonF page = converter->imageToWidgetTransform().map(QPolygonF(QRectF(canvas->image()->bounds())));
         QBrush brush(m_tile);
         const QPointF origin = page.isEmpty() ? QPointF() : page.first();

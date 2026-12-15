@@ -556,6 +556,9 @@ QWidget *sliderBlock(QWidget *parent, QSlider *slider, QLabel *label, int height
     l->setSpacing(6);
     label->setAlignment(Qt::AlignHCenter);
     slider->setFixedHeight(height);
+    // o número fica colado no controle: com espaço sobrando na barra, a caixa
+    // crescia e "5 px" ia parar longe, no meio da barra
+    box->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
     l->addWidget(label, 0, Qt::AlignHCenter);
     l->addWidget(slider, 0, Qt::AlignHCenter);
     return box;
@@ -725,6 +728,8 @@ void buildToolNav(KisMainWindow *mw)
     QHBoxLayout *sl = new QHBoxLayout(sliders);
     sl->setContentsMargins(0, 0, 0, 0);
     sl->setSpacing(2);
+    sl->setAlignment(Qt::AlignBottom);
+    sliders->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
     sl->addWidget(sliderBlock(sliders, size, sizeLabel, 120), 1);
     sl->addWidget(sliderBlock(sliders, opacity, opacityLabel, 120), 1);
     nav->addWidget(sliders);
