@@ -412,6 +412,8 @@ void NanquimTabletUi::install(KisMainWindow *mw)
                 QObject::connect(save, &QAction::triggered, mw, [guard]() {
                     if (!guard || !guard->activeView() || !guard->activeView()->document()) return;
                     const QString path = guard->activeView()->document()->path();
+                    // medidor: quanto tempo leva salvar a página (ver "Ver medições")
+                    guard->activeView()->document()->setProperty("nqSaveStartMs", QDateTime::currentMSecsSinceEpoch());
                     showSaveState(guard, 0, i18n("Salvando…"),
                                   path.isEmpty() ? i18n("Página nova") : QFileInfo(path).completeBaseName());
                 });
@@ -456,6 +458,14 @@ void NanquimTabletUi::install(KisMainWindow *mw)
             if (!mwGuard || path.contains(QLatin1String("autosave")) || path.contains(QLatin1String("krita-backup"))) return;
             if (path.contains(QLatin1String("/export/"))) return;   // cópia da exportação, não a página
             const QString name = QFileInfo(path).completeBaseName();
+            if (mwGuard->activeView() && mwGuard->activeView()->document()) {
+                KisDocument *d = mwGuard->activeView()->document();
+                const qint64 start = d->property("nqSaveStartMs").toLongLong();
+                if (start > 0) {
+                    d->setProperty("nqSaveStartMs", QVariant());
+                    nqLogTiming(QStringLiteral("Salvar: %1").arg(name), QDateTime::currentMSecsSinceEpoch() - start);
+                }
+            }
             showSaveState(mwGuard, 1, i18n("Salvo"), name);
         });
         // falha no salvamento em segundo plano (o salvar normal do Krita)
