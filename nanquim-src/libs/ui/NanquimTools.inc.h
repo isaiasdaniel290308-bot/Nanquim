@@ -19,12 +19,12 @@ const char *NAV_STYLE =
     "QToolBar#nanquimTools QToolButton:checked { background: #2f4a43; border: none; }"
     "QToolBar#nanquimTools QToolButton[nanquimHover=\"true\"]:!checked { background: rgba(255,255,255,0.08); }"
     "QToolBar#nanquimTools QLabel { color: #a8a398; font-size: 11px; }"
-    "QToolBar#nanquimTools QSlider:vertical { min-width: 38px; background: transparent; }"
-    "QToolBar#nanquimTools QSlider::groove:vertical { width: 6px; border-radius: 3px; background: #4a4842; }"
-    "QToolBar#nanquimTools QSlider::add-page:vertical { width: 6px; border-radius: 3px; background: qlineargradient(x1:0, y1:1, x2:0, y2:0, stop:0 #3e8e7e, stop:1 #6fbfad); }"
-    "QToolBar#nanquimTools QSlider::sub-page:vertical { width: 6px; border-radius: 3px; background: #4a4842; }"
-    "QToolBar#nanquimTools QSlider::handle:vertical { background: #f4f1e8; border: 2px solid #2f7568; height: 24px; width: 24px;"
-    "  margin: 0 -10px; border-radius: 13px; }";
+    "QToolBar#nanquimTools QSlider:vertical { min-width: 24px; max-width: 24px; background: transparent; }"
+    "QToolBar#nanquimTools QSlider::groove:vertical { width: 4px; border-radius: 2px; background: #4a4842; }"
+    "QToolBar#nanquimTools QSlider::add-page:vertical { width: 4px; border-radius: 2px; background: #6fbfad; }"
+    "QToolBar#nanquimTools QSlider::sub-page:vertical { width: 4px; border-radius: 2px; background: #4a4842; }"
+    "QToolBar#nanquimTools QSlider::handle:vertical { background: #f4f1e8; border: none; height: 20px; width: 20px;"
+    "  margin: 0 -8px; border-radius: 10px; }";
 
 QString navStyle()
 {
@@ -606,6 +606,25 @@ private:
 
 void setNavCollapsed(KisMainWindow *mw, bool collapsed, bool animate);
 
+// Botão de ferramenta com outras da mesma família: triângulo no canto, como
+// no Photoshop. Segurar abre a lista (o menu é ligado em buildToolNav).
+class NqGroupToolButton : public QToolButton
+{
+public:
+    using QToolButton::QToolButton;
+protected:
+    void paintEvent(QPaintEvent *e) override
+    {
+        QToolButton::paintEvent(e);
+        QPainter g(this);
+        g.setRenderHint(QPainter::Antialiasing);
+        g.setPen(Qt::NoPen);
+        g.setBrush(isChecked() && NanquimTheme::inkActive() ? QColor(0x15, 0x17, 0x1a) : C_MUTED);
+        const QPointF br(width() - 5.0, height() - 5.0);
+        g.drawPolygon(QPolygonF({br, br - QPointF(5, 0), br - QPointF(0, 5)}));
+    }
+};
+
 void buildToolNav(KisMainWindow *mw)
 {
     QToolBar *nav = new QToolBar(i18n("Ferramentas do Nanquim"), mw);
@@ -618,12 +637,12 @@ void buildToolNav(KisMainWindow *mw)
     nav->setIconSize(QSize(22, 22));
     mw->addToolBar(railOnRight() ? Qt::RightToolBarArea : Qt::LeftToolBarArea, nav);
 
-    // ferramentas na coluna da esquerda, na ordem que quem vem de outros apps
-    // conhece: mover e seleções em cima, pintura no meio, texto embaixo
+    // ferramentas numa coluna só (como no Krita e na maioria dos apps), na
+    // ordem que quem vem de outros apps conhece. As seleções dividem um botão,
+    // como no Photoshop: toque usa a última, segure para escolher outra.
     const QList<ToolEntry> tools = {
         {"Mover", Svg::MOVE, "KritaTransform/KisToolMove", false},
-        {"Seleção retangular", Svg::SELECT, "KisToolSelectRectangular", false},
-        {"Laço", Svg::LASSO, "KisToolSelectOutline", false},
+        {"Seleção", Svg::SELECT, "KisToolSelectRectangular", false},
         {"Transformar", Svg::TRANSFORM, "KisToolTransform", false},
         {"Pincel", Svg::BRUSH, "KritaShape/KisToolBrush", false},
         {"Borracha", Svg::ERASER, "KritaShape/KisToolBrush", true},
@@ -631,50 +650,119 @@ void buildToolNav(KisMainWindow *mw)
         {"Conta-gotas", Svg::PICKER, "KritaSelected/KisToolColorSampler", false},
         {"Texto", Svg::TYPE, "SvgTextTool", false},
     };
+    const QList<ToolEntry> selectGroup = {
+        {"Retângulo", Svg::SELECT, "KisToolSelectRectangular", false},
+        {"Elipse", Svg::SELECT_ELLIPSE, "KisToolSelectElliptical", false},
+        {"Laço", Svg::LASSO, "KisToolSelectOutline", false},
+        {"Laço poligonal", Svg::POLY_LASSO, "KisToolSelectPolygonal", false},
+        {"Varinha", Svg::WAND, "KisToolSelectContiguous", false},
+    };
 
     QAction *erase = act(mw, "erase_action");
     KoToolManager *toolManager = KoToolManager::instance();
     QList<QPair<QToolButton*, ToolEntry>> buttons;
 
-    // duas colunas, como a caixa de ferramentas do Krita e do Photoshop: numa
-    // coluna só, tamanho, opacidade e o botão de recolher não cabiam na altura
-    // do tablet e sumiam
-    QWidget *grid = new QWidget(nav);
-    QGridLayout *gl = new QGridLayout(grid);
-    gl->setContentsMargins(0, 0, 0, 0);
-    gl->setHorizontalSpacing(2);
-    gl->setVerticalSpacing(2);
-    int cell = 0;
-    int row = 0;
+    QWidget *column = new QWidget(nav);
+    QVBoxLayout *cl = new QVBoxLayout(column);
+    cl->setContentsMargins(0, 0, 0, 0);
+    cl->setSpacing(2);
+
+    // a seleção lembra a última escolhida
+    auto selPick = std::make_shared<QString>(
+        KSharedConfig::openConfig()->group(QStringLiteral("Nanquim"))
+            .readEntry("railSelectTool", QStringLiteral("KisToolSelectRectangular")));
+    QToolButton *selButton = nullptr;
+    auto selEntry = [selectGroup, selPick]() -> ToolEntry {
+        for (const ToolEntry &e : selectGroup) {
+            if (*selPick == QLatin1String(e.toolId)) return e;
+        }
+        return selectGroup.first();
+    };
+
     Q_FOREACH (const ToolEntry &t, tools) {
-        QAction *toolAction = act(mw, t.toolId);
-        if (!toolAction || (t.eraser && !erase)) {
+        const bool isSel = QLatin1String(t.toolId) == QLatin1String("KisToolSelectRectangular");
+        if (!isSel) {
+            QAction *toolAction = act(mw, t.toolId);
+            if (!toolAction || (t.eraser && !erase)) continue;
+            QToolButton *b = iconButton(column, i18n(t.tip), designIcon(t.svg), true);
+            b->setProperty(NEEDS_CANVAS, true);
+            QObject::connect(b, &QToolButton::clicked, mw, [toolAction, erase, t]() {
+                toolAction->trigger();
+                if (erase && QLatin1String(t.toolId) == QLatin1String("KritaShape/KisToolBrush")
+                        && erase->isChecked() != t.eraser) {
+                    erase->trigger();
+                }
+            });
+            if (QLatin1String(t.toolId) == QLatin1String("KritaShape/KisToolBrush") && !t.eraser) {
+                QFrame *line = new QFrame(column);
+                line->setObjectName(QStringLiteral("nanquimRailLine"));
+                line->setFixedHeight(1);
+                cl->addSpacing(4);
+                cl->addWidget(line);
+                cl->addSpacing(4);
+            }
+            cl->addWidget(b, 0, Qt::AlignHCenter);
+            buttons << qMakePair(b, t);
             continue;
         }
-        QToolButton *b = iconButton(grid, i18n(t.tip), designIcon(t.svg), true);
-        b->setProperty(NEEDS_CANVAS, true);
-        QObject::connect(b, &QToolButton::clicked, mw, [toolAction, erase, t]() {
-            toolAction->trigger();
-            if (erase && QLatin1String(t.toolId) == QLatin1String("KritaShape/KisToolBrush")
-                    && erase->isChecked() != t.eraser) {
-                erase->trigger();
-            }
-        });
-        gl->addWidget(b, row, cell % 2);
-        if (cell % 2 == 1) ++row;
-        ++cell;
-        buttons << qMakePair(b, t);
-        if (QLatin1String(t.toolId) == QLatin1String("KisToolTransform")) {
-            if (cell % 2 == 1) { ++row; ++cell; }
-            QFrame *line = new QFrame(grid);
-            line->setObjectName(QStringLiteral("nanquimRailLine"));
-            line->setFixedHeight(1);
-            gl->addWidget(line, row, 0, 1, 2);
-            gl->setRowMinimumHeight(row, 9);
-            ++row;
+        // botão do grupo de seleção
+        const ToolEntry cur = selEntry();
+        selButton = new NqGroupToolButton(column);
+        selButton->setToolTip(i18n("Seleção: %1 (segure para trocar)", i18n(cur.tip)));
+        selButton->setIcon(designIcon(cur.svg));
+        selButton->setIconSize(QSize(22, 22));
+        selButton->setToolButtonStyle(Qt::ToolButtonIconOnly);
+        selButton->setCheckable(true);
+        selButton->setAutoRaise(true);
+        selButton->setFocusPolicy(Qt::NoFocus);
+        selButton->setProperty(NEEDS_CANVAS, true);
+        QMenu *menu = new QMenu(selButton);
+        for (const ToolEntry &e : selectGroup) {
+            QAction *a = menu->addAction(designIcon(e.svg), i18n(e.tip));
+            const QString id = QLatin1String(e.toolId);
+            QObject::connect(a, &QAction::triggered, mw, [mw, id, selPick, selButton, selEntry]() {
+                *selPick = id;
+                KSharedConfig::openConfig()->group(QStringLiteral("Nanquim")).writeEntry("railSelectTool", id);
+                const ToolEntry e = selEntry();
+                selButton->setIcon(designIcon(e.svg));
+                selButton->setToolTip(i18n("Seleção: %1 (segure para trocar)", i18n(e.tip)));
+                if (QAction *ta = act(mw, e.toolId)) ta->trigger();
+            });
         }
+        auto held = std::make_shared<bool>(false);
+        QTimer *hold = new QTimer(selButton);
+        hold->setSingleShot(true);
+        hold->setInterval(420);
+        QObject::connect(selButton, &QToolButton::pressed, hold, [hold, held]() { *held = false; hold->start(); });
+        QObject::connect(selButton, &QToolButton::released, hold, [hold]() { hold->stop(); });
+        QObject::connect(hold, &QTimer::timeout, selButton, [selButton, menu, held]() {
+            *held = true;
+            selButton->setDown(false);
+            menu->popup(selButton->mapToGlobal(QPoint(selButton->width() + 8, 0)));
+        });
+        QObject::connect(selButton, &QToolButton::clicked, mw, [mw, held, selEntry]() {
+            if (*held) return;   // segurou: o menu é que escolhe
+            if (QAction *ta = act(mw, selEntry().toolId)) ta->trigger();
+        });
+        cl->addWidget(selButton, 0, Qt::AlignHCenter);
     }
-    nav->addWidget(grid);
+
+    // marca a seleção quando a ferramenta ativa é qualquer uma do grupo
+    auto selSync = [selButton, selectGroup, toolManager]() {
+        if (!selButton) return;
+        const QString active = toolManager->activeToolId();
+        bool on = false;
+        for (const ToolEntry &e : selectGroup) on = on || active == QLatin1String(e.toolId);
+        selButton->setChecked(on);
+    };
+    QObject::connect(toolManager, &KoToolManager::changedTool, nav, [selSync](KoCanvasController *) { selSync(); });
+    QTimer::singleShot(0, nav, selSync);
+    if (selButton) {
+        QObject::connect(selButton, &QToolButton::clicked, nav, [nav, selSync]() {
+            QTimer::singleShot(0, nav, selSync);
+            QTimer::singleShot(150, nav, selSync);
+        });
+    }
 
     // marca a ferramenta ativa (inclusive quando ela muda por atalho ou pelo Krita)
     auto sync = [buttons, erase, toolManager]() {
@@ -700,7 +788,7 @@ void buildToolNav(KisMainWindow *mw)
     }
 
     // todas as ferramentas, num painel ao lado da coluna, por categoria
-    QToolButton *all = iconButton(grid, i18n("Todas as ferramentas"), designIcon(Svg::ALL_TOOLS), true);
+    QToolButton *all = iconButton(column, i18n("Todas as ferramentas"), designIcon(Svg::ALL_TOOLS), true);
     all->setObjectName(QStringLiteral("nanquimAllToolsButton"));
     all->setProperty(NEEDS_CANVAS, true);
     QObject::connect(all, &QToolButton::clicked, mw, [mw, all]() {
@@ -708,7 +796,8 @@ void buildToolNav(KisMainWindow *mw)
         setFlyoutVisible(mw, !(flyout && flyout->isVisible()));
         all->setChecked(flyout && flyout->isVisible());
     });
-    gl->addWidget(all, row, cell % 2);
+    cl->addWidget(all, 0, Qt::AlignHCenter);
+    nav->addWidget(column);
 
     QWidget *spacer = new QWidget(nav);
     spacer->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
@@ -727,7 +816,7 @@ void buildToolNav(KisMainWindow *mw)
     QWidget *sliders = new QWidget(nav);
     QHBoxLayout *sl = new QHBoxLayout(sliders);
     sl->setContentsMargins(0, 0, 0, 0);
-    sl->setSpacing(2);
+    sl->setSpacing(4);
     sl->setAlignment(Qt::AlignBottom);
     sliders->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
     sl->addWidget(sliderBlock(sliders, size, sizeLabel, 120), 1);

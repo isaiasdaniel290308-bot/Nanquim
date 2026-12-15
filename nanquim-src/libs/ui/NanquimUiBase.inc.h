@@ -313,6 +313,7 @@ const char *GRADIENT = "<rect x='3.5' y='3.5' width='17' height='17' rx='2'/><pa
 const char *LINE = "<path d='M5 19L19 5'/><circle cx='5' cy='19' r='1.6'/><circle cx='19' cy='5' r='1.6'/>";
 const char *RECT = "<rect x='4' y='5' width='16' height='14' rx='1.5'/>";
 const char *ELLIPSE = "<ellipse cx='12' cy='12' rx='8.5' ry='7'/>";
+const char *SELECT_ELLIPSE = "<ellipse cx='12' cy='12' rx='8.5' ry='7' stroke-dasharray='3 2.5'/>";
 const char *HAND = "<path d='M8 12.5V6.5a1.5 1.5 0 0 1 3 0v5M11 11V4.5a1.5 1.5 0 0 1 3 0V11M14 11V6a1.5 1.5 0 0 1 3 0v8.5c0 3.6-2.7 6.5-6.2 6.5-2.6 0-4.3-1.3-5.5-3.6L4 14.6a1.5 1.5 0 0 1 2.6-1.5L8 15'/>";
 const char *ZOOM = "<circle cx='10.5' cy='10.5' r='6.5'/><path d='M15.5 15.5L20.5 20.5'/>";
 const char *TYPE = "<path d='M5 6V4.5h14V6M12 4.5v15M9 19.5h6'/>";
@@ -340,6 +341,7 @@ const char *nqToolSvg(const QString &toolId)
         {QStringLiteral("KritaShape/KisToolLine"), Svg::LINE},
         {QStringLiteral("KritaShape/KisToolRectangle"), Svg::RECT},
         {QStringLiteral("KritaShape/KisToolEllipse"), Svg::ELLIPSE},
+        {QStringLiteral("KisToolSelectElliptical"), Svg::SELECT_ELLIPSE},
         {QStringLiteral("PanTool"), Svg::HAND},
         {QStringLiteral("ZoomTool"), Svg::ZOOM},
         {QStringLiteral("ToolReferenceImages"), Svg::REFERENCE},

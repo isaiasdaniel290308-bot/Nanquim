@@ -126,6 +126,18 @@ const char *CLASSIC_DOCK_STYLE =
     "KoDockWidgetTitleBar QAbstractButton, KoDockWidgetTitleBarButton { background: transparent; border: none; min-height: 0; padding: 0; }"
     "QTabBar::tab { background: transparent; color: #918c82; padding: 6px 12px; border: none; }"
     "QTabBar::tab:selected { color: #eeeae0; border-bottom: 2px solid #3e8e7e; }"
+    // controles do Krita dentro das opções da ferramenta: mesmas formas do Nanquim
+    "QLabel { color: #cfcabf; }"
+    "QCheckBox, QRadioButton { color: #e3dfd5; spacing: 8px; }"
+    "QCheckBox::indicator { width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid #7a766d; background: #2e2d29; }"
+    "QCheckBox::indicator:checked { background: #2f7568; border-color: #6fbfad; }"
+    "QRadioButton::indicator { width: 18px; height: 18px; border-radius: 9px; border: 1.5px solid #7a766d; background: #2e2d29; }"
+    "QRadioButton::indicator:checked { background: #2f7568; border-color: #6fbfad; }"
+    "QGroupBox { border: 1px solid #4a4842; border-radius: 8px; margin-top: 18px; padding: 8px 6px 6px; }"
+    "QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 4px; color: #a8a398; }"
+    "QSlider::groove:horizontal { height: 4px; border-radius: 2px; background: #4a4842; }"
+    "QSlider::sub-page:horizontal { height: 4px; border-radius: 2px; background: #6fbfad; }"
+    "QSlider::handle:horizontal { background: #f4f1e8; width: 18px; height: 18px; margin: -7px 0; border-radius: 9px; }"
     "QScrollBar:vertical { background: transparent; width: 8px; margin: 2px; }"
     "QScrollBar::handle:vertical { background: #7a766d; border-radius: 3px; min-height: 30px; }"
     "QScrollBar:horizontal { background: transparent; height: 8px; margin: 2px; }"
@@ -153,7 +165,8 @@ void styleClassicDocks(KisMainWindow *mw, bool force = false)
         }
         // a lista de camadas pinta a seleção com a cor de destaque da paleta
         QPalette pal = dw->palette();
-        pal.setColor(QPalette::Highlight, tp.accentTint);
+        // a barra preenchida dos campos deslizantes do Krita usa o Highlight
+        pal.setColor(QPalette::Highlight, tp.accentTint2);
         pal.setColor(QPalette::HighlightedText, NanquimTheme::palette().text);
         pal.setColor(QPalette::Base, tp.surface);
         pal.setColor(QPalette::AlternateBase, tp.elevated);
@@ -166,7 +179,7 @@ void styleClassicDocks(KisMainWindow *mw, bool force = false)
         {QStringLiteral("WideGamutColorSelector"), i18n("Cor")},
         {QStringLiteral("History"), i18n("Histórico")},
         {QStringLiteral("KisLayerBox"), i18n("Camadas")},
-        {QStringLiteral("sharedtooldocker"), i18n("Opções")},
+        {QStringLiteral("sharedtooldocker"), i18n("Opções da ferramenta")},
     };
     for (const auto &p : titles) {
         if (QDockWidget *dw = mw->dockWidget(p.first)) dw->setWindowTitle(p.second);
