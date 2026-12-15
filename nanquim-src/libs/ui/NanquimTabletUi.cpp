@@ -21,6 +21,7 @@
 #include <QEasingCurve>
 #include <QEvent>
 #include <QHBoxLayout>
+#include <QIconEngine>
 #include <QImageReader>
 #include <QLabel>
 #include <QLineEdit>
@@ -179,6 +180,7 @@
 #include "kis_canvas_resource_provider.h"
 #include "canvas/kis_canvas2.h"
 #include "canvas/kis_coordinates_converter.h"
+#include "canvas/kis_canvas_decoration.h"
 #include "KisUsageLogger.h"
 #include "kis_resources_snapshot.h"
 #include "KisAsynchronousStrokeUpdateHelper.h"
@@ -493,8 +495,15 @@ void NanquimTabletUi::install(KisMainWindow *mw)
             c.writeEntry("paletteVerdeteV1", true);
         }
     }
-    // em volta da página: a cor da mesa do tema (preto por padrão)
+    // em volta da página: a cor da mesa do tema (preto por padrão) e a
+    // textura de pontos, posta em cada página que abre
     applyDeskColor(nullptr);
+    {
+        QPointer<KisMainWindow> deskGuard(mw);
+        QObject::connect(mw, &KisMainWindow::activeViewChanged, mw, [deskGuard]() {
+            QTimer::singleShot(0, deskGuard, [deskGuard]() { syncDeskDecoration(deskGuard); });
+        });
+    }
 
     // camadas com miniaturas maiores (uma vez; o tamanho vale ao abrir de novo)
     {

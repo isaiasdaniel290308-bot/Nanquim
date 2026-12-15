@@ -470,6 +470,85 @@ void setCanvasDim(KisMainWindow *mw, bool dim)
 
 // A cor em volta da página segue o tema (preto ou grafite). Só troca quem
 // ainda usa uma cor padrão: uma cor escolhida à mão nas configurações do Krita fica.
+// Textura da mesa (pontos ou grade) desenhada só fora da página. É uma
+// decoração do próprio canvas do Krita, como a grade e as guias, então não
+// precisa mexer no desenho em OpenGL: pinta por cima da cor da mesa e por
+// baixo da grade e das guias. Os pontos andam junto com a página ao arrastar.
+class NqDeskDecoration : public KisCanvasDecoration
+{
+public:
+    explicit NqDeskDecoration(QPointer<KisView> view)
+        : KisCanvasDecoration(QStringLiteral("nanquimDesk"), view)
+    {
+        setPriority(-10);
+    }
+
+    void refresh()
+    {
+        m_kind = NanquimTheme::settings().desk;
+        m_tile = QPixmap();
+        setVisible(m_kind != QLatin1String("liso"));
+    }
+
+protected:
+    void drawDecoration(QPainter &gc, const QRectF &updateArea, const KisCoordinatesConverter *converter,
+                        KisCanvas2 *canvas) override
+    {
+        if (!converter || !canvas || !canvas->image()) return;
+        const qreal dpr = gc.device() ? gc.device()->devicePixelRatioF() : 1.0;
+        if (m_tile.isNull() || !qFuzzyCompare(m_tile.devicePixelRatioF(), dpr)) {
+            m_tile = nqDeskTile(m_kind, dpr);
+        }
+        const QRectF area = converter->documentToWidget(updateArea);
+        const QPolygonF page = converter->imageToWidgetTransform().map(QPolygonF(QRectF(canvas->image()->bounds())));
+        QBrush brush(m_tile);
+        const QPointF origin = page.isEmpty() ? QPointF() : page.first();
+        gc.save();
+        gc.setBrushOrigin(origin);
+        gc.setRenderHint(QPainter::Antialiasing, false);
+        const QRectF pageBox = page.boundingRect();
+        auto same = [](qreal x, qreal y) { return qAbs(x - y) < 0.01; };
+        const bool upright = page.size() >= 4
+                && (same(page[0].y(), page[1].y()) || same(page[0].x(), page[1].x()));
+        if (upright) {
+            // página sem girar: quatro retângulos em volta, sem recorte
+            const QRegion rest = QRegion(area.toAlignedRect()) - QRegion(pageBox.toAlignedRect());
+            for (const QRect &r : rest) gc.fillRect(r, brush);
+        } else {
+            // página girada: recorta o desenho da página
+            QPainterPath path;
+            path.setFillRule(Qt::OddEvenFill);
+            path.addRect(area);
+            path.addPolygon(page);
+            path.closeSubpath();
+            gc.setClipPath(path, Qt::IntersectClip);
+            gc.fillRect(area, brush);
+        }
+        gc.restore();
+    }
+
+private:
+    QString m_kind;
+    QPixmap m_tile;
+};
+
+// Põe (ou atualiza) a textura da mesa na página aberta
+void syncDeskDecoration(KisMainWindow *mw)
+{
+    if (!mw) return;
+    KisView *view = mw->activeView();
+    if (!view || !view->canvasBase()) return;
+    KisCanvas2 *canvas = view->canvasBase();
+    KisCanvasDecorationSP existing = canvas->decoration(QStringLiteral("nanquimDesk"));
+    NqDeskDecoration *deco = dynamic_cast<NqDeskDecoration*>(existing.data());
+    if (!deco) {
+        deco = new NqDeskDecoration(QPointer<KisView>(view));
+        canvas->addDecoration(KisCanvasDecorationSP(deco));
+    }
+    deco->refresh();
+    canvas->updateCanvas();
+}
+
 void applyDeskColor(KisMainWindow *mw)
 {
     KisConfig cfg(false);

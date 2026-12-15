@@ -221,9 +221,26 @@ void buildTopBar(KisMainWindow *mw)
 
     // título da página e, embaixo, se ela está salva (protótipo final: o
     // usuário sabe sem abrir nada que pode continuar desenhando enquanto salva)
-    QToolButton *titleBox = new QToolButton(top);
+    // o QToolButton mede só o próprio texto (vazio) e ignorava o título e o
+    // status dentro dele: a caixa ficava estreita e mostrava "he'" e "S"
+    class NqTitleBox : public QToolButton
+    {
+    public:
+        using QToolButton::QToolButton;
+        QSize sizeHint() const override
+        {
+            const QSize s = layout() ? layout()->sizeHint() : QToolButton::sizeHint();
+            return QSize(qMin(s.width(), 340), qMax(s.height(), 44));
+        }
+        QSize minimumSizeHint() const override
+        {
+            const QSize s = sizeHint();
+            return QSize(qMin(s.width(), 120), s.height());
+        }
+    };
+    QToolButton *titleBox = new NqTitleBox(top);
     titleBox->setObjectName(QStringLiteral("nanquimTitleBox"));
-    titleBox->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Preferred);
+    titleBox->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
     titleBox->setAutoRaise(true);
     titleBox->setFocusPolicy(Qt::NoFocus);
     titleBox->setToolTip(i18n("Páginas do capítulo"));
@@ -245,6 +262,9 @@ void buildTopBar(KisMainWindow *mw)
     info->setObjectName(QStringLiteral("nanquimInfo"));
     sl->addWidget(saveDot, 0, Qt::AlignVCenter);
     sl->addWidget(info, 1);
+    title->setMinimumWidth(1);
+    info->setMinimumWidth(1);
+    statusRow->setMinimumWidth(1);
     tl->addWidget(title);
     tl->addWidget(statusRow);
     QObject::connect(titleBox, &QToolButton::clicked, mw, [mw]() { toggleFilmstripDrawer(mw); });

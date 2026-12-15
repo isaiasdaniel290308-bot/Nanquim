@@ -3,6 +3,9 @@ package org.krita.android;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.app.Activity;
+import android.graphics.Color;
+import android.graphics.ColorMatrix;
+import android.graphics.ColorMatrixColorFilter;
 import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.os.Build;
@@ -93,6 +96,7 @@ public final class NanquimSplash {
 
         final ImageView drop = new ImageView(a);
         drop.setImageResource(R.drawable.nanquim_drop);
+        tintToAccent(a, drop);
         mark.addView(drop, new LinearLayout.LayoutParams(dropSize, dropSize));
 
         // a marca fica escondida atrás da gota e sai dela (máscara do lado da gota)
@@ -170,6 +174,42 @@ public final class NanquimSplash {
     }
 
     // a tinta sobe a partir da ponta da pena; a ponta fica parada enquanto a gota cresce
+    // A gota é verde-azulada no desenho; se o usuário escolheu outra cor de
+    // destaque, o app grava ela em files/nanquim_accent e a gota gira de matiz
+    // até ela. O preto da pena não muda (cinza não tem matiz).
+    private static void tintToAccent(Activity a, ImageView drop) {
+        try {
+            java.io.File f = new java.io.File(a.getFilesDir(), "nanquim_accent");
+            if (!f.exists() || f.length() > 32) return;
+            byte[] buf = new byte[(int) f.length()];
+            java.io.FileInputStream in = new java.io.FileInputStream(f);
+            try { in.read(buf); } finally { in.close(); }
+            int accent = Color.parseColor(new String(buf, "US-ASCII").trim());
+            float[] want = new float[3];
+            float[] base = new float[3];
+            Color.colorToHSV(accent, want);
+            Color.colorToHSV(0xFF3E8E7E, base);
+            float deg = want[0] - base[0];
+            if (Math.abs(deg) < 2f) return;
+            drop.setColorFilter(new ColorMatrixColorFilter(hueRotate(deg)));
+        } catch (Exception e) {
+            // sem o arquivo ou cor estranha: fica a gota padrão
+        }
+    }
+
+    private static ColorMatrix hueRotate(float degrees) {
+        double r = Math.toRadians(degrees);
+        float c = (float) Math.cos(r);
+        float s = (float) Math.sin(r);
+        float lr = 0.213f, lg = 0.715f, lb = 0.072f;
+        return new ColorMatrix(new float[] {
+            lr + c * (1 - lr) + s * (-lr), lg + c * (-lg) + s * (-lg), lb + c * (-lb) + s * (1 - lb), 0, 0,
+            lr + c * (-lr) + s * 0.143f, lg + c * (1 - lg) + s * 0.140f, lb + c * (-lb) + s * (-0.283f), 0, 0,
+            lr + c * (-lr) + s * (-(1 - lr)), lg + c * (-lg) + s * lg, lb + c * (1 - lb) + s * lb, 0, 0,
+            0, 0, 0, 1, 0,
+        });
+    }
+
     private static void fill(final ImageView drop, final int size) {
         drop.setPivotX(size * 0.5f);
         drop.setPivotY(size * 0.94f);

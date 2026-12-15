@@ -11,7 +11,8 @@ const char *NAV_STYLE =
     "QToolBar#nanquimTools { background: #24231f; border: none; border-right: 1px solid #4a4842;"
     "  spacing: 4px; padding: 8px 8px; }"
     "QToolBar#nanquimTools::separator { background: #4a4842; height: 1px; margin: 6px 10px; }"
-    "QToolBar#nanquimTools QToolButton { border: none; border-radius: 10px; padding: 9px 12px; }"
+    "QToolBar#nanquimTools QToolButton { border: none; border-radius: 9px; padding: 7px; }"
+    "QToolBar#nanquimTools QFrame#nanquimRailLine { background: #4a4842; max-height: 1px; min-height: 1px; border: none; }"
     "QToolBar#nanquimTools QToolButton:hover { background: rgba(255,255,255,0.06); }"
     "QToolBar#nanquimTools QToolButton:pressed { background: #4a4842; }"
     "QToolBar#nanquimTools QToolButton:checked:pressed { background: #253430; }"
@@ -632,12 +633,22 @@ void buildToolNav(KisMainWindow *mw)
     KoToolManager *toolManager = KoToolManager::instance();
     QList<QPair<QToolButton*, ToolEntry>> buttons;
 
+    // duas colunas, como a caixa de ferramentas do Krita e do Photoshop: numa
+    // coluna só, tamanho, opacidade e o botão de recolher não cabiam na altura
+    // do tablet e sumiam
+    QWidget *grid = new QWidget(nav);
+    QGridLayout *gl = new QGridLayout(grid);
+    gl->setContentsMargins(0, 0, 0, 0);
+    gl->setHorizontalSpacing(2);
+    gl->setVerticalSpacing(2);
+    int cell = 0;
+    int row = 0;
     Q_FOREACH (const ToolEntry &t, tools) {
         QAction *toolAction = act(mw, t.toolId);
         if (!toolAction || (t.eraser && !erase)) {
             continue;
         }
-        QToolButton *b = iconButton(nav, i18n(t.tip), designIcon(t.svg), true);
+        QToolButton *b = iconButton(grid, i18n(t.tip), designIcon(t.svg), true);
         b->setProperty(NEEDS_CANVAS, true);
         QObject::connect(b, &QToolButton::clicked, mw, [toolAction, erase, t]() {
             toolAction->trigger();
@@ -646,12 +657,21 @@ void buildToolNav(KisMainWindow *mw)
                 erase->trigger();
             }
         });
-        nav->addWidget(b);
+        gl->addWidget(b, row, cell % 2);
+        if (cell % 2 == 1) ++row;
+        ++cell;
         buttons << qMakePair(b, t);
         if (QLatin1String(t.toolId) == QLatin1String("KisToolTransform")) {
-            nav->addSeparator();
+            if (cell % 2 == 1) { ++row; ++cell; }
+            QFrame *line = new QFrame(grid);
+            line->setObjectName(QStringLiteral("nanquimRailLine"));
+            line->setFixedHeight(1);
+            gl->addWidget(line, row, 0, 1, 2);
+            gl->setRowMinimumHeight(row, 9);
+            ++row;
         }
     }
+    nav->addWidget(grid);
 
     // marca a ferramenta ativa (inclusive quando ela muda por atalho ou pelo Krita)
     auto sync = [buttons, erase, toolManager]() {
@@ -677,7 +697,7 @@ void buildToolNav(KisMainWindow *mw)
     }
 
     // todas as ferramentas, num painel ao lado da coluna, por categoria
-    QToolButton *all = iconButton(nav, i18n("Todas as ferramentas"), designIcon(Svg::ALL_TOOLS), true);
+    QToolButton *all = iconButton(grid, i18n("Todas as ferramentas"), designIcon(Svg::ALL_TOOLS), true);
     all->setObjectName(QStringLiteral("nanquimAllToolsButton"));
     all->setProperty(NEEDS_CANVAS, true);
     QObject::connect(all, &QToolButton::clicked, mw, [mw, all]() {
@@ -685,7 +705,7 @@ void buildToolNav(KisMainWindow *mw)
         setFlyoutVisible(mw, !(flyout && flyout->isVisible()));
         all->setChecked(flyout && flyout->isVisible());
     });
-    nav->addWidget(all);
+    gl->addWidget(all, row, cell % 2);
 
     QWidget *spacer = new QWidget(nav);
     spacer->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
@@ -700,8 +720,14 @@ void buildToolNav(KisMainWindow *mw)
     QLabel *opacityLabel = new QLabel(QStringLiteral("100%"), nav);
     size->setProperty(NEEDS_CANVAS, true);
     opacity->setProperty(NEEDS_CANVAS, true);
-    nav->addWidget(sliderBlock(nav, size, sizeLabel, 110));
-    nav->addWidget(sliderBlock(nav, opacity, opacityLabel, 84));
+    // os dois lado a lado, cada um na sua coluna
+    QWidget *sliders = new QWidget(nav);
+    QHBoxLayout *sl = new QHBoxLayout(sliders);
+    sl->setContentsMargins(0, 0, 0, 0);
+    sl->setSpacing(2);
+    sl->addWidget(sliderBlock(sliders, size, sizeLabel, 120), 1);
+    sl->addWidget(sliderBlock(sliders, opacity, opacityLabel, 120), 1);
+    nav->addWidget(sliders);
 
     QObject::connect(size, &QSlider::valueChanged, mw, [mw, sizeLabel](int v) {
         const qreal px = sliderToSize(v);
