@@ -1,0 +1,43 @@
+From 18cbe818251b0d3a3c48eaff3e8d8e76feb8802a Mon Sep 17 00:00:00 2001
+From: Nanquim <ci@nanquim.invalid>
+Date: Tue, 15 Dec 2026 19:42:21 +0000
+Subject: [PATCH] =?UTF-8?q?Nanquim:=20salvar=20.kra=20sem=20a=20imagem=20a?=
+ =?UTF-8?q?chatada=20(mais=20r=C3=A1pido=20no=20tablet)?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ plugins/impex/kra/kra_export.cpp | 9 ++++++++-
+ 1 file changed, 8 insertions(+), 1 deletion(-)
+
+diff --git a/plugins/impex/kra/kra_export.cpp b/plugins/impex/kra/kra_export.cpp
+index b951cac..3941167 100644
+--- a/plugins/impex/kra/kra_export.cpp
++++ b/plugins/impex/kra/kra_export.cpp
+@@ -26,6 +26,7 @@
+ #include <KoProperties.h>
+ 
+ #include "kra_converter.h"
++#include "kis_config.h"
+ 
+ class KisExternalLayer;
+ 
+@@ -45,7 +46,13 @@ KisImportExportErrorCode KraExport::convert(KisDocument *document, QIODevice *io
+     KIS_ASSERT_RECOVER_RETURN_VALUE(image, ImportExportCodes::InternalError);
+ 
+     KraConverter kraConverter(document, updater());
+-    KisImportExportErrorCode res = kraConverter.buildFile(io, filename(), !document->isAutosaving());
++    // Nanquim: a imagem achatada (mergedimage.png) só serve para outros
++    // programas lerem o .kra e é a parte mais lenta de salvar uma página
++    // grande no tablet (um PNG do tamanho da página inteira). Fica de fora,
++    // como no salvamento automático, a menos que a opção seja ligada.
++    const bool merged = !document->isAutosaving()
++            && KisConfig(true).readEntry<bool>("nanquimSaveMergedImage", false);
++    KisImportExportErrorCode res = kraConverter.buildFile(io, filename(), merged);
+     dbgFile << "KraExport::convert result =" << res;
+     return res;
+ }
+-- 
+2.43.0
+
