@@ -20,6 +20,7 @@
 #include <QRadialGradient>
 #include <QRandomGenerator>
 #include <QStandardPaths>
+#include <QRegularExpression>
 #include <QString>
 #include <QStringList>
 #include <QtMath>
@@ -41,7 +42,7 @@ namespace NanquimTheme
 {
 
 struct Settings {
-    QString base = QStringLiteral("preto");          // preto (Material escuro) ou grafite (o de antes)
+    QString base = QStringLiteral("nanquim");        // nanquim (preto e branco), preto (com cor) ou grafite (o de antes)
     QString accent = QStringLiteral("#3e8e7e");      // Verdete padrão do Nanquim
     int intensity = 0;                               // 0..100% (tinge fundos e painéis)
     // Fundo em volta da página (a "mesa"): pontos, liso ou grade. As texturas
@@ -157,8 +158,46 @@ inline QString themeCacheDir()
     return dir.filePath(QStringLiteral("nanquim-theme"));
 }
 
+inline bool isInkBase(const Settings &s)
+{
+    return s.base == QLatin1String("nanquim");
+}
+
+// Base Nanquim: a interface só em grafite, cinza e branco, como nanquim e
+// papel. A única cor na tela é a do desenho. O que está ativo vira "papel":
+// fundo claro com o ícone em nanquim (ver inkStyle).
+inline Palette inkPalette()
+{
+    Palette p;
+    p.bg          = QColor(0x19, 0x1c, 0x20);   // barras
+    p.surface     = QColor(0x1c, 0x1f, 0x23);   // painéis
+    p.elevated    = QColor(0x22, 0x26, 0x2b);   // controles
+    p.surface2    = QColor(0x2b, 0x30, 0x36);   // pressionado
+    p.line        = QColor(0x2f, 0x34, 0x3a);
+    p.border2     = QColor(0x35, 0x3b, 0x42);
+    p.border3     = QColor(0x3e, 0x45, 0x4d);
+    p.accent      = QColor(0xf3, 0xf4, 0xf6);   // papel: indicadores, réguas, preenchimento de controles
+    p.accentDark  = QColor(0x3b, 0x41, 0x48);
+    p.accentLight = QColor(0xff, 0xff, 0xff);
+    p.accentTint  = QColor(0x2b, 0x30, 0x36);   // seleção desenhada à mão (texto claro por cima)
+    p.accentTint2 = QColor(0x35, 0x3b, 0x42);
+    p.accentText  = QColor(0xff, 0xff, 0xff);
+    p.text        = QColor(0xe8, 0xea, 0xed);
+    p.textMuted   = QColor(0x9b, 0xa1, 0xa9);
+    p.textFaint   = QColor(0x86, 0x8c, 0x94);
+    p.paper       = QColor(0xff, 0xff, 0xff);
+    p.danger      = QColor(0xff, 0x7a, 0x7a);
+    p.success     = QColor(0xe8, 0xea, 0xed);
+    p.warning     = QColor(0xe0, 0xb4, 0x5e);
+    p.axis[0]     = QColor(0xe3, 0x70, 0x5f);
+    p.axis[1]     = QColor(0x86, 0xc6, 0x6f);
+    p.axis[2]     = QColor(0x5e, 0x9f, 0xe3);
+    return p;
+}
+
 inline Palette computePalette(const Settings &s)
 {
+    if (isInkBase(s)) return inkPalette();
     QColor acc(s.accent);
     if (!acc.isValid()) acc = QColor(0x3e, 0x8e, 0x7e);
     const qreal t = qBound(0, s.intensity, 100) / 100.0;
@@ -229,7 +268,7 @@ inline void rebuildAssets()
     st.texPath.clear();
     st.layerBgPath.clear();
     st.texPixmap = QPixmap();
-    writeAccentForSplash(st.pal.accent.name());
+    writeAccentForSplash(isInkBase(st.s) ? QStringLiteral("mono") : st.pal.accent.name());
 }
 
 inline void ensureLoaded()
@@ -238,7 +277,13 @@ inline void ensureLoaded()
     if (st.loaded) return;
     st.loaded = true;
     KConfigGroup cfg = KSharedConfig::openConfig()->group(QStringLiteral("Nanquim"));
-    st.s.base            = cfg.readEntry("themeBase", QStringLiteral("preto"));
+    st.s.base            = cfg.readEntry("themeBase", QStringLiteral("nanquim"));
+    // o redesign definitivo troca o tema preto pelo Nanquim uma vez; quem
+    // escolher Preto ou Grafite depois disso fica com a escolha
+    if (!cfg.readEntry("themeNanquimV1", false)) {
+        cfg.writeEntry("themeNanquimV1", true);
+        if (st.s.base == QLatin1String("preto")) st.s.base = QStringLiteral("nanquim");
+    }
     st.s.accent          = cfg.readEntry("themeAccent", QStringLiteral("#3e8e7e"));
     st.s.intensity       = qBound(0, cfg.readEntry("themeIntensity", 0), 100);
     st.s.desk            = cfg.readEntry("themeDesk", QStringLiteral("pontos"));
@@ -287,12 +332,55 @@ inline void saveAndRebuild(const Settings &next)
 inline QColor deskColor()
 {
     ensureLoaded();
-    return state().s.base == QLatin1String("grafite") ? QColor(0x1b, 0x1a, 0x17) : QColor(0x0e, 0x0e, 0x0e);
+    const QString &b = state().s.base;
+    if (b == QLatin1String("grafite")) return QColor(0x1b, 0x1a, 0x17);
+    if (b == QLatin1String("nanquim")) return QColor(0x12, 0x14, 0x17);
+    return QColor(0x0e, 0x0e, 0x0e);
 }
 
-inline QString recolorStyle(const QString &qss)
+inline bool inkActive()
 {
     ensureLoaded();
+    return isInkBase(state().s);
+}
+
+// Base Nanquim: em cada regra cujo fundo é da família do destaque (marcado,
+// selecionado, botão principal), o fundo vira papel e o texto vira nanquim.
+// Os ícones acompanham no NqThemedIconEngine (estado On em nanquim).
+inline QString inkStyle(const QString &qss)
+{
+    static const QRegularExpression block(QStringLiteral("\\{([^{}]*)\\}"));
+    static const QRegularExpression fill(QStringLiteral(
+        "(background(?:-color)?\\s*:\\s*)(#2f7568|#2a3d38|#2f4a43|#3e8e7e)(?![0-9a-fA-F])"),
+        QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression textColor(QStringLiteral("(?<![-\\w])color\\s*:\\s*#[0-9a-fA-F]{6}"));
+    QString out;
+    out.reserve(qss.size() + 256);
+    int last = 0;
+    QRegularExpressionMatchIterator it = block.globalMatch(qss);
+    while (it.hasNext()) {
+        const QRegularExpressionMatch m = it.next();
+        QString body = m.captured(1);
+        if (body.contains(fill)) {
+            body.replace(fill, QStringLiteral("\\1#f3f4f6"));
+            if (body.contains(textColor)) {
+                body.replace(textColor, QStringLiteral("color: #15171a"));
+            } else {
+                body += QStringLiteral(" color: #15171a;");
+            }
+        }
+        out += qss.midRef(last, m.capturedStart(0) - last);
+        out += QLatin1Char('{') + body + QLatin1Char('}');
+        last = m.capturedEnd(0);
+    }
+    out += qss.midRef(last);
+    return out;
+}
+
+inline QString recolorStyle(const QString &qssIn)
+{
+    ensureLoaded();
+    const QString qss = isInkBase(state().s) ? inkStyle(qssIn) : qssIn;
     const Palette &p = state().pal;
     // Substituição em duas passagens (marcador -> cor final) evita colisão entre cores
     struct Map { const char *from; const char *tok; QString to; };

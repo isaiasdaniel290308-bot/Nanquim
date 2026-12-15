@@ -247,7 +247,7 @@ void buildTopBar(KisMainWindow *mw)
     QVBoxLayout *tl = new QVBoxLayout(titleBox);
     tl->setContentsMargins(8, 0, 8, 0);
     tl->setSpacing(1);
-    QLabel *title = new QLabel(QStringLiteral("NANQUIM"), titleBox);
+    QLabel *title = new QLabel(QStringLiteral("Nanquim"), titleBox);
     title->setObjectName(QStringLiteral("nanquimTitle"));
     title->setAttribute(Qt::WA_TransparentForMouseEvents, true);
     QWidget *statusRow = new QWidget(titleBox);

@@ -160,13 +160,13 @@ void populateCustomizePage(QWidget *pageWidget, QVBoxLayout *pageLayout, QDialog
     QObject::connect(debounce, &QTimer::timeout, d, commitNow);
     auto scheduleCommit = [debounce]() { debounce->start(); };
 
-    // --- 0. Base: preto (Material escuro) ou grafite ---
+    // --- 0. Base: nanquim (preto e branco), preto (com cor) ou grafite ---
     l->addWidget(nqLabel(i18n("Base"), "nqSmall", body));
     {
         QHBoxLayout *baseRow = new QHBoxLayout();
         baseRow->setSpacing(8);
         struct BaseOpt { const char *id; const char *name; const char *bar; const char *desk; };
-        const BaseOpt bases[] = {{"preto", "Preto", "#141414", "#0e0e0e"}, {"grafite", "Grafite", "#24231f", "#1b1a17"}};
+        const BaseOpt bases[] = {{"nanquim", "Nanquim", "#191c20", "#121417"}, {"preto", "Preto", "#141414", "#0e0e0e"}, {"grafite", "Grafite", "#24231f", "#1b1a17"}};
         auto baseBtns = std::make_shared<QList<QPushButton*>>();
         for (const BaseOpt &o : bases) {
             QPushButton *b = nqButton(i18n(o.name), body);
@@ -194,7 +194,7 @@ void populateCustomizePage(QWidget *pageWidget, QVBoxLayout *pageLayout, QDialog
             baseBtns->append(b);
         }
         l->addLayout(baseRow);
-        l->addWidget(nqLabel(i18n("O preto deixa a área em volta da página quase preta, para o desenho ser o que mais aparece."), "nqSmall", body));
+        l->addWidget(nqLabel(i18n("Nanquim deixa a interface em preto e branco: a única cor na tela é a do desenho. Preto e Grafite usam a cor escolhida abaixo."), "nqSmall", body));
     }
     l->addWidget(nqDivider(body));
 

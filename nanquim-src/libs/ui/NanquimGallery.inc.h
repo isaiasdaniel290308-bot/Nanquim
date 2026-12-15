@@ -25,8 +25,8 @@ QPixmap renderSvg(const QString &svg, const QSize &logical)
     return QPixmap::fromImage(image);
 }
 
-// Marca NANQUIM: Chillax Bold (o CI baixa; se falhar, Montserrat Bold), engrossada
-// com um contorno de 0,045 em e letras um pouco mais juntas, como no design.
+// Marca Nanquim: Atkinson Hyperlegible Next ExtraBold (o CI baixa; se falhar,
+// Montserrat Bold), em caixa normal, com as letras um pouco mais juntas.
 QPixmap brandWordmark(int pixelSize, const QColor &color)
 {
     static QString s_family;
@@ -38,11 +38,11 @@ QPixmap brandWordmark(int pixelSize, const QColor &color)
     QFont f(s_family);
     f.setPixelSize(pixelSize);
     f.setWeight(QFont::Bold);
-    f.setLetterSpacing(QFont::PercentageSpacing, 98.5);
-    const QString text = QStringLiteral("NANQUIM");
+    f.setLetterSpacing(QFont::PercentageSpacing, 97.0);
+    const QString text = QStringLiteral("Nanquim");
     QPainterPath path;
     path.addText(0, 0, f, text);
-    const qreal stroke = 0.045 * pixelSize;
+    const qreal stroke = 0.012 * pixelSize;
     const QRectF box = path.boundingRect().adjusted(-stroke, -stroke, stroke, stroke);
     const qreal dpr = qApp->devicePixelRatio();
     QPixmap pm((box.size() * dpr).toSize() + QSize(2, 2));
@@ -61,10 +61,10 @@ QPixmap brandWordmark(int pixelSize, const QColor &color)
 const char *DROP_SVG =
     "<svg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'>"
     "<defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'>"
-    "<stop offset='0' stop-color='#2f7568'/><stop offset='1' stop-color='#6fbfad'/></linearGradient></defs>"
+    "<stop offset='0' stop-color='#d9dce0'/><stop offset='1' stop-color='#ffffff'/></linearGradient></defs>"
     "<path d='M22 5h20c4 8 11 16 11 25 0 12-13 22-21 30-8-8-21-18-21-30 0-9 7-17 11-25z' fill='url(#g)'/>"
-    "<path d='M32 36v22' stroke='#24231f' stroke-width='3.4' stroke-linecap='round'/>"
-    "<circle cx='32' cy='28' r='4.6' fill='#24231f'/></svg>";
+    "<path d='M32 36v22' stroke='#191c20' stroke-width='3.4' stroke-linecap='round'/>"
+    "<circle cx='32' cy='28' r='4.6' fill='#191c20'/></svg>";
 
 const char *GALLERY_STYLE =
     "QWidget#nanquimGallery, QWidget#nanquimHomePage, QWidget#nanquimChapterPage { background: #24231f; }"

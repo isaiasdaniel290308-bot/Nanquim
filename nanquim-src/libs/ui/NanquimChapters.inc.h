@@ -487,10 +487,10 @@ void refreshFocusBarInfo(KisMainWindow *mw)
     KisView *view = mw->activeView();
     const QString path = (view && view->document()) ? view->document()->path() : QString();
     QString title = path.isEmpty()
-            ? (view && view->document() ? view->document()->caption().trimmed() : QStringLiteral("NANQUIM"))
+            ? (view && view->document() ? view->document()->caption().trimmed() : QStringLiteral("Nanquim"))
             : displayNameFor(path);
     if (title.endsWith(QLatin1String(".kra"), Qt::CaseInsensitive)) title.chop(4);
-    if (title.isEmpty()) title = QStringLiteral("NANQUIM");
+    if (title.isEmpty()) title = QStringLiteral("Nanquim");
 
     const ChapterStore::PageInfo info = ChapterStore::instance()->info(path);
     int curIdx = 1;

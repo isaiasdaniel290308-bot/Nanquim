@@ -108,8 +108,10 @@ public:
     QSize actualSize(const QSize &size, QIcon::Mode, QIcon::State) override { return size; }
     QPixmap pixmap(const QSize &size, QIcon::Mode mode, QIcon::State state) override
     {
+        // marcado: na base Nanquim o fundo vira papel, então o ícone vira nanquim
+        const QColor on = NanquimTheme::inkActive() ? QColor(0x15, 0x17, 0x1a) : C_ACCENT;
         const QColor color = mode == QIcon::Disabled ? C_DISABLED
-                             : (state == QIcon::On ? C_ACCENT : C_TEXT);
+                             : (state == QIcon::On ? on : C_TEXT);
         const int px = qMax(1, qMin(size.width(), size.height()));
         const QString key = color.name() + QString::number(px);
         auto it = m_cache.constFind(key);

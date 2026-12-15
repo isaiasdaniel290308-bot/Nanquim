@@ -41,7 +41,7 @@ import org.krita.R;
  */
 public final class NanquimSplash {
     private static final String TAG = "nanquim.Splash";
-    private static final int BG = 0xFF0E0E0E;   // tema preto: a mesa, o mais escuro da escala
+    private static final int BG = 0xFF121417;   // tema preto: a mesa, o mais escuro da escala
     private static final int FILL_MS = 400;
     private static final int MOVE_MS = 260;
     private static final int BEAT_MS = 60;
@@ -104,7 +104,7 @@ public final class NanquimSplash {
         wordMask.setClipChildren(true);
         wordMask.setClipToPadding(true);
         final TextView word = new TextView(a);
-        word.setText("NANQUIM");
+        word.setText("Nanquim");
         word.setTextColor(0xFFF2F2F2);
         word.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 60);
         word.setTypeface(font(a, R.font.brand_bold, Typeface.create("sans-serif", Typeface.BOLD)));
@@ -113,7 +113,7 @@ public final class NanquimSplash {
         // marca NANQUIM: Chillax Bold engrossada (contorno de 0,045 em), como no app
         word.getPaint().setStyle(android.graphics.Paint.Style.FILL_AND_STROKE);
         word.getPaint().setStrokeJoin(android.graphics.Paint.Join.ROUND);
-        word.getPaint().setStrokeWidth(0.045f * 60 * d);
+        word.getPaint().setStrokeWidth(0.012f * 60 * d);
         word.setPadding((int) (6 * d), (int) (8 * d), (int) (6 * d), (int) (8 * d));
         wordMask.addView(word, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL));
@@ -184,7 +184,15 @@ public final class NanquimSplash {
             byte[] buf = new byte[(int) f.length()];
             java.io.FileInputStream in = new java.io.FileInputStream(f);
             try { in.read(buf); } finally { in.close(); }
-            int accent = Color.parseColor(new String(buf, "US-ASCII").trim());
+            String value = new String(buf, "US-ASCII").trim();
+            if (value.equals("mono")) {
+                // base Nanquim: interface em preto e branco, a gota também
+                ColorMatrix gray = new ColorMatrix();
+                gray.setSaturation(0f);
+                drop.setColorFilter(new ColorMatrixColorFilter(gray));
+                return;
+            }
+            int accent = Color.parseColor(value);
             float[] want = new float[3];
             float[] base = new float[3];
             Color.colorToHSV(accent, want);
