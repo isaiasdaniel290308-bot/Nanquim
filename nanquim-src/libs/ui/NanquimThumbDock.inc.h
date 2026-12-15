@@ -133,8 +133,8 @@ QIcon quickColorIcon(const QColor &c, bool active, int size, bool pinned = false
     if (active) {
         const QRectF ringRect(1.5, 1.5, size - 3, size - 3);
         QLinearGradient rg(ringRect.topLeft(), ringRect.bottomRight());
-        rg.setColorAt(0.0, QColor(0x6f, 0xbf, 0xad));
-        rg.setColorAt(1.0, QColor(0x3e, 0x8e, 0x7e));
+        rg.setColorAt(0.0, NanquimTheme::palette().accentLight);
+        rg.setColorAt(1.0, NanquimTheme::palette().accent);
         g.setPen(QPen(QBrush(rg), 3.0));
         g.setBrush(Qt::NoBrush);
         g.drawEllipse(ringRect);
@@ -144,7 +144,7 @@ QIcon quickColorIcon(const QColor &c, bool active, int size, bool pinned = false
     g.drawEllipse(QRectF(6, 6, size - 12, size - 12));
     if (pinned) {   // marquinha de "fixada"
         g.setPen(QPen(QColor(0x24, 0x23, 0x1f), 2));
-        g.setBrush(QColor(0x6f, 0xbf, 0xad));
+        g.setBrush(NanquimTheme::palette().accentLight);
         g.drawEllipse(QRectF(size - 15, size - 15, 11, 11));
     }
     g.end();

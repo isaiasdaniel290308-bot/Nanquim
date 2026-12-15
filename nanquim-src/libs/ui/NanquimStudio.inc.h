@@ -183,7 +183,7 @@ protected:
         g.setRenderHint(QPainter::Antialiasing);
         const QRectF r = QRectF(rect()).adjusted(1, 1, -1, -1);
         if (isChecked()) {
-            g.setPen(QPen(QColor(0x6f, 0xbf, 0xad), 2));
+            g.setPen(QPen(NanquimTheme::palette().accentLight, 2));
             g.setBrush(QColor(0x3a, 0x39, 0x34));
             g.drawRoundedRect(r.adjusted(1, 1, -1, -1), 12, 12);
         } else if (isDown()) {
@@ -282,7 +282,7 @@ protected:
         }
         g.setBrush(Qt::NoBrush);
         if (isChecked()) {
-            g.setPen(QPen(QColor(0x6f, 0xbf, 0xad), 2.5));
+            g.setPen(QPen(NanquimTheme::palette().accentLight, 2.5));
             g.drawRoundedRect(r.adjusted(-1.5, -1.5, 1.5, 1.5), 6, 6);
         } else {
             g.setPen(QPen(QColor(0x4a, 0x48, 0x42), 1));

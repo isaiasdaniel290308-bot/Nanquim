@@ -31,7 +31,7 @@ QPixmap cachedPaper(const QIcon &icon, const QSize &area, int radius)
 
 QColor stageColor(int s)
 {
-    return s == 2 ? QColor(0x5e, 0xc9, 0x8c) : s == 1 ? QColor(0x6f, 0xbf, 0xad) : QColor(0xe6, 0xb4, 0x5a);
+    return s == 2 ? QColor(0x5e, 0xc9, 0x8c) : s == 1 ? NanquimTheme::palette().accentLight : QColor(0xe6, 0xb4, 0x5a);
 }
 
 QString stageName(int s)
@@ -48,8 +48,8 @@ void paintPill(QPainter *g, const QRectF &pill, const QString &text, const QColo
     g->setPen(Qt::NoPen);
     if (accent) {
         QLinearGradient lg(pill.topLeft(), pill.topRight());
-        lg.setColorAt(0, QColor(0x3e, 0x8e, 0x7e));
-        lg.setColorAt(1, QColor(0x6f, 0xbf, 0xad));
+        lg.setColorAt(0, NanquimTheme::palette().accent);
+        lg.setColorAt(1, NanquimTheme::palette().accentLight);
         g->setBrush(lg);
     } else {
         g->setBrush(QColor(36, 35, 31, 215));
@@ -104,8 +104,8 @@ public:
         const bool selecting = option.widget && option.widget->property("nanquimSelectMode").toBool();
         const bool picked = selecting && index.data(ROLE_SELECTED).toBool();
         const QRectF card = QRectF(tile).adjusted(0.5, 0.5, -0.5, -0.5);
-        g->setPen(picked ? QPen(QColor(0x6f, 0xbf, 0xad), 2) : cont ? QPen(C_ACCENT, 2) : QPen(QColor(0x4a, 0x48, 0x42), 1));
-        g->setBrush(picked ? QColor(0x2a, 0x3d, 0x38) : QColor(0x2e, 0x2d, 0x29));
+        g->setPen(picked ? QPen(NanquimTheme::palette().accentLight, 2) : cont ? QPen(C_ACCENT, 2) : QPen(QColor(0x4a, 0x48, 0x42), 1));
+        g->setBrush(picked ? NanquimTheme::palette().accentTint : QColor(0x2e, 0x2d, 0x29));
         g->drawRoundedRect(card, 14, 14);
         const QRect paperArea = tile.adjusted(12, 12, -12, -8);
         g->drawPixmap(paperArea.topLeft(), cachedPaper(index.data(Qt::DecorationRole).value<QIcon>(), paperArea.size(), 4));
@@ -123,8 +123,8 @@ public:
         }
         if (selecting) {
             const QRectF box(tile.right() - 38, tile.top() + 10, 28, 28);
-            g->setPen(QPen(picked ? QColor(0x6f, 0xbf, 0xad) : QColor(0xee, 0xea, 0xe0), 2));
-            g->setBrush(picked ? QColor(0x6f, 0xbf, 0xad) : QColor(36, 35, 31, 170));
+            g->setPen(QPen(picked ? NanquimTheme::palette().accentLight : QColor(0xee, 0xea, 0xe0), 2));
+            g->setBrush(picked ? NanquimTheme::palette().accentLight : QColor(36, 35, 31, 170));
             g->drawEllipse(box);
             if (picked) {
                 g->setPen(QPen(QColor(0x13, 0x23, 0x20), 2.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
@@ -598,7 +598,7 @@ QWidget *buildGallery(KisMainWindow *mw)
     QPushButton *contGo = new QPushButton(header);
     contGo->setObjectName(QStringLiteral("nanquimHomeContinue"));
     contGo->setFocusPolicy(Qt::NoFocus);
-    contGo->setIcon(QIcon(svgPixmap(QString::fromUtf8(Svg::NIB), QColor(0x6f, 0xbf, 0xad), 20)));
+    contGo->setIcon(QIcon(svgPixmap(QString::fromUtf8(Svg::NIB), NanquimTheme::palette().accentLight, 20)));
     contGo->setIconSize(QSize(20, 20));
     contGo->setMaximumWidth(320);
     hl->addWidget(contGo);

@@ -156,8 +156,8 @@ public:
         g->setRenderHint(QPainter::Antialiasing);
         const QRectF card = QRectF(option.rect).adjusted(0, 3, -1, -3);
         if (isCurrentBrush(index)) {
-            g->setPen(QPen(QColor(62, 142, 126), 1.4));
-            g->setBrush(QColor(42, 61, 56));
+            g->setPen(QPen(NanquimTheme::palette().accent, 1.4));
+            g->setBrush(NanquimTheme::palette().accentTint);
             g->drawRoundedRect(card.adjusted(0.7, 0.7, -0.7, -0.7), 10, 10);
         } else if (option.state & QStyle::State_Sunken) {
             g->setPen(Qt::NoPen);
@@ -231,8 +231,8 @@ public:
             const qreal rad = (i % 2 == 0) ? 8.5 : 3.8;
             star << c + QPointF(std::cos(a) * rad, std::sin(a) * rad);
         }
-        g->setPen(QPen(fav ? QColor(111, 191, 173) : QColor(122, 118, 109), 1.4, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-        g->setBrush(fav ? QColor(111, 191, 173) : QColor(Qt::transparent));
+        g->setPen(QPen(fav ? NanquimTheme::palette().accentLight : QColor(122, 118, 109), 1.4, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        g->setBrush(fav ? NanquimTheme::palette().accentLight : QColor(Qt::transparent));
         g->drawPolygon(star);
         g->restore();
     }
@@ -272,8 +272,8 @@ public:
             return;
         }
         const bool current = isCurrentBrush(index);
-        g->setPen(QPen(current ? QColor(62, 142, 126) : QColor(74, 72, 66), current ? 1.4 : 1.0));
-        g->setBrush(current ? QColor(42, 61, 56) : QColor(52, 51, 46));
+        g->setPen(QPen(current ? NanquimTheme::palette().accent : QColor(74, 72, 66), current ? 1.4 : 1.0));
+        g->setBrush(current ? NanquimTheme::palette().accentTint : QColor(52, 51, 46));
         g->drawRoundedRect(tile.adjusted(0.5, 0.5, -0.5, -0.5), 9, 9);
         const qreal thumbS = qMin(tile.width() - 14, tile.height() - 30);
         paintBrushThumb(*g, QRectF(tile.center().x() - thumbS / 2, tile.top() + 6, thumbS, thumbS), index);

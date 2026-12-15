@@ -58,7 +58,7 @@ protected:
             const QPointF p(a.left() + x * a.width(), a.bottom() - qBound(0.0, curve.value(x), 1.0) * a.height());
             if (i == 0) path.moveTo(p); else path.lineTo(p);
         }
-        g.setPen(QPen(QColor(0x6f, 0xbf, 0xad), 2.6, Qt::SolidLine, Qt::RoundCap));
+        g.setPen(QPen(NanquimTheme::palette().accentLight, 2.6, Qt::SolidLine, Qt::RoundCap));
         g.setBrush(Qt::NoBrush);
         g.drawPath(path);
     }
@@ -289,8 +289,8 @@ protected:
         g.setPen(Qt::NoPen);
         if (isChecked()) {
             QLinearGradient grad(0, 0, width(), 0);
-            grad.setColorAt(0, QColor(0x3e, 0x8e, 0x7e));
-            grad.setColorAt(1, QColor(0x6f, 0xbf, 0xad));
+            grad.setColorAt(0, NanquimTheme::palette().accent);
+            grad.setColorAt(1, NanquimTheme::palette().accentLight);
             g.setBrush(grad);
         } else {
             g.setBrush(QColor(0x5a, 0x57, 0x4f));

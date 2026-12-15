@@ -393,7 +393,7 @@ protected:
         const QRectF ring(card.left() + 24, card.center().y() - 16, 32, 32);
         g.setPen(QPen(QColor(0x5a, 0x57, 0x4f), 4));
         g.drawEllipse(ring);
-        g.setPen(QPen(QColor(0x6f, 0xbf, 0xad), 4, Qt::SolidLine, Qt::RoundCap));
+        g.setPen(QPen(NanquimTheme::palette().accentLight, 4, Qt::SolidLine, Qt::RoundCap));
         g.drawArc(ring, -m_angle * 16, 100 * 16);
         const QRectF text(ring.right() + 16, card.top() + 18, card.right() - ring.right() - 36, 52);
         g.setFont(f);

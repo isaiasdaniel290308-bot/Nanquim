@@ -110,7 +110,7 @@ QWidget *guideRow(QWidget *parent, const char *svg, const QString &title, const 
     icon->setPixmap(svgPixmap(QString::fromUtf8(svg), C_ACCENT, 26));
     icon->setFixedSize(44, 44);
     icon->setAlignment(Qt::AlignCenter);
-    icon->setStyleSheet(QStringLiteral("background: #2a3d38; border-radius: 12px;"));
+    icon->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral("background: #2a3d38; border-radius: 12px;")));
     QVBoxLayout *t = new QVBoxLayout();
     t->setSpacing(2);
     QLabel *a = new QLabel(title, row);

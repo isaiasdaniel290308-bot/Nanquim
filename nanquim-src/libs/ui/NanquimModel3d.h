@@ -57,6 +57,23 @@
 namespace NanquimModel3d
 {
 
+// Cor de destaque do app. Este cabeçalho não lê o tema (roda nos testes sem o
+// Krita), então quem abre o Estúdio 3D copia NanquimTheme::palette().accent aqui.
+inline QColor &accentColor()
+{
+    static QColor c(0x3e, 0x8e, 0x7e);
+    return c;
+}
+inline QColor accentMix(const QColor &to, double t)
+{
+    const QColor a = accentColor();
+    return QColor::fromRgbF(a.redF() + (to.redF() - a.redF()) * t,
+                            a.greenF() + (to.greenF() - a.greenF()) * t,
+                            a.blueF() + (to.blueF() - a.blueF()) * t);
+}
+inline QColor accentLight() { return accentMix(QColor(255, 255, 255), 0.35); }
+inline QColor accentDark() { return accentMix(QColor(0, 0, 0), 0.18); }
+
 enum RenderStyle {
     StyleClay = 0,
     StyleToon3 = 1,
@@ -1995,8 +2012,8 @@ struct AnatomyGuides
         if (!body && !bustOk) return;
 
         // Cores do Nanquim (docs/CORES.md); no rascunho tudo sai num traço escuro que vira azul
-        QColor cAction = lightBg ? QColor(0x2f, 0x75, 0x68) : QColor(0x3e, 0x8e, 0x7e);
-        QColor cVolume = lightBg ? QColor(0x3e, 0x8e, 0x7e) : QColor(0x6f, 0xbf, 0xad);
+        QColor cAction = lightBg ? accentDark() : accentColor();
+        QColor cVolume = lightBg ? accentColor() : accentLight();
         QColor cTilt(0xe6, 0xb4, 0x5a);
         QColor cBone = lightBg ? QColor(0x4a, 0x48, 0x42) : QColor(0xf3, 0xee, 0xe3);
         QColor cText = lightBg ? QColor(0x24, 0x23, 0x1f) : QColor(0xee, 0xea, 0xe0);
@@ -3046,7 +3063,7 @@ private:
     static QColor jointColor(int j)
     {
         if (j <= JHead) return QColor(0xf1, 0xed, 0xe4);       // centro
-        if (j < JClavR) return QColor(0x6f, 0xbf, 0xad);       // esquerdo
+        if (j < JClavR) return accentLight();                  // esquerdo
         return QColor(0xe6, 0xb4, 0x5a);                       // direito
     }
 
@@ -3064,7 +3081,9 @@ private:
         }
 
         // Esqueleto fino ligando as juntas (ajuda a ler a pose)
-        g.setPen(QPen(QColor(0xcd, 0xe9, 0xe1, 90), 2.0));
+        QColor bone = accentMix(QColor(255, 255, 255), 0.72);
+        bone.setAlpha(90);
+        g.setPen(QPen(bone, 2.0));
         for (int j = 0; j < JCount; ++j) {
             const int pj = jointParent(j);
             if (pj < 0 || m_jointScreen[j].x() < -9000 || m_jointScreen[pj].x() < -9000) continue;

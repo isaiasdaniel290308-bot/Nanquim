@@ -455,7 +455,7 @@ void showWebtoonToolsSheet(KisMainWindow *mw, int initialTab)
         QImage drawn = basePhoneImg.copy();
         if (showCuts->isChecked() && sliceStepPhone > 0) {
             QPainter p(&drawn);
-            QPen dash(QColor(0x3e, 0x8e, 0x7e, 220), 1.5, Qt::DashLine);
+            QPen dash(nqAlpha(NanquimTheme::palette().accent, 220), 1.5, Qt::DashLine);
             p.setPen(dash);
             QFont f = p.font();
             f.setPixelSize(10);
@@ -466,7 +466,7 @@ void showWebtoonToolsSheet(KisMainWindow *mw, int initialTab)
                 p.drawLine(0, y, drawn.width(), y);
                 const QRect badge(drawn.width() - 62, y - 16, 56, 15);
                 p.fillRect(badge, QColor(36, 35, 31, 210));
-                p.setPen(QColor(0x6f, 0xbf, 0xad));
+                p.setPen(NanquimTheme::palette().accentLight);
                 p.drawText(badge, Qt::AlignCenter, i18n("Corte %1", idx));
                 p.setPen(dash);
             }

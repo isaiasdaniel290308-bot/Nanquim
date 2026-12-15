@@ -46,7 +46,7 @@ protected:
         g.drawEllipse(QPointF(64, 18), 10.0, 10.0);
         for (int j = 0; j < NanquimModel3d::JCount; ++j) {
             const QColor c = (j <= NanquimModel3d::JHead) ? QColor(0xf1, 0xed, 0xe4)
-                : (j < NanquimModel3d::JClavR ? QColor(0x6f, 0xbf, 0xad) : QColor(0xe6, 0xb4, 0x5a));
+                : (j < NanquimModel3d::JClavR ? NanquimTheme::palette().accentLight : QColor(0xe6, 0xb4, 0x5a));
             g.setPen(Qt::NoPen);
             g.setBrush(c);
             const bool sel = (j == selected);
@@ -117,6 +117,7 @@ void showModel3dStudioSheet(KisMainWindow *mw)
     // --- Coluna esquerda: Visor OpenGL ES + ângulos rápidos ---
     QVBoxLayout *leftCol = new QVBoxLayout();
     leftCol->setSpacing(8);
+    NanquimModel3d::accentColor() = NanquimTheme::palette().accent;
     NanquimModel3d::Model3dViewport *vp = new NanquimModel3d::Model3dViewport(d);
     // Botões flutuando sobre a tela 3D (irmãos do visor na mesma célula da grade)
     QWidget *vpStack = new QWidget(d);

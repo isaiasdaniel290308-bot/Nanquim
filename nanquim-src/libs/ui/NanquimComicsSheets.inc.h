@@ -1096,8 +1096,8 @@ protected:
         if (m_showCenter) {
             const QPointF c(box.left() + m_center.x() * box.width(),
                             box.top() + m_center.y() * box.height());
-            g.setPen(QPen(QColor(0x2f, 0x75, 0x68), 2.0));
-            g.setBrush(QColor(0x6f, 0xbf, 0xad, 180));
+            g.setPen(QPen(NanquimTheme::palette().accentDark, 2.0));
+            g.setBrush(nqAlpha(NanquimTheme::palette().accentLight, 180));
             g.drawEllipse(c, 6.0, 6.0);
             g.drawLine(c + QPointF(-11, 0), c + QPointF(11, 0));
             g.drawLine(c + QPointF(0, -11), c + QPointF(0, 11));

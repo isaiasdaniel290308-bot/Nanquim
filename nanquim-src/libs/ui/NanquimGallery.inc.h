@@ -309,7 +309,7 @@ public:
         const QVariant stage = index.data(Qt::UserRole + 60);
         if (stage.isValid() && chapterView) {
             const int s = stage.toInt();
-            const QColor dot = s == 2 ? QColor(0x5e, 0xc9, 0x8c) : s == 1 ? QColor(0x6f, 0xbf, 0xad) : QColor(0xe6, 0xb4, 0x5a);
+            const QColor dot = s == 2 ? QColor(0x5e, 0xc9, 0x8c) : s == 1 ? NanquimTheme::palette().accentLight : QColor(0xe6, 0xb4, 0x5a);
             const QString label = s == 2 ? i18n("Pronta") : s == 1 ? i18n("Arte-final") : i18n("Rascunho");
             QFont sf = option.font;
             sf.setPixelSize(11);
@@ -392,7 +392,7 @@ protected:
         const bool on = isChecked();
         const bool down = isDown();
         g.setPen(QPen(on || down ? C_ACCENT : QColor(0x4a, 0x48, 0x42), on ? 2 : 1));
-        g.setBrush(on ? QColor(0x2a, 0x3d, 0x38) : down ? QColor(0x34, 0x33, 0x2e) : QColor(0x34, 0x33, 0x2e));
+        g.setBrush(on ? NanquimTheme::palette().accentTint : down ? QColor(0x34, 0x33, 0x2e) : QColor(0x34, 0x33, 0x2e));
         g.drawRoundedRect(r, 15, 15);
 
         QFont nf = font();
@@ -447,15 +447,15 @@ protected:
         g.setRenderHint(QPainter::Antialiasing);
         const QRectF r = QRectF(rect()).adjusted(1, 1, -1, -1);
         QLinearGradient grad(r.topLeft(), r.bottomRight());
-        grad.setColorAt(0, isDown() ? QColor(0x37, 0x7f, 0x71) : C_ACCENT);
-        grad.setColorAt(1, isDown() ? QColor(0x5a, 0xa8, 0x98) : QColor(0x6f, 0xbf, 0xad));
+        grad.setColorAt(0, isDown() ? NanquimTheme::palette().accentDark : C_ACCENT);
+        grad.setColorAt(1, isDown() ? NanquimTheme::mixColor(NanquimTheme::palette().accent, NanquimTheme::palette().accentLight, 0.5) : NanquimTheme::palette().accentLight);
         g.setPen(Qt::NoPen);
         g.setBrush(grad);
         g.drawRoundedRect(r, 16, 16);
         const QPointF c(r.left() + 18 + 26, r.top() + 18 + 26);
         g.setBrush(QColor(255, 255, 255, 235));
         g.drawEllipse(c, 26, 26);
-        g.setPen(QPen(QColor(0x2f, 0x75, 0x68), 3, Qt::SolidLine, Qt::RoundCap));
+        g.setPen(QPen(NanquimTheme::palette().accentDark, 3, Qt::SolidLine, Qt::RoundCap));
         g.drawLine(c + QPointF(-10, 0), c + QPointF(10, 0));
         g.drawLine(c + QPointF(0, -10), c + QPointF(0, 10));
         QFont f = font();
@@ -490,7 +490,7 @@ protected:
         const QFontMetrics fm(f);
         struct Item { QColor c; QString t; };
         const QList<Item> items = {{QColor(0x5e, 0xc9, 0x8c), i18n("%1 prontas", m_ready)},
-                                   {QColor(0x6f, 0xbf, 0xad), i18n("%1 arte-final", m_ink)},
+                                   {NanquimTheme::palette().accentLight, i18n("%1 arte-final", m_ink)},
                                    {QColor(0xe6, 0xb4, 0x5a), i18n("%1 rascunho", m_draft)}};
         int legendW = 0;
         for (const Item &it : items) legendW += 18 + fm.horizontalAdvance(it.t) + 16;
@@ -507,11 +507,11 @@ protected:
             const qreal rw = bar.width() * m_ready / total;
             const qreal iw = bar.width() * m_ink / total;
             QLinearGradient grad(bar.topLeft(), bar.topRight());
-            grad.setColorAt(0, QColor(0x3e, 0x8e, 0x7e));
+            grad.setColorAt(0, NanquimTheme::palette().accent);
             grad.setColorAt(1, QColor(0x5e, 0xc9, 0x8c));
             g.setBrush(grad);
             g.drawRect(QRectF(bar.left(), bar.top(), rw, bar.height()));
-            g.setBrush(QColor(0x6f, 0xbf, 0xad));
+            g.setBrush(NanquimTheme::palette().accentLight);
             g.drawRect(QRectF(bar.left() + rw, bar.top(), iw, bar.height()));
             g.restore();
         }

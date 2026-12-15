@@ -12,29 +12,32 @@ const QColor C_NAV(0x2e, 0x2d, 0x29);
 const QColor C_TEXT(0xee, 0xea, 0xe0);
 const QColor C_MUTED(0xa8, 0xa3, 0x98);
 const QColor C_DISABLED(0x5e, 0x5b, 0x54);
-const QColor C_ACCENT(0x3e, 0x8e, 0x7e);
+// Destaque: sempre a cor escolhida em Ajustes (nunca um verdete escrito à mão)
+#define C_ACCENT (NanquimTheme::palette().accent)
+
+// Cor com transparência, para usar numa expressão só
+inline QColor nqAlpha(QColor c, int alpha)
+{
+    c.setAlpha(alpha);
+    return c;
+}
 
 // ---------------------------------------------------------------------------
 // Cores com função fixa. Cada cor tem um papel só; patch novo usa estas, não
 // inventa outra (lista completa em docs/CORES.md do repositório).
-// Paleta do redesenho: grafite e papel, com verdete como único destaque. Os
-// nomes antigos ficaram (AZUL, CIANO) para não mexer em todo o arquivo.
-//   AZUL        verdete #3e8e7e: ativo, seleção, borda de foco
-//               (botão principal: verdete escuro #2f7568 com texto branco)
-//   CIANO       verdete claro #6fbfad: toque, ferramenta ativa, arte-final
+// O destaque (ativo, seleção, foco, botão principal) não mora aqui: vem de
+// NanquimTheme::palette() e segue a cor escolhida em Ajustes.
 //   coral       borracha, erro, ação que apaga
 //   verde       pronto, salvo, concluído
 //   âmbar       rascunho, atenção
-//   AZUL_CLARO  verdete claro: texto e ícone ativos, números de medida
 // ---------------------------------------------------------------------------
 namespace Cor
 {
-const QColor AZUL(0x3e, 0x8e, 0x7e);
-const QColor CIANO(0x6f, 0xbf, 0xad);
+// AZUL, CIANO e AZUL_CLARO saíram: o destaque vem de NanquimTheme::palette()
+// (accent, accentLight, accentDark), que segue a cor escolhida em Ajustes.
 const QColor CORAL(0xff, 0x6b, 0x8b);
 const QColor VERDE(0x5e, 0xc9, 0x8c);
 const QColor AMBAR(0xe6, 0xb4, 0x5a);
-const QColor AZUL_CLARO(0x6f, 0xbf, 0xad);
 const QColor TEXTO(0xee, 0xea, 0xe0);
 const QColor TEXTO_SUAVE(0xa8, 0xa3, 0x98);
 const QColor FUNDO(0x2e, 0x2d, 0x29);
