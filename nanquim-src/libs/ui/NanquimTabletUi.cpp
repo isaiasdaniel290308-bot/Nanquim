@@ -136,6 +136,7 @@
 #include <QScreen>
 #include <QSlider>
 #include <QTimer>
+#include <QSettings>
 #include <QGraphicsOpacityEffect>
 #include <QToolBar>
 #include <QToolButton>
@@ -495,6 +496,35 @@ void NanquimTabletUi::install(KisMainWindow *mw)
             c.writeEntry("paletteVerdeteV1", true);
         }
     }
+#ifdef Q_OS_ANDROID
+    // Menus do Krita em português do Brasil: com o tablet em pt-BR o Krita às
+    // vezes cai no pt (Portugal). Grava a escolha de idioma do próprio Krita
+    // (o mesmo arquivo do "Mudar idioma do aplicativo"); vale a partir da
+    // próxima abertura. Uma vez só, e não mexe se a pessoa já escolheu outro.
+    {
+        KConfigGroup c = KSharedConfig::openConfig()->group("Nanquim");
+        if (!c.readEntry("idiomaPtBrV1", false)) {
+            c.writeEntry("idiomaPtBrV1", true);
+            QString tag;
+            QAndroidJniObject loc = QAndroidJniObject::callStaticObjectMethod(
+                "java/util/Locale", "getDefault", "()Ljava/util/Locale;");
+            if (loc.isValid()) {
+                QAndroidJniObject t = loc.callObjectMethod("toLanguageTag", "()Ljava/lang/String;");
+                if (t.isValid()) tag = t.toString();
+            }
+            if (tag.startsWith(QLatin1String("pt-BR")) || tag == QLatin1String("pt")) {
+                const QDir cfgDir(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation));
+                QSettings lang(cfgDir.absoluteFilePath(QStringLiteral("klanguageoverridesrc")), QSettings::IniFormat);
+                lang.beginGroup(QStringLiteral("Language"));
+                if (lang.value(qAppName()).toString().isEmpty()) {
+                    lang.setValue(qAppName(), QStringLiteral("pt_BR"));
+                }
+                lang.endGroup();
+                lang.sync();
+            }
+        }
+    }
+#endif
     // em volta da página: a cor da mesa do tema (preto por padrão) e a
     // textura de pontos, posta em cada página que abre
     applyDeskColor(nullptr);

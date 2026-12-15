@@ -506,6 +506,10 @@ void setStudioVisible(KisMainWindow *mw, bool on)
 void setKritaChromeHidden(KisMainWindow *mw, bool hidden)
 {
     if (!mw) return;
+    // No modo Tablet as abas de documento e a barra de status do Krita nunca
+    // aparecem: o título, o status de salvamento e a troca de página já estão
+    // na barra do topo e na tira de páginas. Só o modo Clássico mostra.
+    if (!isClassicMode()) hidden = true;
     mw->setProperty("nanquimHideChrome", hidden);
     QPointer<KisMainWindow> mwGuard(mw);
     auto watchAndSet = [mwGuard, hidden](QWidget *w) {
