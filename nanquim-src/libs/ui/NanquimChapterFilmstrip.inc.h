@@ -223,7 +223,7 @@ void buildTopBar(KisMainWindow *mw)
     // usuário sabe sem abrir nada que pode continuar desenhando enquanto salva)
     QToolButton *titleBox = new QToolButton(top);
     titleBox->setObjectName(QStringLiteral("nanquimTitleBox"));
-    titleBox->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
+    titleBox->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Preferred);
     titleBox->setAutoRaise(true);
     titleBox->setFocusPolicy(Qt::NoFocus);
     titleBox->setToolTip(i18n("Páginas do capítulo"));
@@ -270,10 +270,10 @@ void buildTopBar(KisMainWindow *mw)
                 *savedAt = QTime::currentTime();
             });
         }
+        // "he's coming.kra (10)" vira "he's coming (10)": a extensão some
+        // mesmo quando o Krita põe o número da página depois dela
         QString name = doc->caption().trimmed();
-        if (name.endsWith(QLatin1String(".kra"), Qt::CaseInsensitive)) {
-            name.chop(4);
-        }
+        name.remove(QRegularExpression(QStringLiteral("\\.kra(?=\\s|$)"), QRegularExpression::CaseInsensitiveOption));
         // salvando: âmbar, e o texto diz que dá para continuar; com alterações:
         // cinza; salvo: a cor de destaque
         QString details;
@@ -290,11 +290,18 @@ void buildTopBar(KisMainWindow *mw)
                 : i18n("Salvo");
             state = QStringLiteral("salvo");
         }
+        bool resized = false;
         if (title->text() != name) {
             title->setText(name);
+            resized = true;
         }
         if (info->text() != details) {
             info->setText(details);
+            resized = true;
+        }
+        if (resized) {
+            // a ajuda fica logo depois do texto, sem buraco quando ele encolhe
+            if (QWidget *box = title->parentWidget()) box->updateGeometry();
         }
         if (saveDot->property("estado").toString() != state) {
             saveDot->setProperty("estado", state);
@@ -438,6 +445,15 @@ void buildTopBar(KisMainWindow *mw)
         QObject::connect(erase, &QAction::toggled, top, [syncTools](bool) { syncTools(); });
     }
     QTimer::singleShot(0, top, syncTools);
+    // o toque marca o botão na hora (é checkable); logo depois a marca volta a
+    // seguir a ferramenta de verdade, para nunca ficarem dois marcados
+    Q_FOREACH (QToolButton *b, QList<QToolButton*>({brushButton, eraserButton, selectButton})) {
+        if (!b) continue;
+        QObject::connect(b, &QToolButton::clicked, top, [top, syncTools]() {
+            QTimer::singleShot(0, top, syncTools);
+            QTimer::singleShot(150, top, syncTools);
+        });
+    }
 
     top->addSeparator();
 
