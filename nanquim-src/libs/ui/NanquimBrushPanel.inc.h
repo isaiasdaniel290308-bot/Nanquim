@@ -838,9 +838,7 @@ void setBrushPanelVisible(KisMainWindow *mw, bool visible)
 {
     QFrame *panel = mw->findChild<QFrame*>(BRUSH_PANEL_ID);
     if (!panel) return;
-    if (QToolButton *b = mw->findChild<QToolButton*>(QStringLiteral("nanquimBrushButton"))) {
-        b->setChecked(visible);
-    }
+    // o botão do pincel na barra marca a ferramenta ativa, não o painel aberto
     if (QToolButton *fb = mw->findChild<QToolButton*>(QStringLiteral("nanquimFocusBrushesToggle"))) {
         QSignalBlocker block(fb);
         fb->setChecked(visible);

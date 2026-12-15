@@ -8,7 +8,7 @@
 // Ferramentas à esquerda (design "Desenho"): 8 ferramentas, tamanho, opacidade
 // ---------------------------------------------------------------------------
 const char *NAV_STYLE =
-    "QToolBar#nanquimTools { background: #2e2d29; border: none; border-right: 1px solid #4a4842;"
+    "QToolBar#nanquimTools { background: #24231f; border: none; border-right: 1px solid #4a4842;"
     "  spacing: 4px; padding: 10px 12px; }"
     "QToolBar#nanquimTools QToolButton { border: none; border-radius: 10px; padding: 10px 13px; }"
     "QToolBar#nanquimTools QToolButton:hover { background: rgba(255,255,255,0.06); }"
@@ -116,7 +116,7 @@ const char *FLYOUT_STYLE =
     "QFrame#nanquimToolsFlyout QScrollArea, QFrame#nanquimToolsFlyout QScrollArea > QWidget > QWidget"
     "  { background: transparent; border: none; }"
     "QLabel#nanquimFlyoutTitle { color: #eeeae0; font-size: 16px; font-weight: 600; }"
-    "QLabel#nanquimFlyoutSection { color: #a8a398; font-size: 11px; font-weight: 600; letter-spacing: 1px;"
+    "QLabel#nanquimFlyoutSection { color: #a8a398; font-size: 13px; font-weight: 600;"
     "  padding-top: 6px; }"
     "QFrame#nanquimToolsFlyout QToolButton { border: none; border-radius: 12px; color: #eeeae0;"
     "  font-size: 11px; padding: 6px 2px; }"
@@ -146,7 +146,17 @@ void placeFlyout(KisMainWindow *mw, QFrame *flyout)
         if (railOnRight()) x = qMin(x, wdg->x() - margin - w);
         else x = qMax(x, wdg->x() + wdg->width() + margin);
     }
-    flyout->setGeometry(x, origin.y() + margin, w, h);
+    int y = origin.y() + margin;
+    // o botão "Todas as ferramentas" mora na barra do topo: o painel abre
+    // embaixo dele, alinhado pela direita
+    QToolButton *toggle = mw->findChild<QToolButton*>(QStringLiteral("nanquimAllToolsButton"));
+    if (toggle && toggle->isVisible()) {
+        const QPoint t = toggle->mapTo(mw, QPoint(0, 0));
+        x = qBound(margin, t.x() + toggle->width() - w, mw->width() - margin - w);
+        y = qMax(y, t.y() + toggle->height() + 8);
+    }
+    const int hh = qMin(h, origin.y() + central->height() - margin - y);
+    flyout->setGeometry(x, y, w, hh);
 }
 
 void setFlyoutVisible(KisMainWindow *mw, bool visible)
@@ -157,16 +167,16 @@ void setFlyoutVisible(KisMainWindow *mw, bool visible)
         placeFlyout(mw, flyout);
         flyout->show();
         flyout->raise();
-        // entra deslizando da esquerda, saindo de trás da barra de ferramentas
+        // desce um pouco, saindo de baixo do botão na barra do topo
         const QRect geom = flyout->geometry();
         const QPixmap shot = flyout->grab();
         flyout->hide();
         QPointer<QFrame> guard(flyout);
         NanquimOverlay *o = new NanquimOverlay(mw, geom, [shot](QPainter &g, const QRect &, qreal p) {
             g.setOpacity(p);
-            g.drawPixmap(QPointF(-(1.0 - p) * SLIDE, 0), shot);
+            g.drawPixmap(QPointF(0, -(1.0 - p) * 8.0), shot);
         });
-        runOverlay(s_flyoutOverlay, o, 220, QEasingCurve::OutCubic, [guard]() {
+        runOverlay(s_flyoutOverlay, o, 120, uiEaseOut(), [guard]() {
             if (guard) {
                 guard->show();
                 guard->raise();
@@ -178,9 +188,9 @@ void setFlyoutVisible(KisMainWindow *mw, bool visible)
         flyout->hide();
         NanquimOverlay *o = new NanquimOverlay(mw, geom, [shot](QPainter &g, const QRect &, qreal p) {
             g.setOpacity(1.0 - p);
-            g.drawPixmap(QPointF(-p * SLIDE, 0), shot);
+            g.drawPixmap(QPointF(0, -p * 6.0), shot);
         });
-        runOverlay(s_flyoutOverlay, o, reducedMotionEnabled() ? 100 : 140, uiEaseOut(), {}, QStringLiteral("Menu de ferramentas fechando"));
+        runOverlay(s_flyoutOverlay, o, reducedMotionEnabled() ? 100 : 120, uiEaseExit(), {}, QStringLiteral("Menu de ferramentas fechando"));
     }
     if (QToolButton *toggle = mw->findChild<QToolButton*>(QStringLiteral("nanquimAllToolsButton"))) {
         toggle->setChecked(visible);
@@ -273,7 +283,7 @@ void buildToolsFlyout(KisMainWindow *mw)
             }
         }
         if (present.isEmpty()) continue;
-        QLabel *section = new QLabel(i18n(group.title).toUpper(), content);
+        QLabel *section = new QLabel(i18n(group.title), content);
         section->setObjectName(QStringLiteral("nanquimFlyoutSection"));
         cl->addWidget(section);
         QGridLayout *grid = new QGridLayout();
@@ -600,65 +610,9 @@ void buildToolNav(KisMainWindow *mw)
     nav->setIconSize(QSize(22, 22));
     mw->addToolBar(railOnRight() ? Qt::RightToolBarArea : Qt::LeftToolBarArea, nav);
 
-    const QList<ToolEntry> tools = {
-        {"Pincel", Svg::BRUSH, "KritaShape/KisToolBrush", false},
-        {"Borracha", Svg::ERASER, "KritaShape/KisToolBrush", true},
-        {"Mover camada", Svg::MOVE, "KritaTransform/KisToolMove", false},
-        {"Balde", Svg::BUCKET, "KritaFill/KisToolFill", false},
-        {"Seleção", Svg::SELECT, "KisToolSelectRectangular", false},
-        {"Transformar", Svg::TRANSFORM, "KisToolTransform", false},
-        {"Texto e balões", Svg::TEXT, "SvgTextTool", false},
-        {"Conta-gotas", Svg::PICKER, "KritaSelected/KisToolColorSampler", false},
-    };
-
-    QAction *erase = act(mw, "erase_action");
+    // as ferramentas foram para a barra do topo (pincel, borracha, seleção e
+    // "Todas as ferramentas"); a coluna fica com tamanho e opacidade
     KoToolManager *toolManager = KoToolManager::instance();
-    QList<QPair<QToolButton*, ToolEntry>> buttons;
-
-    Q_FOREACH (const ToolEntry &t, tools) {
-        QAction *toolAction = act(mw, t.toolId);
-        if (!toolAction || (t.eraser && !erase)) {
-            continue;
-        }
-        QToolButton *b = iconButton(nav, i18n(t.tip), designIcon(t.svg), true);
-        b->setProperty(NEEDS_CANVAS, true);
-        QObject::connect(b, &QToolButton::clicked, mw, [toolAction, erase, t]() {
-            toolAction->trigger();
-            if (erase && QLatin1String(t.toolId) == QLatin1String("KritaShape/KisToolBrush")
-                    && erase->isChecked() != t.eraser) {
-                erase->trigger();
-            }
-        });
-        nav->addWidget(b);
-        buttons << qMakePair(b, t);
-    }
-
-    // marca a ferramenta ativa (inclusive quando ela muda por atalho ou pelo Krita)
-    auto sync = [buttons, erase, toolManager]() {
-        const QString active = toolManager->activeToolId();
-        const bool erasing = erase && erase->isChecked();
-        for (const auto &pair : buttons) {
-            const bool isBrush = QLatin1String(pair.second.toolId) == QLatin1String("KritaShape/KisToolBrush");
-            const bool on = active == QLatin1String(pair.second.toolId) && (!isBrush || pair.second.eraser == erasing);
-            pair.first->setChecked(on);
-        }
-    };
-    QObject::connect(toolManager, &KoToolManager::changedTool, nav, [sync](KoCanvasController *) { sync(); });
-    if (erase) {
-        QObject::connect(erase, &QAction::toggled, nav, [sync](bool) { sync(); });
-    }
-    QTimer::singleShot(0, nav, sync);
-
-    // todas as ferramentas, num painel flutuante organizado por categoria
-    QToolButton *all = iconButton(nav, i18n("Todas as ferramentas"), designIcon(Svg::ALL_TOOLS), true);
-    all->setObjectName(QStringLiteral("nanquimAllToolsButton"));
-    all->setProperty(NEEDS_CANVAS, true);
-    QObject::connect(all, &QToolButton::clicked, mw, [mw, all]() {
-        QFrame *flyout = mw->findChild<QFrame*>(FLYOUT_ID);
-        setFlyoutVisible(mw, !(flyout && flyout->isVisible()));
-        all->setChecked(flyout && flyout->isVisible());
-    });
-    nav->addWidget(all);
 
     QWidget *spacer = new QWidget(nav);
     spacer->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);

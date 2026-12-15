@@ -590,6 +590,9 @@ void NanquimTabletUi::applyLayout(KisMainWindow *mw, bool canvasMode)
             info->setText(hasDrawing ? i18n("Seu desenho continua aberto") : QString());
         }
     }
+    if (QWidget *dot = top->findChild<QWidget*>(QStringLiteral("nanquimSaveDot"))) {
+        dot->setVisible(canvasMode);
+    }
 
     if (!canvasMode) {
         if (QWidget *wheel = mw->findChild<QWidget*>(QStringLiteral("nanquimWheel"))) wheel->hide();

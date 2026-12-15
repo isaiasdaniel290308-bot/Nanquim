@@ -5,20 +5,31 @@
  */
 
 // ---------------------------------------------------------------------------
-// Barra do topo (design "Desenho"): galeria, título, desfazer/refazer, painéis
+// Barra do topo (protótipo final): galeria, título e estado do salvamento, ajuda;
+// à direita pincel, borracha, seleção, ferramentas, quadrinhos, camadas e cor
 // ---------------------------------------------------------------------------
 const char *TOP_STYLE =
-    "QToolBar#nanquimTop { background: #2e2d29; border: none; border-bottom: 1px solid #4a4842;"
-    "  spacing: 4px; padding: 4px 10px; }"
-    "QToolBar#nanquimTop QToolButton { border: none; border-radius: 10px; padding: 9px; color: #eeeae0;"
-    "  min-width: 26px; min-height: 26px; }"
-    "QToolBar#nanquimTop QToolButton:hover { background: rgba(255,255,255,0.06); }"
-    "QToolBar#nanquimTop QToolButton:pressed { background: #4a4842; }"
-    "QToolBar#nanquimTop QToolButton:checked { background: #2f4a43; border: 1px solid #3e8e7e; }"
+    // barra do protótipo final: fundo grafite, linha fina embaixo, botões de
+    // 44 px com canto de 8 px; ativo = borda na cor de destaque (sem sombra)
+    "QToolBar#nanquimTop { background: #24231f; border: none; border-bottom: 1px solid #4a4842;"
+    "  spacing: 4px; padding: 6px 10px; }"
+    "QToolBar#nanquimTop::separator { background: #4a4842; width: 1px; margin: 8px 6px; }"
+    "QToolBar#nanquimTop QToolButton { border: 1px solid transparent; border-radius: 8px; padding: 10px;"
+    "  color: #eeeae0; min-width: 22px; min-height: 22px; }"
+    "QToolBar#nanquimTop QToolButton:hover { background: rgba(255,255,255,0.05); }"
+    "QToolBar#nanquimTop QToolButton:pressed { background: #34332e; }"
+    "QToolBar#nanquimTop QToolButton:checked { background: #2a3d38; border: 1px solid #3e8e7e; }"
     "QToolBar#nanquimTop QToolButton::menu-indicator { image: none; width: 0px; }"
     "QToolBar#nanquimTop QToolButton[nanquimHover=\"true\"]:!checked { background: rgba(255,255,255,0.08); }"
+    "QToolBar#nanquimTop QToolButton#nanquimBrushButton { padding: 4px 12px 4px 4px; font-size: 13px;"
+    "  font-weight: 700; color: #eeeae0; border: 1px solid #4a4842; }"
+    "QToolBar#nanquimTop QToolButton#nanquimBrushButton:checked { border: 1px solid #3e8e7e; background: #2a3d38; }"
+    "QToolBar#nanquimTop QToolButton#nanquimTitleBox { padding: 2px 4px; }"
     "QToolBar#nanquimTop QLabel#nanquimTitle { color: #eeeae0; font-size: 15px; font-weight: 600; }"
-    "QToolBar#nanquimTop QLabel#nanquimInfo { color: #6fbfad; font-size: 11px; font-weight: 600; }"
+    "QToolBar#nanquimTop QLabel#nanquimInfo { color: #a8a398; font-size: 12px; font-weight: 500; }"
+    "QToolBar#nanquimTop QFrame#nanquimSaveDot { border-radius: 3px; background: #3e8e7e; }"
+    "QToolBar#nanquimTop QFrame#nanquimSaveDot[estado=\"salvando\"] { background: #e6b45a; }"
+    "QToolBar#nanquimTop QFrame#nanquimSaveDot[estado=\"alterado\"] { background: #7a766d; }"
     "QToolBar#nanquimTop QToolButton#nanquimBack { color: #eeeae0; font-size: 14px; font-weight: 600;"
     "  padding: 8px 14px; border: 1px solid #4a4842; background: #34332e; }";
 
