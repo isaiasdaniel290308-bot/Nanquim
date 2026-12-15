@@ -188,6 +188,7 @@ void toggleFilmstripDrawer(KisMainWindow *mw)
 
 void showWelcome(KisMainWindow *mw, bool startAtGuide);
 void insertImageAsLayer(KisMainWindow *mw);
+void setFlyoutVisible(KisMainWindow *mw, bool visible);
 
 void buildTopBar(KisMainWindow *mw)
 {
@@ -416,7 +417,8 @@ void buildTopBar(KisMainWindow *mw)
     all->setObjectName(QStringLiteral("nanquimAllToolsButton"));
     all->setProperty(NEEDS_CANVAS, true);
     QObject::connect(all, &QToolButton::clicked, mw, [mw, all]() {
-        QFrame *flyout = mw->findChild<QFrame*>(FLYOUT_ID);
+        // o painel é criado em NanquimTools.inc.h (incluído depois deste arquivo)
+        QFrame *flyout = mw->findChild<QFrame*>(QStringLiteral("nanquimToolsFlyout"));
         setFlyoutVisible(mw, !(flyout && flyout->isVisible()));
         all->setChecked(flyout && flyout->isVisible());
     });
