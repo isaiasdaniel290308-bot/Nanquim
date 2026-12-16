@@ -276,7 +276,7 @@ void buildTopBar(KisMainWindow *mw)
 
     QTimer *titleTimer = new QTimer(top);
     titleTimer->setInterval(800);
-    QObject::connect(titleTimer, &QTimer::timeout, top, [mw, title, info, saveDot, watchedDoc, savedAt]() {
+    QObject::connect(titleTimer, &QTimer::timeout, top, [mw, top, title, info, saveDot, watchedDoc, savedAt]() {
         KisView *view = mw->activeView();
         if (!view || !view->document() || !view->image() || mw->centralWidget() == nullptr) {
             return;
