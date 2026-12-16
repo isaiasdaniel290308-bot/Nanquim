@@ -580,9 +580,19 @@ QWidget *buildLayerQuickBar(KisMainWindow *mw, QWidget *parent)
         if (QAction *a = act(mw, "add_new_paint_layer")) a->trigger();
     });
 
-    QToolButton *clipBtn = makeChip(i18n("Recortar"), i18n("Recortar na camada de baixo (Clipping Mask)"));
+    // máscara de corte (Photoshop) = "Herdar alfa" do Krita: a camada só aparece onde a de baixo tem tinta
+    QToolButton *clipBtn = makeChip(i18n("Máscara de corte"),
+                                    i18n("Máscara de corte: a camada só aparece onde a de baixo tem tinta (liga e desliga)"));
     QObject::connect(clipBtn, &QToolButton::clicked, mw, [mw]() {
-        if (QAction *a = act(mw, "create_quick_clipping_group")) a->trigger();
+        QAction *a = act(mw, "toggle_layer_inherit_alpha");
+        if (!a) {
+            a = act(mw, "create_quick_clipping_group");
+        }
+        if (!a) return;
+        a->trigger();
+        if (a->isCheckable()) {
+            showToast(mw, a->isChecked() ? i18n("Máscara de corte ligada") : i18n("Máscara de corte desligada"));
+        }
     });
 
     QToolButton *maskBtn = makeChip(i18n("Máscara…"),
@@ -673,6 +683,9 @@ QWidget *buildLayerQuickBar(KisMainWindow *mw, QWidget *parent)
         moreMenu->addSeparator();
         moreMenu->addAction(i18n("Duplicar camada"), mw, [mw]() {
             if (QAction *a = act(mw, "duplicatelayer")) a->trigger();
+        });
+        moreMenu->addAction(i18n("Recorte em grupo (camada + recorte)"), mw, [mw]() {
+            if (QAction *a = act(mw, "create_quick_clipping_group")) a->trigger();
         });
         moreMenu->addAction(i18n("Agrupar em pasta"), mw, [mw]() {
             if (QAction *a = act(mw, "create_quick_group")) a->trigger();
