@@ -792,6 +792,38 @@ void showMemoryManagerSheet(KisMainWindow *mw)
              "Faça isso antes de usar Transformar ou Liquidificar em páginas grandes."),
         "nqSmall", d, true));
 
+    // teto de RAM do Krita antes de usar o disco como memória: mais alto = menos troca com o
+    // disco (mais rápido), porém mais perto do limite em que o Android fecha o aplicativo.
+    // Percentuais sobre a RAM total do aparelho (em um tablet de 6 GB: ~1,8 / 2,3 / 2,7 GiB).
+    {
+        root->addWidget(nqLabel(
+            i18n("Teto de RAM antes de usar o disco. Mais alto deixa a página pesada mais rápida, "
+                 "mas aumenta o risco de o Android fechar o app. Vale ao reabrir o Nanquim."),
+            "nqSmall", d, true));
+        const qreal curHard = KisImageConfig(true).memoryHardLimitPercent();
+        struct Level { qreal hard; const char *label; };
+        const Level levels[3] = { {32.0, "Seguro"}, {40.0, "Médio"}, {48.0, "Alto"} };
+        QHBoxLayout *lv = new QHBoxLayout();
+        lv->setSpacing(8);
+        QPointer<KisMainWindow> mwG(mw);
+        for (const Level &L : levels) {
+            const bool on = qAbs(curHard - L.hard) < 1.0;
+            QPushButton *b = nqButton(i18n(L.label), d, on ? "nqPrimary" : nullptr);
+            const qreal hard = L.hard;
+            QObject::connect(b, &QPushButton::clicked, d, [mwG, d, hard]() {
+                KisImageConfig icfg(false);
+                icfg.setMemoryHardLimitPercent(hard);
+                icfg.setMemorySoftLimitPercent(hard * 0.78);
+                KSharedConfig::openConfig()->sync();
+                d->accept();
+                if (mwG) showToast(mwG, i18n("Teto de RAM ajustado: feche e abra o Nanquim para valer"));
+            });
+            lv->addWidget(b);
+        }
+        lv->addStretch(1);
+        root->addLayout(lv);
+    }
+
     QHBoxLayout *actions = new QHBoxLayout();
     actions->setSpacing(8);
     QPushButton *clearUndo = nqButton(i18n("Limpar Desfazer (%1)", fmtBytes(st.historicalMemorySize)), d, "nqPrimary");
