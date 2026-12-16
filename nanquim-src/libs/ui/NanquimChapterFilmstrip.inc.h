@@ -20,15 +20,15 @@ void toggleFilmstripDrawer(KisMainWindow *mw)
     if (!drawer) {
         drawer = new QFrame(mw);
         drawer->setObjectName(FILMSTRIP_ID);
-        drawer->setStyleSheet(QStringLiteral(
+        drawer->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral(
             "QFrame#nanquimFilmstripDrawer { background: rgba(46, 45, 41, 0.97);"
             "  border-top: 1px solid #5a574f; border-left: 1px solid #3d3c37;"
             "  border-right: 1px solid #3d3c37; border-bottom: 1px solid #292824;"
             "  border-radius: 16px; }"
             "QPushButton.nanquimStripPage { background: #34332e; border: 1px solid #4a4842;"
             "  border-radius: 10px; color: #eeeae0; font-size: 11px; font-weight: 600; padding: 6px 10px; }"
-            "QPushButton.nanquimStripPage:checked { background: rgba(62, 142, 126, 0.22);"
-            "  border: 1px solid #3e8e7e; color: #ffffff; }"));
+            "QPushButton.nanquimStripPage:checked { background: #2a3d38;"
+            "  border: 1px solid #3e8e7e; color: #eeeae0; }")));
         QVBoxLayout *v = new QVBoxLayout(drawer);
         v->setContentsMargins(14, 10, 14, 12);
         v->setSpacing(8);
@@ -137,17 +137,19 @@ void toggleFilmstripDrawer(KisMainWindow *mw)
             btn->setChecked(pagePath == curPath);
             btn->setFixedSize(144, 46);
             if (pagePath == curPath) {
+                const NanquimTheme::Palette &tp = NanquimTheme::palette();
                 btn->setStyleSheet(QStringLiteral(
-                    "QPushButton { background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 rgba(62,142,126,0.32), stop:1 rgba(111,191,173,0.22));"
-                    " border: 1px solid #6fbfad; border-radius: 10px; color: #ffffff; font-size: 11px; font-weight: 700; padding: 6px 10px; }"));
+                    "QPushButton { background: %1; border: 1.5px solid %2; border-radius: 10px;"
+                    " color: %3; font-size: 11px; font-weight: 700; padding: 6px 10px; }")
+                    .arg(tp.accentTint.name(), tp.accent.name(), tp.text.name()));
             } else if (st == 2) {
-                btn->setStyleSheet(QStringLiteral(
+                btn->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral(
                     "QPushButton { background: #34332e; border: 1px solid rgba(94,201,140,0.45); border-radius: 10px;"
-                    " color: #b8f2d0; font-size: 11px; font-weight: 600; padding: 6px 10px; }"));
+                    " color: #b8f2d0; font-size: 11px; font-weight: 600; padding: 6px 10px; }")));
             } else if (st == 1) {
-                btn->setStyleSheet(QStringLiteral(
+                btn->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral(
                     "QPushButton { background: #34332e; border: 1px solid rgba(111,191,173,0.42); border-radius: 10px;"
-                    " color: #cde9e1; font-size: 11px; font-weight: 600; padding: 6px 10px; }"));
+                    " color: #cde9e1; font-size: 11px; font-weight: 600; padding: 6px 10px; }")));
             }
             QObject::connect(btn, &QPushButton::clicked, mw, [mw, drawer, pagePath, curPath]() {
                 drawer->hide();

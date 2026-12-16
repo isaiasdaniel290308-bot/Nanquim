@@ -216,10 +216,13 @@ void showModel3dStudioSheet(KisMainWindow *mw)
         QScrollArea *sa = new QScrollArea(tabs);
         sa->setWidgetResizable(true);
         sa->setFrameShape(QFrame::NoFrame);
+        sa->setStyleSheet(QStringLiteral("QScrollArea { background: transparent; border: none; }"));
+        sa->viewport()->setAutoFillBackground(false);
         sa->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         sa->setProperty("nanquimSmooth", true);
         tuneSmoothScroller(KisKineticScroller::createPreconfiguredScroller(sa));
         QWidget *host = new QWidget(sa);
+        host->setAutoFillBackground(false);
         outLay = new QVBoxLayout(host);
         outLay->setContentsMargins(2, 4, 8, 6);
         outLay->setSpacing(10);
@@ -608,9 +611,10 @@ void showModel3dStudioSheet(KisMainWindow *mw)
                 if (!pm.isNull()) tb->setIcon(QIcon(pm));
                 tb->setIconSize(QSize(92, 112));
                 tb->setFixedSize(104, 140);
-                tb->setStyleSheet(QStringLiteral("QToolButton { background: #24231f; border: 1px solid #4a4842; border-radius: 10px;"
+                tb->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral(
+                                                 "QToolButton { background: #24231f; border: 1px solid #4a4842; border-radius: 10px;"
                                                  " color: #d8d3c8; font-size: 11px; padding: 4px; }"
-                                                 "QToolButton:pressed { background: #2f4a43; }"));
+                                                 "QToolButton:pressed { background: #2f4a43; }")));
                 QObject::connect(tb, &QToolButton::clicked, savedHost, [vp, jsonPath, png, name, delMode, mwGuard, rebuildSaved, syncHandUiFn]() {
                     if (delMode->isChecked()) {
                         QFile::remove(jsonPath);

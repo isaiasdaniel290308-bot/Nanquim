@@ -642,6 +642,7 @@ QWidget *buildGallery(KisMainWindow *mw)
     QScrollArea *tabsScroll = new QScrollArea(tabsRow);
     tabsScroll->setObjectName(QStringLiteral("nanquimHomeScroll"));
     tabsScroll->setFrameShape(QFrame::NoFrame);
+    tabsScroll->viewport()->setAutoFillBackground(false);
     tabsScroll->setWidgetResizable(true);
     tabsScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     tabsScroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);

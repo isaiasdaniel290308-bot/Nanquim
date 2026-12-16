@@ -15,11 +15,11 @@ void showToast(KisMainWindow *mw, const QString &text)
     QFrame *toast = new QFrame(mw);
     toast->setObjectName(QStringLiteral("nanquimToast"));
     toast->setAttribute(Qt::WA_TransparentForMouseEvents);
-    toast->setStyleSheet(QStringLiteral(
+    toast->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral(
         "QFrame#nanquimToast { background: rgba(46,45,41,0.92);"
         "  border: 1px solid #524f48; border-radius: 15px; }"
         "QFrame#nanquimToastDot { background: #6fbfad; border-radius: 3px; }"
-        "QLabel { color: #eeeae0; font-size: 13px; font-weight: 600; background: transparent; }"));
+        "QLabel { color: #eeeae0; font-size: 13px; font-weight: 600; background: transparent; }")));
     QHBoxLayout *l = new QHBoxLayout(toast);
     l->setContentsMargins(12, 6, 14, 6);
     l->setSpacing(8);
@@ -800,9 +800,12 @@ void showAbout(KisMainWindow *mw)
     QScrollArea *scroll = new QScrollArea(right);
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setStyleSheet(QStringLiteral("QScrollArea { background: transparent; border: none; }"));
+    scroll->viewport()->setAutoFillBackground(false);
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     KisKineticScroller::createPreconfiguredScroller(scroll);
     QWidget *listHost = new QWidget(scroll);
+    listHost->setAutoFillBackground(false);
     QVBoxLayout *ll = new QVBoxLayout(listHost);
     ll->setContentsMargins(0, 0, 8, 0);
     ll->setSpacing(6);

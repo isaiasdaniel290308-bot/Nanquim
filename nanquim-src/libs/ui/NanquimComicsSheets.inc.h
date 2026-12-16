@@ -226,10 +226,13 @@ void showComicHubSheet(KisMainWindow *mw)
         QScrollArea *scroll = new QScrollArea(stack);
         scroll->setWidgetResizable(true);
         scroll->setFrameShape(QFrame::NoFrame);
+        scroll->setStyleSheet(QStringLiteral("QScrollArea { background: transparent; border: none; }"));
+        scroll->viewport()->setAutoFillBackground(false);
         scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         scroll->setProperty("nanquimSmooth", true);
         tuneSmoothScroller(KisKineticScroller::createPreconfiguredScroller(scroll));
         QWidget *host = new QWidget(scroll);
+        host->setAutoFillBackground(false);
         QVBoxLayout *hl = new QVBoxLayout(host);
         hl->setContentsMargins(0, 4, 8, 8);
         hl->setSpacing(8);

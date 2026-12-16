@@ -447,7 +447,7 @@ QWidget *buildCommunityPage(KisMainWindow *mw, QWidget *parent)
     QWidget *page = new QWidget(parent);
     page->setObjectName(QStringLiteral("nanquimCommunityPage"));
     page->setAttribute(Qt::WA_StyledBackground);
-    page->setStyleSheet(QStringLiteral(
+    page->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral(
         "QWidget#nanquimCommunityPage { background: #24231f; }"
         "QWidget#nqComHost { background: transparent; }"
         "QScrollArea#nqComScroll { background: transparent; border: none; }"
@@ -475,7 +475,7 @@ QWidget *buildCommunityPage(KisMainWindow *mw, QWidget *parent)
         "QPushButton#nqComScrim { border: none; background: rgba(12, 12, 10, 160); }"
         "QCheckBox#nqComOnly { color: #cfcabf; font-size: 14px; font-weight: 700; spacing: 10px; background: transparent; }"
         "QCheckBox#nqComOnly::indicator { width: 22px; height: 22px; border-radius: 7px; border: 1px solid #6b675d; background: #2e2d29; }"
-        "QCheckBox#nqComOnly::indicator:checked { background: #2f7568; border-color: #6fbfad; }"));
+        "QCheckBox#nqComOnly::indicator:checked { background: #2f7568; border-color: #6fbfad; }")));
 
     QVBoxLayout *pl = new QVBoxLayout(page);
     pl->setContentsMargins(32, 14, 26, 0);
@@ -960,10 +960,10 @@ void showCommunityCatalogSheet(KisMainWindow *mw)
     QCheckBox *onlyDirectCheck = new QCheckBox(i18n("Só instalação direta"), d);
     onlyDirectCheck->setChecked(true);
     onlyDirectCheck->setFocusPolicy(Qt::NoFocus);
-    onlyDirectCheck->setStyleSheet(QStringLiteral(
+    onlyDirectCheck->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral(
         "QCheckBox { color: #cfcabf; font-size: 12px; font-weight: 600; spacing: 8px; background: transparent; }"
         "QCheckBox::indicator { width: 22px; height: 22px; border-radius: 7px; border: 1px solid #6b675d; background: #2e2d29; }"
-        "QCheckBox::indicator:checked { background: #2f7568; border-color: #6fbfad; }"));
+        "QCheckBox::indicator:checked { background: #2f7568; border-color: #6fbfad; }")));
     filterRow->addWidget(onlyDirectCheck);
     root->addLayout(filterRow);
 
@@ -974,20 +974,24 @@ void showCommunityCatalogSheet(KisMainWindow *mw)
     QProgressBar *progress = new QProgressBar(d);
     progress->setFixedHeight(8);
     progress->setTextVisible(false);
-    progress->setStyleSheet(QStringLiteral(
+    progress->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral(
         "QProgressBar { background: #3a3934; border: none; border-radius: 4px; }"
-        "QProgressBar::chunk { background: #6fbfad; border-radius: 4px; }"));
+        "QProgressBar::chunk { background: #6fbfad; border-radius: 4px; }")));
     progress->hide();
     root->addWidget(progress);
 
     // Área rolável de cartões do catálogo
     QScrollArea *scroll = new QScrollArea(d);
     scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setStyleSheet(QStringLiteral("QScrollArea { background: transparent; border: none; }"));
+    scroll->viewport()->setAutoFillBackground(false);
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     scroll->setProperty("nanquimSmooth", true);
     tuneSmoothScroller(KisKineticScroller::createPreconfiguredScroller(scroll));
 
     QWidget *cardsHost = new QWidget(scroll);
+    cardsHost->setAutoFillBackground(false);
     QVBoxLayout *cardsLayout = new QVBoxLayout(cardsHost);
     cardsLayout->setContentsMargins(0, 2, 6, 6);
     cardsLayout->setSpacing(10);
@@ -1241,9 +1245,9 @@ void showCommunityCatalogSheet(KisMainWindow *mw)
             if (isInstalled) {
                 QLabel *doneBadge = new QLabel(i18n("Instalado"), card);
                 doneBadge->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
-                doneBadge->setStyleSheet(QStringLiteral(
+                doneBadge->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral(
                     "background: #253d37; color: #6fbfad; border: 1px solid #3e8e7e;"
-                    " border-radius: 8px; padding: 2px 8px; font-size: 11px; font-weight: 700;"));
+                    " border-radius: 8px; padding: 2px 8px; font-size: 11px; font-weight: 700;")));
                 head->addWidget(doneBadge, 0, Qt::AlignTop);
             }
 

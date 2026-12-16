@@ -274,8 +274,11 @@ void buildToolsFlyout(KisMainWindow *mw)
     scroll->setWidgetResizable(true);
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setStyleSheet(QStringLiteral("QScrollArea { background: transparent; border: none; }"));
+    scroll->viewport()->setAutoFillBackground(false);
     KisKineticScroller::createPreconfiguredScroller(scroll);
     QWidget *content = new QWidget(scroll);
+    content->setAutoFillBackground(false);
     QVBoxLayout *cl = new QVBoxLayout(content);
     cl->setContentsMargins(0, 0, 4, 0);
     cl->setSpacing(2);

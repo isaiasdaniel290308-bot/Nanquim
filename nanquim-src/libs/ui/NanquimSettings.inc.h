@@ -131,9 +131,12 @@ void populateCustomizePage(QWidget *pageWidget, QVBoxLayout *pageLayout, QDialog
     QScrollArea *scroll = new QScrollArea(pageWidget);
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setStyleSheet(QStringLiteral("QScrollArea { background: transparent; border: none; }"));
+    scroll->viewport()->setAutoFillBackground(false);
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     KisKineticScroller::createPreconfiguredScroller(scroll);
     QWidget *body = new QWidget(scroll);
+    body->setAutoFillBackground(false);
     QVBoxLayout *l = new QVBoxLayout(body);
     l->setContentsMargins(0, 4, 10, 12);
     l->setSpacing(12);
