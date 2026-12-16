@@ -27,7 +27,22 @@ const char *PANEL_HOST_STYLE =
     "QWidget#nanquimPanelHeader QToolButton:hover { background: rgba(255,255,255,0.06); }"
     "QWidget#nanquimPanelHeader QToolButton:pressed { background: #4a4842; }"
     "QWidget#nanquimPanelHeader QToolButton:checked { background: #2a3d38; }"
-    "QWidget#nanquimPanelHeader QToolButton:disabled { background: transparent; }";
+    "QWidget#nanquimPanelHeader QToolButton:disabled { background: transparent; }"
+    "QWidget#nanquimLayerQuickBar { background: transparent; border-top: 1px solid #4a4842; }"
+    "QWidget#nanquimPanelHeader QToolButton#nanquimLayerChip {"
+    "  background: #34332e; color: #eeeae0; border: 1px solid #4a4842; border-radius: 9px;"
+    "  font-size: 12px; font-weight: 600; padding: 0 8px;"
+    "  min-width: 0px; max-width: 16777215px; min-height: 34px; max-height: 34px; }"
+    "QWidget#nanquimPanelHeader QToolButton#nanquimLayerChip:hover { background: #3a3934; border-color: #524f48; }"
+    "QWidget#nanquimPanelHeader QToolButton#nanquimLayerChip:pressed { background: #4a4842; }"
+    "QWidget#nanquimPanelHeader QToolButton#nanquimLayerChip::menu-indicator { image: none; width: 0px; }"
+    "QWidget#nanquimPanelHeader QToolButton#nanquimLayerChipAccent {"
+    "  background: #2a3d38; color: #eeeae0; border: 1px solid #3e8e7e; border-radius: 9px;"
+    "  font-size: 12px; font-weight: 700; padding: 0 8px;"
+    "  min-width: 0px; max-width: 16777215px; min-height: 34px; max-height: 34px; }"
+    "QWidget#nanquimPanelHeader QToolButton#nanquimLayerChipAccent:hover { background: #2f4a43; }"
+    "QWidget#nanquimPanelHeader QToolButton#nanquimLayerChipAccent:pressed { background: #3e8e7e; }"
+    "QWidget#nanquimPanelHeader QToolButton#nanquimLayerChipAccent::menu-indicator { image: none; width: 0px; }";
 
 QPointer<NanquimOverlay> s_hostOverlay;
 
@@ -494,6 +509,174 @@ bool panelOpen(KisMainWindow *mw, QDockWidget *dw)
     return dw->isVisible();
 }
 
+// cria uma camada de ajuste não destrutiva já configurada com o filtro escolhido
+// (ex.: Mapa de degradê, Curvas, HSV, Níveis) e abre direto o painel de edição dela
+void addQuickAdjustmentLayer(KisMainWindow *mw, const QString &filterId, const QString &layerTitle)
+{
+    if (!mw) return;
+    KisViewManager *vm = mw->viewManager();
+    if (!vm || !vm->image() || !vm->nodeManager()) return;
+    KisFilterSP filter = KisFilterRegistry::instance()->value(filterId);
+    if (!filter) {
+        if (QAction *a = act(mw, "add_new_adjustment_layer")) a->trigger();
+        return;
+    }
+    KisFilterConfigurationSP cfg = filter->defaultConfiguration(KisGlobalResourcesInterface::instance());
+    if (!cfg) {
+        if (QAction *a = act(mw, "add_new_adjustment_layer")) a->trigger();
+        return;
+    }
+    KisImageWSP image = vm->image();
+    KisNodeManager *nm = vm->nodeManager();
+    KisNodeSP active = nm->activeNode();
+    KisNodeSP aboveThis = active;
+    if (active && active->inherits("KisMask") && active->parent()) {
+        aboveThis = active->parent();
+    }
+    KisNodeSP parent = (aboveThis && aboveThis->parent())
+            ? aboveThis->parent()
+            : KisNodeSP(image->rootLayer());
+    KisAdjustmentLayerSP adj(new KisAdjustmentLayer(
+        image,
+        image->nextLayerName(layerTitle),
+        cfg->cloneWithResourcesSnapshot(),
+        vm->selection()));
+    nm->addNodesDirect({KisNodeSP(adj)}, parent, aboveThis);
+    QPointer<KisMainWindow> mwGuard(mw);
+    QTimer::singleShot(80, mw, [mwGuard, adj]() {
+        if (!mwGuard || !adj || !mwGuard->viewManager() || !mwGuard->viewManager()->nodeManager()) return;
+        KisViewManager *v = mwGuard->viewManager();
+        if (v->image()) v->image()->waitForDone();
+        v->nodeManager()->slotImageRequestNodeReselection(adj, {KisNodeSP(adj)});
+        v->nodeManager()->nodeProperties(adj);
+    });
+}
+
+// barra rápida estilo Photoshop / Clip Studio no topo do painel de Camadas
+QWidget *buildLayerQuickBar(KisMainWindow *mw, QWidget *parent)
+{
+    QWidget *bar = new QWidget(parent);
+    bar->setObjectName(QStringLiteral("nanquimLayerQuickBar"));
+    QGridLayout *g = new QGridLayout(bar);
+    g->setContentsMargins(10, 8, 10, 8);
+    g->setHorizontalSpacing(6);
+    g->setVerticalSpacing(6);
+
+    auto makeChip = [&](const QString &label, const QString &tip, bool accent = false) {
+        QToolButton *b = new QToolButton(bar);
+        b->setObjectName(accent ? QStringLiteral("nanquimLayerChipAccent")
+                                : QStringLiteral("nanquimLayerChip"));
+        b->setText(label);
+        b->setToolTip(tip);
+        b->setToolButtonStyle(Qt::ToolButtonTextOnly);
+        b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        b->setCursor(Qt::PointingHandCursor);
+        return b;
+    };
+
+    // Linha 1: criação e máscaras do dia a dia
+    QToolButton *addLayer = makeChip(i18n("+ Camada"), i18n("Nova camada de pintura"));
+    QObject::connect(addLayer, &QToolButton::clicked, mw, [mw]() {
+        if (QAction *a = act(mw, "add_new_paint_layer")) a->trigger();
+    });
+
+    QToolButton *clipBtn = makeChip(i18n("Recortar"), i18n("Recortar na camada de baixo (Clipping Mask)"));
+    QObject::connect(clipBtn, &QToolButton::clicked, mw, [mw]() {
+        if (QAction *a = act(mw, "create_quick_clipping_group")) a->trigger();
+    });
+
+    QToolButton *maskBtn = makeChip(i18n("Máscara"), i18n("Máscara de camada (preto esconde, branco revela)"));
+    QObject::connect(maskBtn, &QToolButton::clicked, mw, [mw]() {
+        if (KisViewManager *vm = mw->viewManager()) {
+            if (KisNodeManager *nm = vm->nodeManager()) {
+                KisNodeSP active = nm->activeNode();
+                if (active && active->inherits("KisMask") && active->parent()) {
+                    nm->slotImageRequestNodeReselection(active->parent(), {active->parent()});
+                }
+            }
+        }
+        if (QAction *a = act(mw, "add_new_transparency_mask")) a->trigger();
+    });
+
+    // Linha 2: ajustes não destrutivos (Mapa de degradê em destaque), travar alfa e mais ações
+    QToolButton *adjBtn = makeChip(i18n("Ajustes…"),
+                                   i18n("Camadas de ajuste não destrutivas: Mapa de degradê, Curvas, HSV, Níveis…"),
+                                   true);
+    adjBtn->setPopupMode(QToolButton::InstantPopup);
+    QMenu *adjMenu = new QMenu(adjBtn);
+    QObject::connect(adjMenu, &QMenu::aboutToShow, mw, [mw, adjMenu]() {
+        adjMenu->clear();
+        adjMenu->addAction(i18n("Mapa de degradê"), mw, [mw]() {
+            addQuickAdjustmentLayer(mw, QStringLiteral("gradientmap"), i18n("Mapa de degradê"));
+        });
+        adjMenu->addAction(i18n("Curvas de tons"), mw, [mw]() {
+            addQuickAdjustmentLayer(mw, QStringLiteral("perchannel"), i18n("Curvas de tons"));
+        });
+        adjMenu->addAction(i18n("Matiz e Saturação (HSV)"), mw, [mw]() {
+            addQuickAdjustmentLayer(mw, QStringLiteral("hsvadjustment"), i18n("Matiz e Saturação"));
+        });
+        adjMenu->addAction(i18n("Níveis"), mw, [mw]() {
+            addQuickAdjustmentLayer(mw, QStringLiteral("levels"), i18n("Níveis"));
+        });
+        adjMenu->addAction(i18n("Balanço de cores"), mw, [mw]() {
+            addQuickAdjustmentLayer(mw, QStringLiteral("colorbalance"), i18n("Balanço de cores"));
+        });
+        adjMenu->addAction(i18n("Preto e branco"), mw, [mw]() {
+            addQuickAdjustmentLayer(mw, QStringLiteral("desaturate"), i18n("Preto e branco"));
+        });
+        adjMenu->addSeparator();
+        adjMenu->addAction(i18n("Todos os filtros e ajustes…"), mw, [mw]() {
+            if (QAction *a = act(mw, "add_new_adjustment_layer")) a->trigger();
+        });
+    });
+    adjBtn->setMenu(adjMenu);
+
+    QToolButton *alphaBtn = makeChip(i18n("Travar alfa"),
+                                     i18n("Travar transparência (Alpha Lock) — pinta só onde já há tinta"));
+    QObject::connect(alphaBtn, &QToolButton::clicked, mw, [mw]() {
+        if (QAction *a = act(mw, "toggle_layer_alpha_lock")) a->trigger();
+    });
+
+    QToolButton *moreBtn = makeChip(i18n("Mais…"), i18n("Duplicar, agrupar, mesclar e editar ajuste"));
+    moreBtn->setPopupMode(QToolButton::InstantPopup);
+    QMenu *moreMenu = new QMenu(moreBtn);
+    QObject::connect(moreMenu, &QMenu::aboutToShow, mw, [mw, moreMenu]() {
+        moreMenu->clear();
+        moreMenu->addAction(i18n("Editar ajuste / Propriedades…"), mw, [mw]() {
+            if (KisViewManager *vm = mw->viewManager()) {
+                if (KisNodeManager *nm = vm->nodeManager()) {
+                    if (KisNodeSP active = nm->activeNode()) nm->nodeProperties(active);
+                }
+            }
+        });
+        moreMenu->addSeparator();
+        moreMenu->addAction(i18n("Duplicar camada"), mw, [mw]() {
+            if (QAction *a = act(mw, "duplicatelayer")) a->trigger();
+        });
+        moreMenu->addAction(i18n("Agrupar em pasta"), mw, [mw]() {
+            if (QAction *a = act(mw, "create_quick_group")) a->trigger();
+        });
+        moreMenu->addAction(i18n("Mesclar com a de baixo"), mw, [mw]() {
+            if (QAction *a = act(mw, "merge_layer")) a->trigger();
+        });
+        moreMenu->addAction(i18n("Nova camada a partir do visível"), mw, [mw]() {
+            if (QAction *a = act(mw, "new_from_visible")) a->trigger();
+        });
+    });
+    moreBtn->setMenu(moreMenu);
+
+    g->addWidget(addLayer, 0, 0);
+    g->addWidget(clipBtn,  0, 1);
+    g->addWidget(maskBtn,  0, 2);
+    g->addWidget(adjBtn,   1, 0);
+    g->addWidget(alphaBtn, 1, 1);
+    g->addWidget(moreBtn,  1, 2);
+    g->setColumnStretch(0, 1);
+    g->setColumnStretch(1, 1);
+    g->setColumnStretch(2, 1);
+    return bar;
+}
+
 // cabeçalho do painel: título, alfinete e fechar (no lugar do título do Krita)
 void ensurePanelHeader(KisMainWindow *mw, QDockWidget *dw)
 {
@@ -503,7 +686,10 @@ void ensurePanelHeader(KisMainWindow *mw, QDockWidget *dw)
     header->setObjectName(QStringLiteral("nanquimPanelHeader"));
     header->setAttribute(Qt::WA_StyledBackground);
     header->setStyleSheet(NanquimTheme::recolorStyle(QLatin1String(PANEL_HOST_STYLE)));
-    QHBoxLayout *l = new QHBoxLayout(header);
+    QVBoxLayout *outer = new QVBoxLayout(header);
+    outer->setContentsMargins(0, 0, 0, 0);
+    outer->setSpacing(0);
+    QHBoxLayout *l = new QHBoxLayout();
     l->setContentsMargins(16, 6, 6, 6);
     l->setSpacing(2);
     QLabel *title = new QLabel(dw->windowTitle(), header);
@@ -516,6 +702,10 @@ void ensurePanelHeader(KisMainWindow *mw, QDockWidget *dw)
     pin->setVisible(false);   // build 60: pop-ups não se fixam
     l->addWidget(pin);
     l->addWidget(close);
+    outer->addLayout(l);
+    if (isRightEdgeDock(dw)) {
+        outer->addWidget(buildLayerQuickBar(mw, header));
+    }
     QPointer<QDockWidget> guard(dw);
     QObject::connect(pin, &QToolButton::clicked, mw, [mw, guard](bool on) {
         if (guard) setPanelPinned(mw, guard, on);

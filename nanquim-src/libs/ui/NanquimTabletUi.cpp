@@ -109,6 +109,11 @@
 #include <kis_image_config.h>
 #include <kis_memory_statistics_server.h>
 #include <kundo2stack.h>
+#include <kis_adjustment_layer.h>
+#include <filter/kis_filter.h>
+#include <filter/kis_filter_registry.h>
+#include <filter/kis_filter_configuration.h>
+#include <KisGlobalResourcesInterface.h>
 #include "kis_guides_config.h"
 #include <kis_paint_layer.h>
 #include <QPalette>
