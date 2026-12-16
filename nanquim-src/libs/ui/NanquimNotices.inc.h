@@ -615,8 +615,8 @@ protected:
         if (e->type() == QEvent::Polish) {
             if (w->property("nanquimStyled").toBool()) return false;
             w->setProperty("nanquimStyled", true);
-            // sem a moldura branca do sistema em volta
-            if (!w->testAttribute(Qt::WA_WState_Created) && !(w->windowFlags() & Qt::FramelessWindowHint)) {
+            // sem a moldura branca do sistema em volta (mesmo se o Krita já criou o winId antes do Polish)
+            if (!w->isVisible() && !(w->windowFlags() & Qt::FramelessWindowHint)) {
                 w->setWindowFlags(w->windowFlags() | Qt::FramelessWindowHint);
             }
             w->setAttribute(Qt::WA_StyledBackground);

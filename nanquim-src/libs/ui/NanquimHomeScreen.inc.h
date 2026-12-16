@@ -1556,9 +1556,14 @@ QWidget *buildGallery(KisMainWindow *mw)
             if (pages->currentWidget() == chapterPage) refreshChapter();
         });
     };
-    auto later = [refreshHome, refreshChapter, pages, chapterPage, state, galleryGuard]() {
-        if (!galleryGuard) return;
-        QTimer::singleShot(0, galleryGuard, [refreshHome, refreshChapter, pages, chapterPage, state]() {
+    // várias mudanças seguidas (as miniaturas chegam uma a uma) viram uma só
+    // atualização da galeria, em vez de remontar tudo a cada miniatura
+    auto refreshPending = std::make_shared<bool>(false);
+    auto later = [refreshHome, refreshChapter, pages, chapterPage, state, galleryGuard, refreshPending]() {
+        if (!galleryGuard || *refreshPending) return;
+        *refreshPending = true;
+        QTimer::singleShot(120, galleryGuard, [refreshHome, refreshChapter, pages, chapterPage, state, refreshPending]() {
+            *refreshPending = false;
             refreshHome();
             if (pages->currentWidget() == chapterPage && state->addMode) refreshChapter();
         });
@@ -1567,6 +1572,10 @@ QWidget *buildGallery(KisMainWindow *mw)
     QObject::connect(proxy, &QAbstractItemModel::rowsRemoved, gallery, later);
     QObject::connect(proxy, &QAbstractItemModel::modelReset, gallery, later);
     QObject::connect(proxy, &QAbstractItemModel::layoutChanged, gallery, later);
+    QObject::connect(proxy, &QAbstractItemModel::dataChanged, gallery,
+                     [later](const QModelIndex &, const QModelIndex &, const QVector<int> &roles) {
+        if (roles.isEmpty() || roles.contains(Qt::DecorationRole)) later();
+    });
     QObject::connect(KisPart::instance(), &KisPart::sigViewAdded, gallery, [later](KisView *) { later(); });
     QObject::connect(KisPart::instance(), &KisPart::sigViewRemoved, gallery, [later](KisView *) { later(); });
     (*wireTabs)();

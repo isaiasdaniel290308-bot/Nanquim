@@ -705,7 +705,15 @@ void NanquimTabletUi::applyLayout(KisMainWindow *mw, bool canvasMode)
     // a barra lateral antiga fica guardada (o estúdio tem a coluna dele)
     nav->setVisible(canvasMode && !NANQUIM_ESTUDIO);
     if (QToolButton *tab = mw->findChild<QToolButton*>(QStringLiteral("nanquimExpandTab"))) tab->hide();
-    if (canvasMode && NANQUIM_ESTUDIO) hideKritaChrome(mw);
+    if (canvasMode) {
+        hideKritaChrome(mw);
+        QPointer<KisMainWindow> chromeGuard(mw);
+        QTimer::singleShot(150, mw, [chromeGuard]() {
+            if (chromeGuard && chromeGuard->property("nanquimOnCanvas").toBool()) {
+                hideKritaChrome(chromeGuard);
+            }
+        });
+    }
     if (canvasMode && screenChanged && canvasOnlyActive(mw)) {
         // "só a página" ficou ligado de outra vez: ao voltar para o desenho, as
         // peças voltam também (senão não haveria botão nenhum na tela)

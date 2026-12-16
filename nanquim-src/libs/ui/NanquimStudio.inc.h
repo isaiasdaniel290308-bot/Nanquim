@@ -503,6 +503,33 @@ void setStudioVisible(KisMainWindow *mw, bool on)
 
 // as barras do Krita (abas dos documentos e barra de status): somem no estúdio
 // e também no modo foco para deixar a página 100% limpa de borda a borda
+QString hiddenTabBarStyle()
+{
+    return QStringLiteral(
+        "QTabBar { max-height: 0px; min-height: 0px; margin: 0px; padding: 0px; border: none; }"
+        "QTabBar::tab { height: 0px; max-height: 0px; min-height: 0px; margin: 0px; padding: 0px; border: none; }");
+}
+
+void collapseKritaTabBar(QTabBar *tabs, bool hidden)
+{
+    if (!tabs) return;
+    if (hidden) {
+        const QString zeroStyle = hiddenTabBarStyle();
+        if (tabs->minimumHeight() != 0) tabs->setMinimumHeight(0);
+        if (tabs->maximumHeight() != 0) tabs->setMaximumHeight(0);
+        if (tabs->styleSheet() != zeroStyle) tabs->setStyleSheet(zeroStyle);
+        if (tabs->isVisible()) tabs->hide();
+    } else {
+        if (tabs->maximumHeight() == 0) tabs->setMaximumHeight(QWIDGETSIZE_MAX);
+        if (tabs->styleSheet() == hiddenTabBarStyle()) tabs->setStyleSheet(QString());
+        if (!tabs->isVisible()) tabs->show();
+    }
+    if (QWidget *parent = tabs->parentWidget()) {
+        parent->updateGeometry();
+        QCoreApplication::postEvent(parent, new QEvent(QEvent::LayoutRequest));
+    }
+}
+
 void setKritaChromeHidden(KisMainWindow *mw, bool hidden)
 {
     if (!mw) return;
@@ -514,18 +541,36 @@ void setKritaChromeHidden(KisMainWindow *mw, bool hidden)
     QPointer<KisMainWindow> mwGuard(mw);
     auto watchAndSet = [mwGuard, hidden](QWidget *w) {
         if (!w) return;
+        const bool isTabBar = qobject_cast<QTabBar*>(w) != nullptr;
         if (!w->property("nanquimChromeWatched").toBool()) {
             w->setProperty("nanquimChromeWatched", true);
-            w->installEventFilter(new EventFn(w, [mwGuard](QObject *o, QEvent *e) {
-                if (e->type() == QEvent::Show && !isClassicMode() && mwGuard
+            w->installEventFilter(new EventFn(w, [mwGuard, isTabBar](QObject *o, QEvent *e) {
+                const QEvent::Type t = e->type();
+                const bool relevant = (t == QEvent::Show) || (isTabBar && t == QEvent::StyleChange);
+                if (relevant && !isClassicMode() && mwGuard
                         && (NANQUIM_ESTUDIO || mwGuard->property("nanquimHideChrome").toBool())) {
                     QPointer<QWidget> wg(static_cast<QWidget*>(o));
-                    QTimer::singleShot(0, wg.data(), [wg]() { if (wg) wg->hide(); });
+                    if (isTabBar) {
+                        QTabBar *tb = static_cast<QTabBar*>(o);
+                        if (tb->isVisible() || tb->maximumHeight() != 0 || tb->styleSheet() != hiddenTabBarStyle()) {
+                            QTimer::singleShot(0, wg.data(), [wg]() {
+                                if (QTabBar *b = qobject_cast<QTabBar*>(wg.data())) {
+                                    collapseKritaTabBar(b, true);
+                                }
+                            });
+                        }
+                    } else {
+                        QTimer::singleShot(0, wg.data(), [wg]() { if (wg) wg->hide(); });
+                    }
                 }
                 return false;
             }));
         }
-        w->setVisible(!hidden);
+        if (isTabBar) {
+            collapseKritaTabBar(static_cast<QTabBar*>(w), hidden);
+        } else {
+            w->setVisible(!hidden);
+        }
     };
     watchAndSet(mw->statusBar());
     if (QWidget *central = mw->centralWidget()) {
