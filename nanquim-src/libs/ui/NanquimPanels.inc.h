@@ -585,8 +585,12 @@ QWidget *buildLayerQuickBar(KisMainWindow *mw, QWidget *parent)
         if (QAction *a = act(mw, "create_quick_clipping_group")) a->trigger();
     });
 
-    QToolButton *maskBtn = makeChip(i18n("Máscara"), i18n("Máscara de camada (preto esconde, branco revela)"));
-    QObject::connect(maskBtn, &QToolButton::clicked, mw, [mw]() {
+    QToolButton *maskBtn = makeChip(i18n("Máscara…"),
+                                    i18n("Máscaras: de camada, de degradê, de colorização, de filtro e de seleção"));
+    maskBtn->setPopupMode(QToolButton::InstantPopup);
+    QMenu *maskMenu = new QMenu(maskBtn);
+    // máscara sempre entra na camada, nunca dentro de outra máscara
+    auto addMask = [mw](const char *actionId, bool thenGradient) {
         if (KisViewManager *vm = mw->viewManager()) {
             if (KisNodeManager *nm = vm->nodeManager()) {
                 KisNodeSP active = nm->activeNode();
@@ -595,8 +599,22 @@ QWidget *buildLayerQuickBar(KisMainWindow *mw, QWidget *parent)
                 }
             }
         }
-        if (QAction *a = act(mw, "add_new_transparency_mask")) a->trigger();
-    });
+        if (QAction *a = act(mw, actionId)) a->trigger();
+        if (thenGradient) {
+            QPointer<KisMainWindow> g(mw);
+            QTimer::singleShot(120, mw, [g]() {
+                if (!g) return;
+                if (QAction *t = act(g, "KritaFill/KisToolGradient")) t->trigger();
+                showToast(g, i18n("Arraste no quadro: branco revela, preto esconde"));
+            });
+        }
+    };
+    maskMenu->addAction(i18n("Máscara de camada"), mw, [addMask]() { addMask("add_new_transparency_mask", false); });
+    maskMenu->addAction(i18n("Máscara de degradê"), mw, [addMask]() { addMask("add_new_transparency_mask", true); });
+    maskMenu->addAction(i18n("Máscara de colorização"), mw, [addMask]() { addMask("add_new_colorize_mask", false); });
+    maskMenu->addAction(i18n("Máscara de filtro"), mw, [addMask]() { addMask("add_new_filter_mask", false); });
+    maskMenu->addAction(i18n("Máscara de seleção"), mw, [addMask]() { addMask("add_new_selection_mask", false); });
+    maskBtn->setMenu(maskMenu);
 
     // Linha 2: ajustes não destrutivos (Mapa de degradê em destaque), travar alfa e mais ações
     QToolButton *adjBtn = makeChip(i18n("Ajustes…"),
@@ -625,6 +643,9 @@ QWidget *buildLayerQuickBar(KisMainWindow *mw, QWidget *parent)
             addQuickAdjustmentLayer(mw, QStringLiteral("desaturate"), i18n("Preto e branco"));
         });
         adjMenu->addSeparator();
+        adjMenu->addAction(i18n("Preenchimento: cor, degradê ou padrão…"), mw, [mw]() {
+            if (QAction *a = act(mw, "add_new_fill_layer")) a->trigger();
+        });
         adjMenu->addAction(i18n("Todos os filtros e ajustes…"), mw, [mw]() {
             if (QAction *a = act(mw, "add_new_adjustment_layer")) a->trigger();
         });
