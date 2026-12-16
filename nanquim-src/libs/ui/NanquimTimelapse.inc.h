@@ -208,6 +208,18 @@ private:
             m_timer.start(1500);
             return;
         }
+        // proteção de RAM no Android: em páginas muito pesadas (>= 1,5 GiB em RAM),
+        // evita cópia e redução em segundo plano para não empurrar o app ao limite do LMKD
+        {
+            const KisMemoryStatisticsServer::Statistics st =
+                KisMemoryStatisticsServer::instance()->fetchMemoryStatistics(image);
+            const qint64 highRamBytes = qint64(1500) * 1024 * 1024;
+            if (st.realMemorySize >= highRamBytes) {
+                m_dirty = false;
+                m_sinceCapture.restart();
+                return;
+            }
+        }
         if (m_busy->load()) {
             if (m_sinceBusy.elapsed() < 30000) {
                 m_timer.start(1500);

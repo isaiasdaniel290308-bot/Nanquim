@@ -107,6 +107,8 @@
 #include <kis_config_notifier.h>
 #include <kis_cubic_curve.h>
 #include <kis_image_config.h>
+#include <kis_memory_statistics_server.h>
+#include <kundo2stack.h>
 #include "kis_guides_config.h"
 #include <kis_paint_layer.h>
 #include <QPalette>
@@ -347,6 +349,28 @@ void NanquimTabletUi::install(KisMainWindow *mw)
             KSharedConfig::openConfig()->sync();
         }
     }
+#ifdef Q_OS_ANDROID
+    // proteção contra encerramento por falta de RAM no Android (LMKD):
+    // aciona o swap em disco do Krita mais cedo (32% hard / 25% soft, até 4 GiB em disco)
+    // e limita o histórico de Desfazer padrão para 60 passos em páginas gigantes. Uma vez só.
+    {
+        KConfigGroup nq = KSharedConfig::openConfig()->group("Nanquim");
+        if (!nq.readEntry("ramProtectionV1", false)) {
+            KisImageConfig icfg(false);
+            icfg.setMemoryHardLimitPercent(32.0);
+            icfg.setMemorySoftLimitPercent(25.0);
+            icfg.setMemoryPoolLimitPercent(10.0);
+            if (icfg.maxSwapSize() < 4096) icfg.setMaxSwapSize(4096);
+            KisConfig kcfg(true);
+            if (kcfg.undoStackLimit() > 60) {
+                KConfigGroup general = KSharedConfig::openConfig()->group("");
+                general.writeEntry("undoStackLimit", 60);
+            }
+            nq.writeEntry("ramProtectionV1", true);
+            KSharedConfig::openConfig()->sync();
+        }
+    }
+#endif
     NanquimTheme::registerBundledFonts();
     NanquimTheme::applyAppFont();
     if (!s_classic) {
@@ -560,6 +584,34 @@ void NanquimTabletUi::install(KisMainWindow *mw)
     }
 
     // depois que tudo carregou: etiqueta de pincéis (uma vez) e boas-vindas (primeira abertura)
+    // monitor silencioso de RAM (a cada 25 s enquanto desenha): avisa antes de
+    // encostar no limite que faz o Android fechar o aplicativo
+    {
+        QPointer<KisMainWindow> ramGuard(mw);
+        QTimer *ramTimer = new QTimer(mw);
+        ramTimer->setInterval(25000);
+        auto lastWarn = std::make_shared<QElapsedTimer>();
+        QObject::connect(ramTimer, &QTimer::timeout, mw, [ramGuard, lastWarn]() {
+            if (!ramGuard || !ramGuard->property("nanquimOnCanvas").toBool()) return;
+            KisView *v = ramGuard->activeView();
+            if (!v || !v->image() || !v->document() || v->document()->isSaving()) return;
+            const KisMemoryStatisticsServer::Statistics st =
+                KisMemoryStatisticsServer::instance()->fetchMemoryStatistics(v->image());
+            const qint64 warnThreshold = qMin(
+                qint64(1850) * 1024 * 1024,
+                st.tilesHardLimit > 0 ? qint64(st.tilesHardLimit * 0.90) : qint64(1850) * 1024 * 1024);
+            if (st.realMemorySize >= warnThreshold) {
+                if (!lastWarn->isValid() || lastWarn->elapsed() >= 300000) {
+                    lastWarn->restart();
+                    const double gb = st.realMemorySize / (1024.0 * 1024.0 * 1024.0);
+                    showToast(ramGuard, i18n("Memória alta (%1 GiB) · abra … → Memória (RAM) para liberar",
+                                             QString::number(gb, 'f', 1)));
+                }
+            }
+        });
+        ramTimer->start();
+    }
+
     QPointer<KisMainWindow> guard(mw);
     QTimer::singleShot(2500, mw, [guard]() {
         if (!guard) return;

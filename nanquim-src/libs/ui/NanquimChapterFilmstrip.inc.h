@@ -520,6 +520,22 @@ void buildTopBar(KisMainWindow *mw)
                     }
                 });
             }
+            {
+                QString ramLabel = i18n("Memória (RAM) e Swap…");
+                KisView *v = mw->activeView();
+                if (v && v->image()) {
+                    const KisMemoryStatisticsServer::Statistics st =
+                        KisMemoryStatisticsServer::instance()->fetchMemoryStatistics(v->image());
+                    const double ramMb = st.realMemorySize / (1024.0 * 1024.0);
+                    const QString fmt = (ramMb >= 1024.0)
+                        ? QStringLiteral("%1 GiB").arg(ramMb / 1024.0, 0, 'f', 2)
+                        : QStringLiteral("%1 MiB").arg(qRound(ramMb));
+                    ramLabel = i18n("Memória (RAM): %1…", fmt);
+                }
+                moreMenu->addAction(designIcon(Svg::OPTIONS, 18), ramLabel, mw, [mw]() {
+                    showMemoryManagerSheet(mw);
+                });
+            }
             moreMenu->addAction(designIcon(Svg::EXPORT, 18), i18n("Exportar"), mw, [mw]() { showExport(mw); });
             static const char *SVG_FOCUS = "<path d='M4 9V5h4M20 9V5h-4M4 15v4h4M20 15v4h-4'/>";
             moreMenu->addAction(designIcon(SVG_FOCUS, 18), i18n("Só a página (como quatro dedos)"), mw, [mw]() {

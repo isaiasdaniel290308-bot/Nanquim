@@ -728,6 +728,103 @@ void showMemoryWarning(KisMainWindow *mw, KisView *view)
     d->open();
 }
 
+void showMemoryManagerSheet(KisMainWindow *mw)
+{
+    if (!mw) return;
+    KisView *view = mw->activeView();
+    if (!view || !view->image() || !view->document()) {
+        showToast(mw, i18n("Abra uma página para ver o uso de memória"));
+        return;
+    }
+    KisImageSP image = view->image();
+    KisDocument *doc = view->document();
+    const KisMemoryStatisticsServer::Statistics st =
+        KisMemoryStatisticsServer::instance()->fetchMemoryStatistics(image);
+    const int undoSteps = doc->undoStack() ? doc->undoStack()->count() : 0;
+
+    auto fmtBytes = [](qint64 b) -> QString {
+        if (b < 0) b = 0;
+        const double mb = b / (1024.0 * 1024.0);
+        if (mb >= 1024.0) return QStringLiteral("%1 GiB").arg(mb / 1024.0, 0, 'f', 2);
+        return QStringLiteral("%1 MiB").arg(qRound(mb));
+    };
+
+    const qint64 hardLimit = st.tilesHardLimit > 0 ? st.tilesHardLimit : qint64(1800) * 1024 * 1024;
+    const int pct = qBound(4, int(100.0 * st.realMemorySize / qMax<qint64>(1, hardLimit)), 100);
+    const NanquimTheme::Palette &tp = NanquimTheme::palette();
+    const QColor barColor = (pct >= 85) ? tp.danger : (pct >= 65 ? tp.warning : tp.accent);
+
+    QDialog *d = makeSheet(mw, 560);
+    QVBoxLayout *root = new QVBoxLayout(d);
+    root->setContentsMargins(26, 22, 26, 22);
+    root->setSpacing(14);
+    root->addLayout(sheetHeader(d, i18n("Memória (RAM) e Swap"),
+                                i18n("%1 × %2 px · %3 em RAM agora",
+                                     image->width(), image->height(), fmtBytes(st.realMemorySize))));
+
+    QProgressBar *bar = new QProgressBar(d);
+    bar->setRange(0, 100);
+    bar->setValue(pct);
+    bar->setTextVisible(false);
+    bar->setFixedHeight(10);
+    bar->setStyleSheet(QStringLiteral(
+        "QProgressBar { background: %1; border: none; border-radius: 5px; }"
+        "QProgressBar::chunk { background: %2; border-radius: 5px; }")
+        .arg(tp.line.name(), barColor.name()));
+    root->addWidget(bar);
+
+    const QString statsText = i18n(
+        "RAM em uso: %1 (teto antes do swap: %2)\n"
+        "No disco (swap do Krita): %3\n"
+        "Histórico de Desfazer: %4 (%5 passos)\n"
+        "Imagem e camadas: %6",
+        fmtBytes(st.realMemorySize),
+        fmtBytes(hardLimit),
+        fmtBytes(st.swapSize),
+        fmtBytes(st.historicalMemorySize),
+        undoSteps,
+        fmtBytes(st.imageSize));
+    QLabel *statsLbl = nqLabel(statsText, "nqBody", d, true);
+    root->addWidget(statsLbl);
+
+    root->addWidget(nqLabel(
+        i18n("Limpar o histórico de Desfazer libera RAM na hora sem alterar seu desenho. "
+             "Faça isso antes de usar Transformar ou Liquidificar em páginas grandes."),
+        "nqSmall", d, true));
+
+    QHBoxLayout *actions = new QHBoxLayout();
+    actions->setSpacing(8);
+    QPushButton *clearUndo = nqButton(i18n("Limpar Desfazer (%1)", fmtBytes(st.historicalMemorySize)), d, "nqPrimary");
+    clearUndo->setEnabled(undoSteps > 0 || st.historicalMemorySize > 0);
+    QPushButton *saveNow = nqButton(i18n("Salvar agora"), d);
+    QPushButton *closeBtn = nqButton(i18n("Fechar"), d);
+    actions->addWidget(clearUndo);
+    actions->addWidget(saveNow);
+    actions->addStretch(1);
+    actions->addWidget(closeBtn);
+    root->addLayout(actions);
+
+    QPointer<KisMainWindow> mwGuard(mw);
+    QPointer<KisDocument> docGuard(doc);
+    QObject::connect(clearUndo, &QPushButton::clicked, d, [mwGuard, docGuard, d]() {
+        if (docGuard) {
+            docGuard->clearUndoHistory();
+        }
+        d->accept();
+        if (mwGuard) {
+            showToast(mwGuard, i18n("Histórico de Desfazer limpo — memória liberada"));
+        }
+    });
+    QObject::connect(saveNow, &QPushButton::clicked, d, [mwGuard, d]() {
+        d->accept();
+        if (mwGuard) {
+            if (QAction *a = act(mwGuard, "file_save")) a->trigger();
+        }
+    });
+    QObject::connect(closeBtn, &QPushButton::clicked, d, &QDialog::accept);
+    d->open();
+}
+
 // ---------------------------------------------------------------------------
 // Sobre e créditos
 // ---------------------------------------------------------------------------
