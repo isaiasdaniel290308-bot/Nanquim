@@ -459,6 +459,7 @@ void buildTopBar(KisMainWindow *mw)
     // camadas e cor, no fim da barra (a cor é a própria cor de frente)
     struct Panel { const char *tip; const char *svg; QStringList ids; };
     const QList<Panel> panels = {
+        {"Opções da ferramenta", Svg::OPTIONS, {QStringLiteral("sharedtooldocker")}},
         {"Camadas", Svg::LAYERS, {QStringLiteral("KisLayerBox")}},
         {"Cor", nullptr, {QStringLiteral("NanquimColorDock"), QStringLiteral("ColorSelectorNg"), QStringLiteral("WideGamutColorSelector")}},
     };
