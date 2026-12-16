@@ -988,3 +988,78 @@ void showAbout(KisMainWindow *mw)
     });
     d->open();
 }
+
+// guia em português simples de camadas, máscaras e ajustes (aberto pelo "Mais…" das Camadas)
+void showLayersGuideSheet(KisMainWindow *mw)
+{
+    if (!mw) return;
+    QDialog *d = makeSheet(mw, 640, 720);
+    QVBoxLayout *root = new QVBoxLayout(d);
+    root->setContentsMargins(26, 22, 26, 22);
+    root->setSpacing(12);
+    root->addLayout(sheetHeader(d, i18n("Camadas e máscaras"),
+                                i18n("O que cada botão faz, em poucas palavras")));
+
+    struct Item { const char *title; const char *body; };
+    const Item items[] = {
+        {"Máscara de camada",
+         "Esconde partes de uma camada sem apagar nada. Na máscara, pinte de preto onde quer esconder e de "
+         "branco onde quer mostrar. Errou? Pinte ao contrário e a parte volta. Botão: Máscara… → Máscara de camada."},
+        {"Máscara de degradê",
+         "É uma máscara de camada com um degradê, para a camada sumir aos poucos. Botão: Máscara… → Máscara de "
+         "degradê. A ferramenta Degradê abre sozinha: arraste no quadro, e o branco revela e o preto esconde."},
+        {"Máscara de corte",
+         "A camada só aparece onde há tinta nas camadas de baixo, no mesmo grupo. Serve para pintar cor e sombra "
+         "dentro de uma forma sem sair do contorno. Coloque a base e as camadas recortadas juntas num grupo. "
+         "O botão Máscara de corte liga e desliga na camada ativa."},
+        {"Máscara de colorização",
+         "Pinta as cores chapadas dentro do contorno com poucos riscos. Passos: 1) deixe o contorno limpo e "
+         "fechado numa camada; 2) com essa camada selecionada, toque em Máscara… → Máscara de colorização; "
+         "3) escolha uma cor e faça um risco curto dentro de cada área (pele, cabelo, roupa), usando uma cor "
+         "por área; 4) nas Opções da ferramenta (menu …), toque em Atualizar e espere; 5) se a cor vazar para "
+         "fora, há uma falha no contorno: feche a linha e atualize de novo. Quando gostar, abra o menu da "
+         "máscara e converta em camada de pintura para guardar o resultado. Em páginas gigantes isso pesa: "
+         "faça um quadro por vez."},
+        {"Máscara de filtro",
+         "Aplica um filtro (desfoque, ajuste de cor) só onde você pinta de branco na máscara."},
+        {"Ajustes e Mapa de degradê",
+         "Uma camada de ajuste muda a cor de tudo que está abaixo dela sem tocar no desenho, e você pode "
+         "desligá-la quando quiser. O Mapa de degradê troca os tons de cinza por um degradê de cores, das "
+         "sombras às luzes. Para valer só numa camada, ponha as duas num grupo ou use a Máscara de corte."},
+        {"Preenchimento",
+         "Cria uma camada de cor sólida, degradê ou padrão que você pode editar depois."},
+        {"Travar alfa",
+         "Trava a transparência: o pincel só pinta onde a camada já tem tinta."},
+        {"Peso na memória",
+         "Cada camada do tamanho da página usa RAM. Junte as que já estão prontas e evite deixar várias "
+         "camadas de retícula da página inteira abertas ao mesmo tempo."},
+    };
+
+    QScrollArea *scroll = new QScrollArea(d);
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setStyleSheet(QStringLiteral("QScrollArea { background: transparent; border: none; }"));
+    scroll->viewport()->setAutoFillBackground(false);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    KisKineticScroller::createPreconfiguredScroller(scroll);
+    QWidget *host = new QWidget(scroll);
+    host->setAutoFillBackground(false);
+    QVBoxLayout *hl = new QVBoxLayout(host);
+    hl->setContentsMargins(0, 0, 8, 0);
+    hl->setSpacing(14);
+    for (const Item &it : items) {
+        hl->addWidget(nqLabel(QStringLiteral("<b>%1</b>").arg(i18n(it.title)), "nqBody", host, true));
+        hl->addWidget(nqLabel(i18n(it.body), "nqSmall", host, true));
+    }
+    hl->addStretch(1);
+    scroll->setWidget(host);
+    root->addWidget(scroll, 1);
+
+    QPushButton *closeBtn = nqButton(i18n("Fechar"), d, "nqPrimary");
+    QObject::connect(closeBtn, &QPushButton::clicked, d, &QDialog::accept);
+    QHBoxLayout *foot = new QHBoxLayout();
+    foot->addStretch(1);
+    foot->addWidget(closeBtn);
+    root->addLayout(foot);
+    d->open();
+}

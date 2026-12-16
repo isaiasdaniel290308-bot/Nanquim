@@ -673,6 +673,8 @@ QWidget *buildLayerQuickBar(KisMainWindow *mw, QWidget *parent)
     QMenu *moreMenu = new QMenu(moreBtn);
     QObject::connect(moreMenu, &QMenu::aboutToShow, mw, [mw, moreMenu]() {
         moreMenu->clear();
+        moreMenu->addAction(i18n("Como usar camadas e máscaras…"), mw, [mw]() { showLayersGuideSheet(mw); });
+        moreMenu->addSeparator();
         moreMenu->addAction(i18n("Editar ajuste / Propriedades…"), mw, [mw]() {
             if (KisViewManager *vm = mw->viewManager()) {
                 if (KisNodeManager *nm = vm->nodeManager()) {
