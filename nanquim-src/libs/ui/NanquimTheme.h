@@ -7,10 +7,14 @@
 #ifndef NANQUIM_THEME_H
 #define NANQUIM_THEME_H
 
+#include <QApplication>
 #include <QColor>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QFont>
+#include <QFontDatabase>
+#include <QHash>
 #include <QImage>
 #include <QImageReader>
 #include <QLinearGradient>
@@ -23,6 +27,7 @@
 #include <QRegularExpression>
 #include <QString>
 #include <QStringList>
+#include <QWidget>
 #include <QtMath>
 #include <cmath>
 
@@ -42,13 +47,17 @@ namespace NanquimTheme
 {
 
 struct Settings {
-    QString base = QStringLiteral("nanquim");        // nanquim (preto e branco), preto (com cor) ou grafite (o de antes)
-    QString accent = QStringLiteral("#3e8e7e");      // Verdete padrão do Nanquim
+    QString base = QStringLiteral("nanquim");        // nanquim, sumie, preto ou grafite
+    QString accent = QStringLiteral("#3e8e7e");      // Verdete padrão (Preto/Grafite)
     int intensity = 0;                               // 0..100% (tinge fundos e painéis)
-    // Fundo em volta da página (a "mesa"): pontos, liso ou grade. As texturas
-    // de painel e a imagem no painel de camadas saíram: o tema preto pinta os
-    // painéis por cima e elas não apareciam mais.
+    // Fundo em volta da página (a "mesa"): pontos, liso ou grade.
     QString desk = QStringLiteral("pontos");
+    // Arranjo das barras no modo Tablet: "barra" (fixas) ou "flutuante" (ilhas sobre a mesa).
+    QString layoutMode = QStringLiteral("barra");
+    // Fonte da interface: "atkinson", "plex", "bricolage", "montserrat" ou "custom".
+    QString fontId = QStringLiteral("atkinson");
+    QString customFontPath;                          // arquivo .ttf/.otf copiado para nanquim-theme/
+    int fontSize = 1;                                // 0 = Compacta, 1 = Padrão, 2 = Grande
 };
 
 struct Palette {
@@ -158,9 +167,14 @@ inline QString themeCacheDir()
     return dir.filePath(QStringLiteral("nanquim-theme"));
 }
 
+inline bool isSumieBase(const Settings &s)
+{
+    return s.base == QLatin1String("sumie");
+}
+
 inline bool isInkBase(const Settings &s)
 {
-    return s.base == QLatin1String("nanquim");
+    return s.base == QLatin1String("nanquim") || s.base == QLatin1String("sumie");
 }
 
 // Base Nanquim: a interface só em grafite, cinza e branco, como nanquim e
@@ -169,26 +183,57 @@ inline bool isInkBase(const Settings &s)
 inline Palette inkPalette()
 {
     Palette p;
-    p.bg          = QColor(0x19, 0x1c, 0x20);   // barras
-    p.surface     = QColor(0x1c, 0x1f, 0x23);   // painéis
-    p.elevated    = QColor(0x22, 0x26, 0x2b);   // controles
-    p.surface2    = QColor(0x2b, 0x30, 0x36);   // pressionado
-    p.line        = QColor(0x2f, 0x34, 0x3a);
-    p.border2     = QColor(0x35, 0x3b, 0x42);
-    p.border3     = QColor(0x3e, 0x45, 0x4d);
+    p.bg          = QColor(0x18, 0x1b, 0x1f);   // barras
+    p.surface     = QColor(0x1d, 0x20, 0x25);   // painéis
+    p.elevated    = QColor(0x25, 0x29, 0x30);   // controles
+    p.surface2    = QColor(0x2d, 0x32, 0x3b);   // pressionado
+    p.line        = QColor(0x2e, 0x33, 0x3b);
+    p.border2     = QColor(0x36, 0x3c, 0x45);
+    p.border3     = QColor(0x41, 0x48, 0x52);
     p.accent      = QColor(0xf3, 0xf4, 0xf6);   // papel: indicadores, réguas, preenchimento de controles
     p.accentDark  = QColor(0x3b, 0x41, 0x48);
     p.accentLight = QColor(0xff, 0xff, 0xff);
-    p.accentTint  = QColor(0x2b, 0x30, 0x36);   // seleção desenhada à mão (texto claro por cima)
-    p.accentTint2 = QColor(0x35, 0x3b, 0x42);
+    p.accentTint  = QColor(0x29, 0x2e, 0x36);   // seleção desenhada à mão (texto claro por cima)
+    p.accentTint2 = QColor(0x36, 0x3d, 0x47);
     p.accentText  = QColor(0xff, 0xff, 0xff);
-    p.text        = QColor(0xe8, 0xea, 0xed);
-    p.textMuted   = QColor(0x9b, 0xa1, 0xa9);
-    p.textFaint   = QColor(0x86, 0x8c, 0x94);
+    p.text        = QColor(0xec, 0xee, 0xf2);
+    p.textMuted   = QColor(0x96, 0x9d, 0xa8);
+    p.textFaint   = QColor(0x7d, 0x84, 0x90);
     p.paper       = QColor(0xff, 0xff, 0xff);
     p.danger      = QColor(0xff, 0x7a, 0x7a);
-    p.success     = QColor(0xe8, 0xea, 0xed);
-    p.warning     = QColor(0xe0, 0xb4, 0x5e);
+    p.success     = QColor(0xec, 0xee, 0xf2);
+    p.warning     = QColor(0xe0, 0xa9, 0x4c);
+    p.axis[0]     = QColor(0xe3, 0x70, 0x5f);
+    p.axis[1]     = QColor(0x86, 0xc6, 0x6f);
+    p.axis[2]     = QColor(0x5e, 0x9f, 0xe3);
+    return p;
+}
+
+// Base Estúdio Sumi-ê: carvão quente, papel marfim (cansa menos à noite) e
+// vermelho carimbo Hanko reservado só ao filete da camada ativa e alertas.
+inline Palette sumiePalette()
+{
+    Palette p;
+    p.bg          = QColor(0x1a, 0x18, 0x16);   // barras
+    p.surface     = QColor(0x20, 0x1e, 0x1b);   // painéis
+    p.elevated    = QColor(0x29, 0x26, 0x22);   // controles
+    p.surface2    = QColor(0x33, 0x2f, 0x2a);   // pressionado
+    p.line        = QColor(0x33, 0x2f, 0x2a);
+    p.border2     = QColor(0x3d, 0x38, 0x32);
+    p.border3     = QColor(0x49, 0x43, 0x3c);
+    p.accent      = QColor(0xed, 0xe8, 0xdc);   // papel marfim
+    p.accentDark  = QColor(0x44, 0x3e, 0x37);
+    p.accentLight = QColor(0xf8, 0xf5, 0xec);
+    p.accentTint  = QColor(0x2c, 0x28, 0x23);
+    p.accentTint2 = QColor(0x3d, 0x37, 0x30);
+    p.accentText  = QColor(0xf8, 0xf5, 0xec);
+    p.text        = QColor(0xed, 0xe8, 0xdc);
+    p.textMuted   = QColor(0x9c, 0x95, 0x89);
+    p.textFaint   = QColor(0x7c, 0x76, 0x6b);
+    p.paper       = QColor(0xfb, 0xfa, 0xf6);
+    p.danger      = QColor(0xd6, 0x49, 0x33);
+    p.success     = QColor(0xed, 0xe8, 0xdc);
+    p.warning     = QColor(0xd6, 0x49, 0x33);   // vermelho Hanko para alerta e "não salvo"
     p.axis[0]     = QColor(0xe3, 0x70, 0x5f);
     p.axis[1]     = QColor(0x86, 0xc6, 0x6f);
     p.axis[2]     = QColor(0x5e, 0x9f, 0xe3);
@@ -197,6 +242,7 @@ inline Palette inkPalette()
 
 inline Palette computePalette(const Settings &s)
 {
+    if (isSumieBase(s)) return sumiePalette();
     if (isInkBase(s)) return inkPalette();
     QColor acc(s.accent);
     if (!acc.isValid()) acc = QColor(0x3e, 0x8e, 0x7e);
@@ -279,7 +325,7 @@ inline void ensureLoaded()
     KConfigGroup cfg = KSharedConfig::openConfig()->group(QStringLiteral("Nanquim"));
     st.s.base            = cfg.readEntry("themeBase", QStringLiteral("nanquim"));
     // o redesign definitivo troca o tema preto pelo Nanquim uma vez; quem
-    // escolher Preto ou Grafite depois disso fica com a escolha
+    // escolher Preto, Sumi-ê ou Grafite depois disso fica com a escolha
     if (!cfg.readEntry("themeNanquimV1", false)) {
         cfg.writeEntry("themeNanquimV1", true);
         if (st.s.base == QLatin1String("preto")) st.s.base = QStringLiteral("nanquim");
@@ -287,6 +333,10 @@ inline void ensureLoaded()
     st.s.accent          = cfg.readEntry("themeAccent", QStringLiteral("#3e8e7e"));
     st.s.intensity       = qBound(0, cfg.readEntry("themeIntensity", 0), 100);
     st.s.desk            = cfg.readEntry("themeDesk", QStringLiteral("pontos"));
+    st.s.layoutMode      = cfg.readEntry("themeLayoutMode", QStringLiteral("barra"));
+    st.s.fontId          = cfg.readEntry("themeFontId", QStringLiteral("atkinson"));
+    st.s.customFontPath  = cfg.readEntry("themeCustomFontPath", QString());
+    st.s.fontSize        = qBound(0, cfg.readEntry("themeFontSize", 1), 2);
     rebuildAssets();
 }
 
@@ -323,6 +373,10 @@ inline void saveAndRebuild(const Settings &next)
     cfg.writeEntry("themeAccent", st.s.accent);
     cfg.writeEntry("themeIntensity", st.s.intensity);
     cfg.writeEntry("themeDesk", st.s.desk);
+    cfg.writeEntry("themeLayoutMode", st.s.layoutMode);
+    cfg.writeEntry("themeFontId", st.s.fontId);
+    cfg.writeEntry("themeCustomFontPath", st.s.customFontPath);
+    cfg.writeEntry("themeFontSize", st.s.fontSize);
     cfg.sync();
     rebuildAssets();
 }
@@ -334,7 +388,8 @@ inline QColor deskColor()
     ensureLoaded();
     const QString &b = state().s.base;
     if (b == QLatin1String("grafite")) return QColor(0x1b, 0x1a, 0x17);
-    if (b == QLatin1String("nanquim")) return QColor(0x12, 0x14, 0x17);
+    if (b == QLatin1String("sumie"))   return QColor(0x13, 0x12, 0x10);
+    if (b == QLatin1String("nanquim")) return QColor(0x11, 0x13, 0x16);
     return QColor(0x0e, 0x0e, 0x0e);
 }
 
@@ -344,29 +399,221 @@ inline bool inkActive()
     return isInkBase(state().s);
 }
 
-// Base Nanquim: em cada regra cujo fundo é da família do destaque (marcado,
-// selecionado, botão principal), o fundo vira papel e o texto vira nanquim.
+inline bool sumieActive()
+{
+    ensureLoaded();
+    return isSumieBase(state().s);
+}
+
+inline bool isFloatingLayout()
+{
+    ensureLoaded();
+    return state().s.layoutMode == QLatin1String("flutuante");
+}
+
+// Cor do filete lateral da camada ativa: papel no Nanquim, carimbo Hanko no Sumi-ê
+inline QColor layerSelectBarColor()
+{
+    ensureLoaded();
+    if (isSumieBase(state().s)) return QColor(0xd6, 0x49, 0x33);
+    if (isInkBase(state().s))   return QColor(0xf3, 0xf4, 0xf6);
+    return state().pal.accent;
+}
+
+// Cor da barra de opacidade das camadas (sem vazar verdete nos temas monocromáticos)
+inline QColor layerSliderColor()
+{
+    ensureLoaded();
+    if (isSumieBase(state().s)) return QColor(0x4a, 0x43, 0x3b);
+    if (isInkBase(state().s))   return QColor(0x43, 0x4a, 0x55);
+    return state().pal.accentTint2;
+}
+
+// ---------------------------------------------------------------------------
+// Registro e troca global de fontes (embutidas + fonte própria .ttf/.otf)
+// ---------------------------------------------------------------------------
+struct FontRegistry {
+    bool initialized = false;
+    QHash<QString, QString> families;   // fontId -> nome real da família no Qt
+    QString customLoadedPath;
+    QString customFamily;
+};
+
+inline FontRegistry &fontRegistry()
+{
+    static FontRegistry reg;
+    return reg;
+}
+
+inline QString registerFontFile(const QString &path)
+{
+    QFile f(path);
+    if (!f.exists() || !f.open(QIODevice::ReadOnly)) return QString();
+    const QByteArray bytes = f.readAll();
+    if (bytes.isEmpty()) return QString();
+    const int id = QFontDatabase::addApplicationFontFromData(bytes);
+    if (id < 0) return QString();
+    const QStringList fams = QFontDatabase::applicationFontFamilies(id);
+    return fams.isEmpty() ? QString() : fams.first();
+}
+
+inline void registerBundledFonts()
+{
+    FontRegistry &reg = fontRegistry();
+    if (reg.initialized) return;
+    reg.initialized = true;
+
+    // 1. Atkinson Hyperlegible Next (padrão, já empacotada em :/splash/fonts/)
+    QString atk;
+    for (const char *w : {"regular", "medium", "bold"}) {
+        const QString fam = registerFontFile(QStringLiteral(":/splash/fonts/ui-%1.otf").arg(QLatin1String(w)));
+        if (atk.isEmpty() && !fam.isEmpty()) atk = fam;
+    }
+    if (!atk.isEmpty()) reg.families.insert(QStringLiteral("atkinson"), atk);
+
+    // 2. Montserrat (já empacotada em :/splash/fonts/)
+    QString mont;
+    for (const char *w : {"Regular", "Medium", "SemiBold", "Bold"}) {
+        const QString fam = registerFontFile(QStringLiteral(":/splash/fonts/Montserrat-%1.ttf").arg(QLatin1String(w)));
+        if (mont.isEmpty() && !fam.isEmpty()) mont = fam;
+    }
+    reg.families.insert(QStringLiteral("montserrat"), mont.isEmpty() ? QStringLiteral("Montserrat") : mont);
+
+    // 3. IBM Plex Sans e Bricolage Grotesque (empacotadas em assets/fonts/ no APK)
+    auto loadAssetFamily = [&](const QString &key, const QString &prefix) {
+        QString fam;
+        for (const char *w : {"Regular", "Medium", "SemiBold", "Bold"}) {
+            const QString got = registerFontFile(
+                QStringLiteral("assets:/fonts/%1-%2.ttf").arg(prefix, QLatin1String(w)));
+            if (fam.isEmpty() && !got.isEmpty()) fam = got;
+        }
+        if (!fam.isEmpty()) reg.families.insert(key, fam);
+    };
+    loadAssetFamily(QStringLiteral("plex"), QStringLiteral("IBMPlexSans"));
+    loadAssetFamily(QStringLiteral("bricolage"), QStringLiteral("BricolageGrotesque"));
+}
+
+inline bool hasFontOption(const QString &fontId)
+{
+    registerBundledFonts();
+    if (fontId == QLatin1String("custom")) {
+        ensureLoaded();
+        return !state().s.customFontPath.isEmpty() && QFileInfo::exists(state().s.customFontPath);
+    }
+    return fontRegistry().families.contains(fontId);
+}
+
+inline QString importCustomFont(const QString &sourcePath)
+{
+    QFileInfo src(sourcePath);
+    if (!src.exists() || !src.isFile()) return QString();
+    const QString ext = src.suffix().toLower();
+    if (ext != QLatin1String("ttf") && ext != QLatin1String("otf")) return QString();
+    const QString dest = QDir(themeDataDir()).filePath(QStringLiteral("custom-ui-font.%1").arg(ext));
+    QFile::remove(dest);
+    if (!QFile::copy(sourcePath, dest)) return QString();
+    const QString fam = registerFontFile(dest);
+    if (fam.isEmpty()) {
+        QFile::remove(dest);
+        return QString();
+    }
+    FontRegistry &reg = fontRegistry();
+    reg.customLoadedPath = dest;
+    reg.customFamily = fam;
+    return dest;
+}
+
+inline QString uiFontFamily()
+{
+    ensureLoaded();
+    registerBundledFonts();
+    FontRegistry &reg = fontRegistry();
+    const Settings &s = state().s;
+
+    if (s.fontId == QLatin1String("custom") && !s.customFontPath.isEmpty()) {
+        if (reg.customLoadedPath != s.customFontPath || reg.customFamily.isEmpty()) {
+            const QString fam = registerFontFile(s.customFontPath);
+            if (!fam.isEmpty()) {
+                reg.customLoadedPath = s.customFontPath;
+                reg.customFamily = fam;
+            }
+        }
+        if (!reg.customFamily.isEmpty()) return reg.customFamily;
+    }
+    if (reg.families.contains(s.fontId)) return reg.families.value(s.fontId);
+    if (reg.families.contains(QStringLiteral("atkinson"))) return reg.families.value(QStringLiteral("atkinson"));
+    if (reg.families.contains(QStringLiteral("montserrat"))) return reg.families.value(QStringLiteral("montserrat"));
+    return qApp ? qApp->font().family() : QStringLiteral("sans-serif");
+}
+
+inline QFont uiFont(int pixelSize = 0, QFont::Weight weight = QFont::Normal)
+{
+    ensureLoaded();
+    QFont f = qApp ? qApp->font() : QFont();
+    const QString fam = uiFontFamily();
+    if (!fam.isEmpty()) f.setFamily(fam);
+    if (pixelSize > 0) {
+        const int delta = state().s.fontSize == 0 ? -1 : (state().s.fontSize == 2 ? +1 : 0);
+        f.setPixelSize(qMax(10, pixelSize + delta));
+    }
+    if (weight != QFont::Normal) f.setWeight(weight);
+    return f;
+}
+
+inline void applyAppFont()
+{
+    if (!qApp) return;
+    ensureLoaded();
+    registerBundledFonts();
+    const QString fam = uiFontFamily();
+    if (fam.isEmpty()) return;
+    QFont f = qApp->font();
+    f.setFamily(fam);
+    const qreal basePt = state().s.fontSize == 0 ? 9.5 : (state().s.fontSize == 2 ? 11.5 : 10.5);
+    f.setPointSizeF(basePt);
+    qApp->setFont(f);
+    // propaga a troca de fonte na hora para todas as janelas abertas
+    const QWidgetList tops = QApplication::topLevelWidgets();
+    for (QWidget *w : tops) {
+        if (!w) continue;
+        QFont wf = w->font();
+        wf.setFamily(fam);
+        w->setFont(wf);
+        w->update();
+    }
+}
+
+// Base Nanquim / Sumi-ê: em cada regra cujo fundo próprio (nunca
+// selection-background-color!) é da família do destaque (marcado, selecionado,
+// botão principal), o fundo vira papel e o texto vira nanquim.
 // Os ícones acompanham no NqThemedIconEngine (estado On em nanquim).
 inline QString inkStyle(const QString &qss)
 {
     static const QRegularExpression block(QStringLiteral("\\{([^{}]*)\\}"));
+    // (?<![-\w]) impede casar selection-background-color em QAbstractItemView!
     static const QRegularExpression fill(QStringLiteral(
-        "(background(?:-color)?\\s*:\\s*)(#2f7568|#2a3d38|#2f4a43|#3e8e7e)(?![0-9a-fA-F])"),
+        "(?<![-\\w])(background(?:-color)?\\s*:\\s*)(#2f7568|#2a3d38|#2f4a43|#3e8e7e)(?![0-9a-fA-F])"),
         QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression textColor(QStringLiteral("(?<![-\\w])color\\s*:\\s*#[0-9a-fA-F]{6}"));
+
+    const bool sumie = isSumieBase(state().s);
+    const QString paperHex = sumie ? QStringLiteral("#ede8dc") : QStringLiteral("#f3f4f6");
+    const QString inkHex   = sumie ? QStringLiteral("#151311") : QStringLiteral("#15171a");
+    const QString mutedHex = sumie ? QStringLiteral("#524d45") : QStringLiteral("#4b5058");
+
     QString out;
-    out.reserve(qss.size() + 256);
+    out.reserve(qss.size() + 384);
     int last = 0;
     QRegularExpressionMatchIterator it = block.globalMatch(qss);
     while (it.hasNext()) {
         const QRegularExpressionMatch m = it.next();
         QString body = m.captured(1);
         if (body.contains(fill)) {
-            body.replace(fill, QStringLiteral("\\1#f3f4f6"));
+            body.replace(fill, QStringLiteral("\\1") + paperHex);
             if (body.contains(textColor)) {
-                body.replace(textColor, QStringLiteral("color: #15171a"));
+                body.replace(textColor, QStringLiteral("color: ") + inkHex);
             } else {
-                body += QStringLiteral(" color: #15171a;");
+                body += QStringLiteral(" color: ") + inkHex + QLatin1Char(';');
             }
         }
         out += qss.midRef(last, m.capturedStart(0) - last);
@@ -374,6 +621,14 @@ inline QString inkStyle(const QString &qss)
         last = m.capturedEnd(0);
     }
     out += qss.midRef(last);
+    // garante contraste nos QLabel dentro de cartões ativos (ex.: "Tablet" em Configurações)
+    if (out.contains(QLatin1String("nqCard:checked"))) {
+        out += QStringLiteral(
+            " QPushButton.nqCard:checked QLabel { color: %1; background: transparent; }"
+            " QPushButton.nqCard:checked QLabel#nqSmall,"
+            " QPushButton.nqCard:checked QLabel#nqHint { color: %2; background: transparent; }")
+            .arg(inkHex, mutedHex);
+    }
     return out;
 }
 
@@ -417,7 +672,7 @@ inline QString recolorStyle(const QString &qssIn)
         {"#253430", "__NQ_TINT4__", p.accentTint.name()},
         {"#cde9e1", "__NQ_ACCT__",  p.accentText.name()},
         {"#d8f2eb", "__NQ_ACCT2__", p.accentText.name()},
-        // texto: neutro no tema preto, quente no grafite
+        // texto: neutro no tema preto, quente no grafite e no sumi-ê
         {"#eeeae0", "__NQ_TXT__",   p.text.name()},
         {"#a8a398", "__NQ_TXTM__",  p.textMuted.name()},
         {"#7a766d", "__NQ_TXTF__",  p.textFaint.name()},

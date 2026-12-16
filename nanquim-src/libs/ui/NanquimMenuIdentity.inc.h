@@ -109,26 +109,24 @@ const char *CLASSIC_DOCK_STYLE =
     "QMenu { background: #2e2d29; border: 1px solid #4a4842; color: #eeeae0; padding: 4px; }"
     "QMenu::item { padding: 6px 18px; border-radius: 6px; }"
     "QMenu::item:selected { background: #2a3d38; }"
-    "QAbstractScrollArea, QAbstractScrollArea > QWidget { background: #34332e; border: none; }"
-    "QAbstractItemView { background: #34332e; alternate-background-color: #36352f; border: none;"
-    "  selection-background-color: #2a3d38; selection-color: #eeeae0; outline: 0; }"
-    "QAbstractItemView::item { padding: 3px 4px; border-radius: 6px; color: #bdb8ad; }"
-    "QAbstractItemView::item:selected { background: #2a3d38; color: #eeeae0; }"
-    "QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox { background: #2e2d29; border: 1px solid #7a766d;"
-    "  border-radius: 6px; color: #e3dfd5; padding: 3px 8px; min-height: 20px; }"
+    "QAbstractScrollArea, QAbstractScrollArea > QWidget { background: #2e2d29; border: none; }"
+    "QAbstractItemView { background: #2e2d29; alternate-background-color: #34332e; border: none; outline: 0; color: #eeeae0; }"
+    "QAbstractItemView::item { padding: 4px 6px; border-radius: 6px; color: #eeeae0; }"
+    "QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox { background: #2e2d29; border: 1px solid #524f48;"
+    "  border-radius: 6px; color: #eeeae0; padding: 3px 8px; min-height: 22px; }"
     "QComboBox::drop-down { border: none; width: 18px; }"
-    "QComboBox QAbstractItemView { background: #2e2d29; border: 1px solid #4a4842; }"
-    "QPushButton, QToolButton { background: #4a4842; border: 1px solid #524f48; border-radius: 6px;"
-    "  color: #e3dfd5; padding: 3px 8px; min-height: 20px; }"
+    "QComboBox QAbstractItemView { background: #2e2d29; border: 1px solid #4a4842; color: #eeeae0; }"
+    "QPushButton, QToolButton { background: #34332e; border: 1px solid #524f48; border-radius: 6px;"
+    "  color: #eeeae0; padding: 3px 8px; min-height: 22px; }"
     "QToolButton { padding: 3px; }"
-    "QPushButton:pressed, QToolButton:pressed { background: #4a4842; border-color: #3e8e7e; }"
+    "QPushButton:pressed, QToolButton:pressed { background: #3a3934; border-color: #3e8e7e; }"
     "QPushButton:checked, QToolButton:checked { background: #2a3d38; border-color: #3e8e7e; }"
     "KoDockWidgetTitleBar QAbstractButton, KoDockWidgetTitleBarButton { background: transparent; border: none; min-height: 0; padding: 0; }"
-    "QTabBar::tab { background: transparent; color: #918c82; padding: 6px 12px; border: none; }"
+    "QTabBar::tab { background: transparent; color: #a8a398; padding: 6px 12px; border: none; }"
     "QTabBar::tab:selected { color: #eeeae0; border-bottom: 2px solid #3e8e7e; }"
     // controles do Krita dentro das opções da ferramenta: mesmas formas do Nanquim
     "QLabel { color: #cfcabf; }"
-    "QCheckBox, QRadioButton { color: #e3dfd5; spacing: 8px; }"
+    "QCheckBox, QRadioButton { color: #eeeae0; spacing: 8px; }"
     "QCheckBox::indicator { width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid #7a766d; background: #2e2d29; }"
     "QCheckBox::indicator:checked { background: #2f7568; border-color: #6fbfad; }"
     "QRadioButton::indicator { width: 18px; height: 18px; border-radius: 9px; border: 1.5px solid #7a766d; background: #2e2d29; }"
@@ -147,7 +145,15 @@ const char *CLASSIC_DOCK_STYLE =
 void styleClassicDocks(KisMainWindow *mw, bool force = false)
 {
     const NanquimTheme::Palette &tp = NanquimTheme::palette();
+    // Camada/item selecionado: fundo elevado escuro + filete lateral nítido
+    // (evita bloco branco inteiro que apagava os ícones claros do Krita).
+    const QString selItemRule = QStringLiteral(
+        " QAbstractItemView { selection-background-color: %1; selection-color: %2; color: %2; }"
+        " QAbstractItemView::item { color: %2; }"
+        " QAbstractItemView::item:selected { background: %1; color: %2; border-left: 3px solid %3; }")
+        .arg(tp.accentTint.name(), tp.text.name(), NanquimTheme::layerSelectBarColor().name());
     const QString baseQss = NanquimTheme::recolorStyle(QLatin1String(CLASSIC_DOCK_STYLE))
+                          + selItemRule
                           + NanquimTheme::panelTextureRule(QStringLiteral("QDockWidget > QWidget"));
     const QString layerExtra = NanquimTheme::layerBackgroundRule();
 
@@ -163,15 +169,25 @@ void styleClassicDocks(KisMainWindow *mw, bool force = false)
         } else {
             dw->setStyleSheet(baseQss);
         }
-        // a lista de camadas pinta a seleção com a cor de destaque da paleta
+        // propaga paleta completa para o painel e todos os filhos (ex.: barra de Opacidade)
         QPalette pal = dw->palette();
-        // a barra preenchida dos campos deslizantes do Krita usa o Highlight
-        pal.setColor(QPalette::Highlight, tp.accentTint2);
-        pal.setColor(QPalette::HighlightedText, NanquimTheme::palette().text);
+        pal.setColor(QPalette::Highlight, id == QLatin1String("KisLayerBox")
+                                              ? NanquimTheme::layerSliderColor()
+                                              : tp.accentTint2);
+        pal.setColor(QPalette::HighlightedText, tp.text);
+        pal.setColor(QPalette::Text, tp.text);
+        pal.setColor(QPalette::WindowText, tp.text);
+        pal.setColor(QPalette::ButtonText, tp.text);
         pal.setColor(QPalette::Base, tp.surface);
         pal.setColor(QPalette::AlternateBase, tp.elevated);
         pal.setColor(QPalette::Window, tp.surface);
+        pal.setColor(QPalette::Button, tp.elevated);
         dw->setPalette(pal);
+        const QList<QWidget*> kids = dw->findChildren<QWidget*>();
+        for (QWidget *ch : kids) {
+            if (!ch) continue;
+            ch->setPalette(pal);
+        }
     }
     // títulos em português como no protótipo
     const QList<QPair<QString, QString>> titles = {

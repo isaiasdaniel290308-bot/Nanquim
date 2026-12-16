@@ -192,13 +192,12 @@ void setFlyoutVisible(KisMainWindow *mw, bool visible);
 
 void buildTopBar(KisMainWindow *mw)
 {
-    QToolBar *top = new QToolBar(i18n("Barra do Nanquim"), mw);
+    QToolBar *top = new NqDeskToolBar(i18n("Barra do Nanquim"), mw);
     top->setObjectName(TOP_ID);
     top->setMovable(false);
     top->setFloatable(false);
     top->setContextMenuPolicy(Qt::PreventContextMenu);
-    top->setStyleSheet(NanquimTheme::recolorStyle(QLatin1String(TOP_STYLE))
-                       + NanquimTheme::panelTextureRule(QStringLiteral("QToolBar#nanquimTop")));
+    top->setStyleSheet(topBarStyle(0));
     top->setIconSize(QSize(22, 22));
     mw->addToolBar(Qt::TopToolBarArea, top);
 
@@ -230,7 +229,7 @@ void buildTopBar(KisMainWindow *mw)
         QSize sizeHint() const override
         {
             const QSize s = layout() ? layout()->sizeHint() : QToolButton::sizeHint();
-            return QSize(qMin(s.width(), 340), qMax(s.height(), 44));
+            return QSize(qBound(120, s.width(), 280), qMax(s.height(), 44));
         }
         QSize minimumSizeHint() const override
         {
@@ -240,7 +239,7 @@ void buildTopBar(KisMainWindow *mw)
     };
     QToolButton *titleBox = new NqTitleBox(top);
     titleBox->setObjectName(QStringLiteral("nanquimTitleBox"));
-    titleBox->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
+    titleBox->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Preferred);
     titleBox->setAutoRaise(true);
     titleBox->setFocusPolicy(Qt::NoFocus);
     titleBox->setToolTip(i18n("Páginas do capítulo"));
@@ -322,6 +321,7 @@ void buildTopBar(KisMainWindow *mw)
         if (resized) {
             // a ajuda fica logo depois do texto, sem buraco quando ele encolhe
             if (QWidget *box = title->parentWidget()) box->updateGeometry();
+            top->update();
         }
         if (saveDot->property("estado").toString() != state) {
             saveDot->setProperty("estado", state);
@@ -343,6 +343,7 @@ void buildTopBar(KisMainWindow *mw)
 
     // o resto vai para a direita
     QWidget *push = new QWidget(top);
+    push->setObjectName(QStringLiteral("nanquimTopPush"));
     push->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
     push->setAttribute(Qt::WA_TransparentForMouseEvents, true);
     top->addWidget(push);

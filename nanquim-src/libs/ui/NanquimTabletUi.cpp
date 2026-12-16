@@ -168,6 +168,8 @@
 #include <KisResourceTypes.h>
 #include <kis_paintop_preset.h>
 #include <QDialog>
+#include <QDialogButtonBox>
+#include <QRadioButton>
 #include "KisRecentDocumentsModelWrapper.h"
 #include <KisKineticScroller.h>
 #include <KoColorSpaceRegistry.h>
@@ -345,6 +347,8 @@ void NanquimTabletUi::install(KisMainWindow *mw)
             KSharedConfig::openConfig()->sync();
         }
     }
+    NanquimTheme::registerBundledFonts();
+    NanquimTheme::applyAppFont();
     if (!s_classic) {
         buildColorDock(mw);   // antes da barra: o botão de cor abre este painel
         buildTopBar(mw);

@@ -29,9 +29,30 @@ const char *TOP_STYLE =
     "QToolBar#nanquimTop QLabel#nanquimInfo { color: #a8a398; font-size: 12px; font-weight: 500; }"
     "QToolBar#nanquimTop QFrame#nanquimSaveDot { border-radius: 3px; background: #3e8e7e; }"
     "QToolBar#nanquimTop QFrame#nanquimSaveDot[estado=\"salvando\"] { background: #e6b45a; }"
-    "QToolBar#nanquimTop QFrame#nanquimSaveDot[estado=\"alterado\"] { background: #7a766d; }"
+    "QToolBar#nanquimTop QFrame#nanquimSaveDot[estado=\"alterado\"] { background: #e6b45a; }"
     "QToolBar#nanquimTop QToolButton#nanquimBack { color: #eeeae0; font-size: 14px; font-weight: 600;"
     "  padding: 8px 14px; border: 1px solid #4a4842; background: #34332e; }";
+
+QString topBarStyle(int inset)
+{
+    const NanquimTheme::Palette &tp = NanquimTheme::palette();
+    QString s = NanquimTheme::recolorStyle(QLatin1String(TOP_STYLE));
+    // ponto de "alterado" e "salvando" usa a cor de aviso do tema (âmbar no Nanquim, Hanko no Sumi-ê)
+    s += QStringLiteral(
+        "QToolBar#nanquimTop QFrame#nanquimSaveDot[estado=\"alterado\"],"
+        "QToolBar#nanquimTop QFrame#nanquimSaveDot[estado=\"salvando\"] { background: %1; }")
+        .arg(tp.warning.name());
+    if (NanquimTheme::isFloatingLayout()) {
+        s += QStringLiteral(
+            "QToolBar#nanquimTop { background: transparent; border: none;"
+            "  padding: %1px 14px 6px 14px; spacing: 4px; }")
+            .arg(6 + inset);
+    } else {
+        s += QStringLiteral("QToolBar#nanquimTop { padding-top: %1px; }").arg(4 + inset);
+    }
+    s += NanquimTheme::panelTextureRule(QStringLiteral("QToolBar#nanquimTop"));
+    return s;
+}
 
 // Se a janela começa por baixo da barra de status do Android, a barra do topo
 // ganha um respiro do tamanho dela (senão o relógio fica por cima do título).
@@ -68,9 +89,7 @@ void updateSafeTop(KisMainWindow *mw)
         return;
     }
     top->setProperty("nanquimInset", inset);
-    top->setStyleSheet(NanquimTheme::recolorStyle(QLatin1String(TOP_STYLE))
-                       + QStringLiteral("QToolBar#nanquimTop { padding-top: %1px; }").arg(4 + inset)
-                       + NanquimTheme::panelTextureRule(QStringLiteral("QToolBar#nanquimTop")));
+    top->setStyleSheet(topBarStyle(inset));
 }
 
 QIcon colorSwatchIcon(const QColor &c)

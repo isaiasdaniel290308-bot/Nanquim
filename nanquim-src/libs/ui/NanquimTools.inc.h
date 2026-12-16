@@ -18,8 +18,9 @@ const char *NAV_STYLE =
     "QToolBar#nanquimTools QToolButton:checked:pressed { background: #253430; }"
     "QToolBar#nanquimTools QToolButton:checked { background: #2f4a43; border: none; }"
     "QToolBar#nanquimTools QToolButton[nanquimHover=\"true\"]:!checked { background: rgba(255,255,255,0.08); }"
-    "QToolBar#nanquimTools QLabel { color: #a8a398; font-size: 11px; }"
-    "QToolBar#nanquimTools QSlider:vertical { min-width: 24px; max-width: 24px; background: transparent; }"
+    "QToolBar#nanquimTools QLabel { color: #eeeae0; font-size: 10px; font-weight: 600; }"
+    "QToolBar#nanquimTools QLabel#nqSliderCap { color: #a8a398; font-size: 9px; font-weight: 500; }"
+    "QToolBar#nanquimTools QSlider:vertical { min-width: 26px; max-width: 26px; background: transparent; }"
     "QToolBar#nanquimTools QSlider::groove:vertical { width: 4px; border-radius: 2px; background: #4a4842; }"
     "QToolBar#nanquimTools QSlider::add-page:vertical { width: 4px; border-radius: 2px; background: #6fbfad; }"
     "QToolBar#nanquimTools QSlider::sub-page:vertical { width: 4px; border-radius: 2px; background: #4a4842; }"
@@ -29,7 +30,10 @@ const char *NAV_STYLE =
 QString navStyle()
 {
     QString style = NanquimTheme::recolorStyle(QLatin1String(NAV_STYLE));
-    if (railOnRight()) {
+    if (NanquimTheme::isFloatingLayout()) {
+        style += QStringLiteral(
+            "QToolBar#nanquimTools { background: transparent; border: none; padding: 10px 8px 12px 8px; }");
+    } else if (railOnRight()) {
         style.replace(QLatin1String("border-right: 1px solid"), QLatin1String("border-left: 1px solid"));
     }
     style += NanquimTheme::panelTextureRule(QStringLiteral("QToolBar#nanquimTools"));
@@ -548,12 +552,12 @@ struct ToolEntry {
     bool eraser;          // pincel com a borracha ligada
 };
 
-QWidget *sliderBlock(QWidget *parent, QSlider *slider, QLabel *label, int height)
+QWidget *sliderBlock(QWidget *parent, QSlider *slider, QLabel *label, int height, const QString &caption = QString())
 {
     QWidget *box = new QWidget(parent);
     QVBoxLayout *l = new QVBoxLayout(box);
-    l->setContentsMargins(0, 6, 0, 6);
-    l->setSpacing(6);
+    l->setContentsMargins(0, 4, 0, 4);
+    l->setSpacing(4);
     label->setAlignment(Qt::AlignHCenter);
     slider->setFixedHeight(height);
     // o número fica colado no controle: com espaço sobrando na barra, a caixa
@@ -561,6 +565,12 @@ QWidget *sliderBlock(QWidget *parent, QSlider *slider, QLabel *label, int height
     box->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
     l->addWidget(label, 0, Qt::AlignHCenter);
     l->addWidget(slider, 0, Qt::AlignHCenter);
+    if (!caption.isEmpty()) {
+        QLabel *cap = new QLabel(caption, box);
+        cap->setObjectName(QStringLiteral("nqSliderCap"));
+        cap->setAlignment(Qt::AlignHCenter);
+        l->addWidget(cap, 0, Qt::AlignHCenter);
+    }
     return box;
 }
 
@@ -627,7 +637,7 @@ protected:
 
 void buildToolNav(KisMainWindow *mw)
 {
-    QToolBar *nav = new QToolBar(i18n("Ferramentas do Nanquim"), mw);
+    QToolBar *nav = new NqDeskToolBar(i18n("Ferramentas do Nanquim"), mw);
     nav->setObjectName(NAV_ID);
     nav->setOrientation(Qt::Vertical);
     nav->setMovable(false);
@@ -738,7 +748,11 @@ void buildToolNav(KisMainWindow *mw)
         QObject::connect(hold, &QTimer::timeout, selButton, [selButton, menu, held]() {
             *held = true;
             selButton->setDown(false);
-            menu->popup(selButton->mapToGlobal(QPoint(selButton->width() + 8, 0)));
+            const QSize ms = menu->sizeHint();
+            const QPoint pt = railOnRight()
+                ? selButton->mapToGlobal(QPoint(-ms.width() - 8, 0))
+                : selButton->mapToGlobal(QPoint(selButton->width() + 8, 0));
+            menu->popup(pt);
         });
         QObject::connect(selButton, &QToolButton::clicked, mw, [mw, held, selEntry]() {
             if (*held) return;   // segurou: o menu é que escolhe
@@ -800,13 +814,15 @@ void buildToolNav(KisMainWindow *mw)
     nav->addWidget(column);
 
     QWidget *spacer = new QWidget(nav);
+    spacer->setObjectName(QStringLiteral("nanquimRailSpacer"));
     spacer->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
     nav->addWidget(spacer);
 
-    // tamanho e opacidade do pincel, na vertical, como no design
+    // tamanho e opacidade do pincel, na vertical, com números curtos em cima
+    // e legenda Tam. / Opac. embaixo (sem encostar "20 px" em "100%")
     QSlider *size = new QSlider(Qt::Vertical, nav);
     size->setRange(0, 1000);
-    QLabel *sizeLabel = new QLabel(QStringLiteral("— px"), nav);
+    QLabel *sizeLabel = new QLabel(QStringLiteral("—"), nav);
     QSlider *opacity = new QSlider(Qt::Vertical, nav);
     opacity->setRange(0, 100);
     QLabel *opacityLabel = new QLabel(QStringLiteral("100%"), nav);
@@ -816,16 +832,16 @@ void buildToolNav(KisMainWindow *mw)
     QWidget *sliders = new QWidget(nav);
     QHBoxLayout *sl = new QHBoxLayout(sliders);
     sl->setContentsMargins(0, 0, 0, 0);
-    sl->setSpacing(4);
+    sl->setSpacing(6);
     sl->setAlignment(Qt::AlignBottom);
     sliders->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
-    sl->addWidget(sliderBlock(sliders, size, sizeLabel, 120), 1);
-    sl->addWidget(sliderBlock(sliders, opacity, opacityLabel, 120), 1);
+    sl->addWidget(sliderBlock(sliders, size, sizeLabel, 112, i18n("Tam.")), 1);
+    sl->addWidget(sliderBlock(sliders, opacity, opacityLabel, 112, i18n("Opac.")), 1);
     nav->addWidget(sliders);
 
     QObject::connect(size, &QSlider::valueChanged, mw, [mw, sizeLabel](int v) {
         const qreal px = sliderToSize(v);
-        sizeLabel->setText(QStringLiteral("%1 px").arg(px));
+        sizeLabel->setText(QString::number(qRound(px)));
         setBrushResourceThrottled(mw, KoCanvasResource::Size, px);
         showBrushHud(mw);
     });
@@ -844,7 +860,7 @@ void buildToolNav(KisMainWindow *mw)
         if (s.isValid()) {
             QSignalBlocker block(size);
             size->setValue(sizeToSlider(s.toReal()));
-            sizeLabel->setText(QStringLiteral("%1 px").arg(qRound(s.toReal())));
+            sizeLabel->setText(QString::number(qRound(s.toReal())));
         }
         const QVariant o = r->resource(KoCanvasResource::Opacity);
         if (o.isValid()) {

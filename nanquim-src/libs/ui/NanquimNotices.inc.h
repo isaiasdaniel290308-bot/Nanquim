@@ -470,6 +470,129 @@ void replaceMessageBox(QPointer<QMessageBox> mb, QPointer<KisMainWindow> mw)
     else mb->reject();
 }
 
+// Estilo completo para janelas e diálogos do próprio Krita (recuperação de
+// salvamento automático, propriedades, redimensionar, filtros, etc.): mesma
+// paleta, mesma fonte e botões confortáveis para o dedo, sem a moldura branca
+// do Android nem os sublinhados de atalho do desktop.
+const char *KRITA_DIALOG_STYLE =
+    "QDialog { background: #2e2d29; border: 1px solid #5a574f; border-radius: 14px; color: #eeeae0; }"
+    "QDialog QWidget { color: #eeeae0; }"
+    "QDialog QLabel { color: #eeeae0; font-size: 14px; background: transparent; }"
+    "QDialog QPushButton { min-height: 44px; min-width: 96px; padding: 0 18px; border-radius: 10px;"
+    "  border: 1px solid #4a4842; background: #34332e; color: #eeeae0; font-size: 14px; font-weight: 600; }"
+    "QDialog QPushButton:pressed { background: #3a3934; border-color: #3e8e7e; }"
+    "QDialog QPushButton:disabled { color: #7a766d; }"
+    "QDialog QPushButton#nqPrimary, QDialog QPushButton:default { border: none; color: #ffffff; font-weight: 700; background: #2f7568; }"
+    "QDialog QRadioButton, QDialog QCheckBox { color: #eeeae0; font-size: 14px; spacing: 10px; padding: 6px 4px; }"
+    "QDialog QRadioButton::indicator { width: 20px; height: 20px; border-radius: 10px; border: 2px solid #7a766d; background: #24231f; }"
+    "QDialog QRadioButton::indicator:checked { background: #2f7568; border-color: #6fbfad; }"
+    "QDialog QCheckBox::indicator { width: 20px; height: 20px; border-radius: 6px; border: 2px solid #7a766d; background: #24231f; }"
+    "QDialog QCheckBox::indicator:checked { background: #2f7568; border-color: #6fbfad; }"
+    "QDialog QLineEdit, QDialog QSpinBox, QDialog QDoubleSpinBox, QDialog QComboBox, QDialog QPlainTextEdit, QDialog QTextEdit {"
+    "  min-height: 40px; padding: 4px 10px; border-radius: 10px; border: 1px solid #524f48; background: #24231f; color: #eeeae0; font-size: 14px; }"
+    "QDialog QLineEdit:focus, QDialog QSpinBox:focus, QDialog QDoubleSpinBox:focus { border: 2px solid #3e8e7e; }"
+    "QDialog QAbstractItemView { background: #24231f; alternate-background-color: #2e2d29; border: 1px solid #4a4842; border-radius: 10px; color: #eeeae0; outline: 0; }"
+    "QDialog QAbstractItemView::item { padding: 8px 10px; border-radius: 8px; color: #eeeae0; }"
+    "QDialog QGroupBox { border: 1px solid #4a4842; border-radius: 10px; margin-top: 18px; padding: 10px 8px 8px; }"
+    "QDialog QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 4px; color: #a8a398; font-weight: 600; }"
+    "QDialog QTabBar::tab { background: transparent; color: #a8a398; padding: 8px 14px; border: none; font-weight: 600; }"
+    "QDialog QTabBar::tab:selected { color: #eeeae0; border-bottom: 2px solid #3e8e7e; }"
+    "QDialog QScrollBar:vertical { background: transparent; width: 8px; margin: 2px; }"
+    "QDialog QScrollBar::handle:vertical { background: #7a766d; border-radius: 4px; min-height: 30px; }"
+    "QDialog QScrollBar::add-line, QDialog QScrollBar::sub-line, QDialog QScrollBar::add-page, QDialog QScrollBar::sub-page { background: none; border: none; }";
+
+// Reescreve textos engessados ou em português de Portugal das janelas do Krita
+// para a voz direta do Nanquim.
+QString rewriteKritaDialogText(QString s)
+{
+    if (s.isEmpty()) return s;
+    s.replace(QStringLiteral("Um salvamento automático para este arquivo existe. Como desejas proceder?"),
+              QStringLiteral("Existe uma cópia automática mais recente deste arquivo. Como você quer continuar?"));
+    s.replace(QStringLiteral("Como desejas proceder?"),
+              QStringLiteral("Como você quer continuar?"));
+    s.replace(QStringLiteral("Aviso: se você descartar o salvamento automático agora, ele será removido."),
+              QStringLiteral("Se descartar agora, essa cópia será apagada."));
+    s.replace(QStringLiteral("Abrir o arquivo do salvamento automático"),
+              QStringLiteral("Abrir salvamento automático (mais recente)"));
+    s.replace(QStringLiteral("Descartar o salvamento automático, abrir o arquivo principal"),
+              QStringLiteral("Descartar cópia e abrir arquivo salvo"));
+    s.replace(QStringLiteral("Desejas "), QStringLiteral("Você quer "));
+    s.replace(QStringLiteral("desejas "), QStringLiteral("você quer "));
+    return s;
+}
+
+void dressKritaDialog(QDialog *dlg, KisMainWindow *mw)
+{
+    if (!dlg) return;
+    const NanquimTheme::Palette &tp = NanquimTheme::palette();
+    const QString selItemRule = QStringLiteral(
+        " QDialog QAbstractItemView { selection-background-color: %1; selection-color: %2; color: %2; }"
+        " QDialog QAbstractItemView::item:selected { background: %1; color: %2; border-left: 3px solid %3; }")
+        .arg(tp.accentTint.name(), tp.text.name(), NanquimTheme::layerSelectBarColor().name());
+
+    if (dlg->styleSheet().isEmpty() || dlg->property("nanquimDialogStyled").toBool()) {
+        dlg->setProperty("nanquimDialogStyled", true);
+        dlg->setStyleSheet(NanquimTheme::recolorStyle(QLatin1String(KRITA_DIALOG_STYLE)) + selItemRule);
+    }
+
+    QPalette pal = dlg->palette();
+    pal.setColor(QPalette::Window, tp.surface);
+    pal.setColor(QPalette::Base, tp.bg);
+    pal.setColor(QPalette::AlternateBase, tp.elevated);
+    pal.setColor(QPalette::Button, tp.elevated);
+    pal.setColor(QPalette::WindowText, tp.text);
+    pal.setColor(QPalette::Text, tp.text);
+    pal.setColor(QPalette::ButtonText, tp.text);
+    pal.setColor(QPalette::Highlight, NanquimTheme::layerSliderColor());
+    pal.setColor(QPalette::HighlightedText, tp.text);
+    dlg->setPalette(pal);
+    dlg->setAutoFillBackground(true);
+    dlg->setFont(NanquimTheme::uiFont());
+
+    // limpa textos PT-PT e tira sublinhados de atalho (&) dos botões no tablet
+    for (QLabel *lbl : dlg->findChildren<QLabel*>()) {
+        if (!lbl || lbl->text().isEmpty()) continue;
+        const QString cleaned = rewriteKritaDialogText(lbl->text());
+        if (cleaned != lbl->text()) lbl->setText(cleaned);
+    }
+    for (QAbstractButton *btn : dlg->findChildren<QAbstractButton*>()) {
+        if (!btn) continue;
+        QString txt = rewriteKritaDialogText(btn->text());
+        txt.remove(QLatin1Char('&'));
+        if (txt != btn->text()) btn->setText(txt);
+    }
+    for (QDialogButtonBox *box : dlg->findChildren<QDialogButtonBox*>()) {
+        if (!box) continue;
+        for (QAbstractButton *btn : box->buttons()) {
+            const QDialogButtonBox::ButtonRole role = box->buttonRole(btn);
+            if (role == QDialogButtonBox::AcceptRole || role == QDialogButtonBox::YesRole) {
+                btn->setObjectName(QStringLiteral("nqPrimary"));
+                btn->style()->unpolish(btn);
+                btn->style()->polish(btn);
+            }
+        }
+    }
+
+    // respiro interno e centralização segura dentro da janela do tablet
+    if (QLayout *lay = dlg->layout()) {
+        const QMargins m = lay->contentsMargins();
+        if (m.left() < 16 || m.top() < 16) lay->setContentsMargins(20, 18, 20, 18);
+    }
+    if (mw) {
+        if (OpeningVeil *veil = dynamic_cast<OpeningVeil*>(mw->findChild<QWidget*>(QStringLiteral("nanquimOpeningVeil")))) {
+            veil->fadeAndClose();
+        }
+        const int maxW = qMax(320, mw->width() - 48);
+        const int maxH = qMax(240, mw->height() - 48);
+        dlg->setMaximumSize(maxW, maxH);
+        dlg->adjustSize();
+        const QRect g = mw->geometry();
+        const int x = g.x() + qMax(16, (g.width() - dlg->width()) / 2);
+        const int y = g.y() + qMax(16, (g.height() - dlg->height()) / 2);
+        dlg->move(x, y);
+    }
+}
+
 class MessageStyler : public QObject
 {
 public:
@@ -480,8 +603,15 @@ protected:
         if (e->type() != QEvent::Polish && e->type() != QEvent::Show) return false;
         QWidget *w = qobject_cast<QWidget*>(obj);
         if (!w || !w->isWindow()) return false;
+        // folhas próprias do Nanquim e seletores nativos não entram aqui
+        if (w->objectName() == QLatin1String("nanquimSheet")) return false;
+        if (w->inherits("QFileDialog") || w->inherits("QColorDialog") || w->inherits("QFontDialog")) return false;
+
         const bool box = w->inherits("QMessageBox");
-        if (!box && !w->inherits("QInputDialog")) return false;
+        const bool input = w->inherits("QInputDialog");
+        QDialog *genericDlg = (!box && !input) ? qobject_cast<QDialog*>(w) : nullptr;
+        if (!box && !input && !genericDlg) return false;
+
         if (e->type() == QEvent::Polish) {
             if (w->property("nanquimStyled").toBool()) return false;
             w->setProperty("nanquimStyled", true);
@@ -490,7 +620,15 @@ protected:
                 w->setWindowFlags(w->windowFlags() | Qt::FramelessWindowHint);
             }
             w->setAttribute(Qt::WA_StyledBackground);
-            if (w->styleSheet().isEmpty()) w->setStyleSheet(NanquimTheme::recolorStyle(QLatin1String(MESSAGE_STYLE)));
+            w->setFont(NanquimTheme::uiFont());
+            if (genericDlg) {
+                if (w->styleSheet().isEmpty()) {
+                    w->setProperty("nanquimDialogStyled", true);
+                    w->setStyleSheet(NanquimTheme::recolorStyle(QLatin1String(KRITA_DIALOG_STYLE)));
+                }
+            } else if (w->styleSheet().isEmpty()) {
+                w->setStyleSheet(NanquimTheme::recolorStyle(QLatin1String(MESSAGE_STYLE)));
+            }
             return false;
         }
         if (w->property("nanquimDressed").toBool()) return false;
@@ -519,6 +657,9 @@ protected:
             const QString cancel = in->cancelButtonText().remove(QLatin1Char('&'));
             if (cancel.compare(QLatin1String("Cancel"), Qt::CaseInsensitive) == 0) in->setCancelButtonText(i18n("Cancelar"));
             if (in->labelText() == QLatin1String("Save As:")) in->setLabelText(i18n("Salvar como:"));
+        } else if (genericDlg) {
+            KisMainWindow *mw = qobject_cast<KisMainWindow*>(parent());
+            dressKritaDialog(genericDlg, mw);
         }
         return false;
     }

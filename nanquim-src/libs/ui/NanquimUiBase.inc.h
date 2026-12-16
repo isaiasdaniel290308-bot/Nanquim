@@ -174,6 +174,87 @@ QPixmap nqDeskTile(const QString &kind, qreal dpr)
     return pm;
 }
 
+// Barra que, no modo "Mesa flutuante", pinta o mesmo fundo e os mesmos pontos
+// da mesa alinhados à janela e desenha ilhas foscas arredondadas atrás dos
+// grupos de botões — sem mudar hierarquia, sem cobrir a página OpenGL e sem
+// nunca interferir em pop-ups, modo foco ou toques da S Pen.
+class NqDeskToolBar : public QToolBar
+{
+public:
+    using QToolBar::QToolBar;
+protected:
+    void paintEvent(QPaintEvent *e) override
+    {
+        if (!NanquimTheme::isFloatingLayout()) {
+            QToolBar::paintEvent(e);
+            return;
+        }
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing, true);
+        const QColor desk = NanquimTheme::deskColor();
+        p.fillRect(rect(), desk);
+        const QString kind = NanquimTheme::settings().desk;
+        if (kind != QLatin1String("liso")) {
+            const qreal dpr = devicePixelRatioF();
+            const int gen = NanquimTheme::state().generation;
+            if (m_tile.isNull() || m_gen != gen || m_kind != kind || !qFuzzyCompare(m_dpr, dpr)) {
+                m_tile = nqDeskTile(kind, dpr);
+                m_gen = gen;
+                m_kind = kind;
+                m_dpr = dpr;
+            }
+            const QPoint off = window() ? mapTo(window(), QPoint(0, 0)) : QPoint(0, 0);
+            p.drawTiledPixmap(rect(), m_tile, QPoint(off.x() % 24, off.y() % 24));
+        }
+
+        const NanquimTheme::Palette &tp = NanquimTheme::palette();
+        auto drawIsland = [&](const QRect &r, qreal radius) {
+            if (r.isEmpty() || r.width() < 12 || r.height() < 12) return;
+            const QRectF rf = QRectF(r).adjusted(0.5, 0.5, -0.5, -0.5);
+            p.setPen(QPen(tp.border2, 1.0));
+            p.setBrush(tp.surface);
+            p.drawRoundedRect(rf, radius, radius);
+        };
+
+        if (orientation() == Qt::Horizontal) {
+            QRect leftBox;
+            QRect rightBox;
+            bool pastPush = false;
+            const QList<QAction*> acts = actions();
+            for (QAction *a : acts) {
+                if (!a || !a->isVisible() || a->isSeparator()) continue;
+                QWidget *w = widgetForAction(a);
+                if (!w || !w->isVisible()) continue;
+                if (w->objectName() == QLatin1String("nanquimTopPush")) {
+                    pastPush = true;
+                    continue;
+                }
+                if (pastPush) rightBox = rightBox.isEmpty() ? w->geometry() : rightBox.united(w->geometry());
+                else leftBox = leftBox.isEmpty() ? w->geometry() : leftBox.united(w->geometry());
+            }
+            const QRect bounds = rect().adjusted(4, 2, -4, -2);
+            if (!leftBox.isEmpty())  drawIsland(leftBox.adjusted(-6, -3, 6, 3).intersected(bounds), 12.0);
+            if (!rightBox.isEmpty()) drawIsland(rightBox.adjusted(-6, -3, 6, 3).intersected(bounds), 12.0);
+        } else {
+            QRect railBox;
+            const QList<QAction*> acts = actions();
+            for (QAction *a : acts) {
+                if (!a || !a->isVisible() || a->isSeparator()) continue;
+                QWidget *w = widgetForAction(a);
+                if (!w || !w->isVisible() || w->objectName() == QLatin1String("nanquimRailSpacer")) continue;
+                railBox = railBox.isEmpty() ? w->geometry() : railBox.united(w->geometry());
+            }
+            const QRect bounds = rect().adjusted(4, 4, -4, -6);
+            if (!railBox.isEmpty()) drawIsland(railBox.adjusted(-3, -5, 3, 5).intersected(bounds), 14.0);
+        }
+    }
+private:
+    QPixmap m_tile;
+    QString m_kind;
+    int m_gen = -1;
+    qreal m_dpr = 0.0;
+};
+
 // Miniatura de uma opção de fundo (mesa com um pedaço de página)
 QPixmap nqDeskPreview(const QString &kind, int w, int h)
 {
