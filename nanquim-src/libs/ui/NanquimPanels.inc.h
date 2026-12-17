@@ -721,6 +721,48 @@ QWidget *buildLayerQuickBar(KisMainWindow *mw, QWidget *parent)
     });
     moreBtn->setMenu(moreMenu);
 
+    // Atualizar colorização: só aparece com uma máscara de colorização selecionada,
+    // então não pesa no painel o resto do tempo.
+    QToolButton *colorizeBtn = makeChip(i18n("Atualizar colorização"),
+                                        i18n("Aplica as cores da máscara de colorização selecionada"),
+                                        true);
+    colorizeBtn->setIcon(designIcon(Svg::MASK_COLORIZE, 18));
+    colorizeBtn->setIconSize(QSize(18, 18));
+    colorizeBtn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    colorizeBtn->setVisible(false);
+    QObject::connect(colorizeBtn, &QToolButton::clicked, mw, [mw]() {
+        if (QAction *t = act(mw, "KritaShape/KisToolLazyBrush")) t->trigger();
+        QPointer<KisMainWindow> g(mw);
+        QTimer::singleShot(180, mw, [g]() {
+            if (!g) return;
+            const QList<QAbstractButton*> buttons = g->findChildren<QAbstractButton*>();
+            for (QAbstractButton *b : buttons) {
+                const QString t = b->text().remove(QLatin1Char('&')).trimmed();
+                if (t == QLatin1String("Atualizar") || t == QLatin1String("Update")) {
+                    b->click();
+                    showToast(g, i18n("Colorização atualizada"));
+                    return;
+                }
+            }
+            showToast(g, i18n("Abra Opções da ferramenta e toque em Atualizar"));
+        });
+    });
+    QPointer<QToolButton> colorizeGuard(colorizeBtn);
+    QTimer *colorizeWatch = new QTimer(bar);
+    colorizeWatch->setInterval(400);
+    QObject::connect(colorizeWatch, &QTimer::timeout, bar, [mw, colorizeGuard, bar]() {
+        if (!colorizeGuard || !bar->isVisible()) return;
+        bool on = false;
+        if (KisViewManager *vm = mw->viewManager()) {
+            if (KisNodeManager *nm = vm->nodeManager()) {
+                KisNodeSP n = nm->activeNode();
+                on = n && n->inherits("KisColorizeMask");
+            }
+        }
+        if (colorizeGuard->isVisible() != on) colorizeGuard->setVisible(on);
+    });
+    colorizeWatch->start();
+
     // quatro colunas: a máscara de corte e o travar alfa ocupam duas, para o nome caber inteiro
     g->addWidget(addLayer, 0, 0);
     g->addWidget(maskBtn,  0, 1);
@@ -728,6 +770,7 @@ QWidget *buildLayerQuickBar(KisMainWindow *mw, QWidget *parent)
     g->addWidget(moreBtn,  0, 3);
     g->addWidget(clipBtn,  1, 0, 1, 2);
     g->addWidget(alphaBtn, 1, 2, 1, 2);
+    g->addWidget(colorizeBtn, 2, 0, 1, 4);
     for (int c = 0; c < 4; ++c) g->setColumnStretch(c, 1);
     g->setColumnStretch(0, 1);
     g->setColumnStretch(1, 1);
