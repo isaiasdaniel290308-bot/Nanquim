@@ -92,7 +92,7 @@ Pontos que podem engasgar, do mais provável para o menos provável:
 
 1. **Feito:** **Tokens no tema:** texto, estados, eixos, raios, alturas, fontes, espaçamentos e movimento em `NanquimTheme` e `NanquimUiBase`, sem mudança visual.
 2. **Feito:** **Medidor de quadros:** uma build só para medir.
-3. **Cor de destaque:** trocar os 36 destaques fixos (o `Cor::` passa a ler da paleta). Corrige um erro visível para quem troca a cor do app.
+3. **Cor de destaque (feito):** os 37 destaques fixos agora leem `NanquimTheme::palette()`; `Cor::AZUL` e `Cor::CIANO` saíram; o Estúdio 3D recebe a cor ao abrir; `testes/destaque.py` impede que um verdete escrito à mão volte.
 4. **Protótipo do padrão unificado** (cantos, alturas, fontes, espaçamento, durações) em algumas telas, para aprovação.
 5. **Aplicação por área,** uma build por vez: barras e painéis; pincéis; galeria e tela inicial; folhas (configurações, exportar, nova página); Estúdio e Cenário 3D.
 6. **Correções de fluidez** na ordem que o medidor mostrar.

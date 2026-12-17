@@ -188,11 +188,14 @@ void showFocusBarEditorSheet(KisMainWindow *mw)
     QScrollArea *scroll = new QScrollArea(d);
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setStyleSheet(QStringLiteral("QScrollArea { background: transparent; border: none; }"));
+    scroll->viewport()->setAutoFillBackground(false);
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     scroll->setProperty("nanquimSmooth", true);
     tuneSmoothScroller(KisKineticScroller::createPreconfiguredScroller(scroll));
 
     QWidget *listHost = new QWidget(scroll);
+    listHost->setAutoFillBackground(false);
     QVBoxLayout *listLay = new QVBoxLayout(listHost);
     listLay->setContentsMargins(2, 2, 8, 6);
     listLay->setSpacing(6);

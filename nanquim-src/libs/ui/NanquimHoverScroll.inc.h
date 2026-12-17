@@ -121,7 +121,7 @@ protected:
         g.setRenderHint(QPainter::Antialiasing);
         const QRectF box = QRectF(rect()).adjusted(1.0, 1.0, -1.0, -1.0);
         // superfície lisa sem degradê entre matizes (CORES.md): verdete claro ou coral
-        const QColor accent = m_coral ? Cor::CORAL : Cor::CIANO;
+        const QColor accent = m_coral ? Cor::CORAL : NanquimTheme::palette().accentLight;
         g.setBrush(QColor(accent.red(), accent.green(), accent.blue(), qRound(36 * m_level)));
         g.setPen(QPen(QColor(accent.red(), accent.green(), accent.blue(), qRound(165 * m_level)), 1.2));
         g.drawRoundedRect(box, m_radius, m_radius);
@@ -259,7 +259,7 @@ protected:
         g.setBrush(m_dot);
         g.drawEllipse(QPointF(box.left() + 10.0, box.center().y()), 3.0, 3.0);
 
-        g.setPen(Cor::TEXTO);
+        g.setPen(NanquimTheme::palette().text);
         g.setFont(font());
         const QRectF tr = box.adjusted(18.0, 0.0, -8.0, 0.0);
         g.drawText(tr, Qt::AlignVCenter | Qt::AlignLeft,
@@ -268,7 +268,7 @@ protected:
 private:
     QVariantAnimation *m_anim = nullptr;
     QString m_text;
-    QColor m_dot = Cor::CIANO;
+    QColor m_dot = NanquimTheme::palette().accentLight;
     QPoint m_targetPos;
     qreal m_t = 0.0;
     int m_slideX = 0;

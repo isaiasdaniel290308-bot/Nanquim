@@ -46,7 +46,7 @@ protected:
         g.drawEllipse(QPointF(64, 18), 10.0, 10.0);
         for (int j = 0; j < NanquimModel3d::JCount; ++j) {
             const QColor c = (j <= NanquimModel3d::JHead) ? QColor(0xf1, 0xed, 0xe4)
-                : (j < NanquimModel3d::JClavR ? QColor(0x6f, 0xbf, 0xad) : QColor(0xe6, 0xb4, 0x5a));
+                : (j < NanquimModel3d::JClavR ? NanquimTheme::palette().accentLight : QColor(0xe6, 0xb4, 0x5a));
             g.setPen(Qt::NoPen);
             g.setBrush(c);
             const bool sel = (j == selected);
@@ -117,6 +117,7 @@ void showModel3dStudioSheet(KisMainWindow *mw)
     // --- Coluna esquerda: Visor OpenGL ES + ângulos rápidos ---
     QVBoxLayout *leftCol = new QVBoxLayout();
     leftCol->setSpacing(8);
+    NanquimModel3d::accentColor() = NanquimTheme::palette().accent;
     NanquimModel3d::Model3dViewport *vp = new NanquimModel3d::Model3dViewport(d);
     // Botões flutuando sobre a tela 3D (irmãos do visor na mesma célula da grade)
     QWidget *vpStack = new QWidget(d);
@@ -215,10 +216,13 @@ void showModel3dStudioSheet(KisMainWindow *mw)
         QScrollArea *sa = new QScrollArea(tabs);
         sa->setWidgetResizable(true);
         sa->setFrameShape(QFrame::NoFrame);
+        sa->setStyleSheet(QStringLiteral("QScrollArea { background: transparent; border: none; }"));
+        sa->viewport()->setAutoFillBackground(false);
         sa->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         sa->setProperty("nanquimSmooth", true);
         tuneSmoothScroller(KisKineticScroller::createPreconfiguredScroller(sa));
         QWidget *host = new QWidget(sa);
+        host->setAutoFillBackground(false);
         outLay = new QVBoxLayout(host);
         outLay->setContentsMargins(2, 4, 8, 6);
         outLay->setSpacing(10);
@@ -607,9 +611,10 @@ void showModel3dStudioSheet(KisMainWindow *mw)
                 if (!pm.isNull()) tb->setIcon(QIcon(pm));
                 tb->setIconSize(QSize(92, 112));
                 tb->setFixedSize(104, 140);
-                tb->setStyleSheet(QStringLiteral("QToolButton { background: #24231f; border: 1px solid #4a4842; border-radius: 10px;"
+                tb->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral(
+                                                 "QToolButton { background: #24231f; border: 1px solid #4a4842; border-radius: 10px;"
                                                  " color: #d8d3c8; font-size: 11px; padding: 4px; }"
-                                                 "QToolButton:pressed { background: #2f4a43; }"));
+                                                 "QToolButton:pressed { background: #2f4a43; }")));
                 QObject::connect(tb, &QToolButton::clicked, savedHost, [vp, jsonPath, png, name, delMode, mwGuard, rebuildSaved, syncHandUiFn]() {
                     if (delMode->isChecked()) {
                         QFile::remove(jsonPath);

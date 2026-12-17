@@ -183,12 +183,12 @@ protected:
         g.setRenderHint(QPainter::Antialiasing);
         const QRectF r = QRectF(rect()).adjusted(1, 1, -1, -1);
         if (isChecked()) {
-            g.setPen(QPen(QColor(0x6f, 0xbf, 0xad), 2));
-            g.setBrush(QColor(0x3a, 0x39, 0x34));
+            g.setPen(QPen(NanquimTheme::palette().accentLight, 2));
+            g.setBrush(NanquimTheme::palette().surface2);
             g.drawRoundedRect(r.adjusted(1, 1, -1, -1), 12, 12);
         } else if (isDown()) {
             g.setPen(Qt::NoPen);
-            g.setBrush(QColor(0x3a, 0x39, 0x34));
+            g.setBrush(NanquimTheme::palette().surface2);
             g.drawRoundedRect(r, 12, 12);
         }
         if (!m_preset) return;
@@ -278,14 +278,14 @@ protected:
             g.restore();
         }
         if (node && !node->visible()) {
-            g.fillPath(clip, QColor(36, 35, 31, 150));
+            g.fillPath(clip, nqAlpha(NanquimTheme::palette().bg, 150));
         }
         g.setBrush(Qt::NoBrush);
         if (isChecked()) {
-            g.setPen(QPen(QColor(0x6f, 0xbf, 0xad), 2.5));
+            g.setPen(QPen(NanquimTheme::palette().accentLight, 2.5));
             g.drawRoundedRect(r.adjusted(-1.5, -1.5, 1.5, 1.5), 6, 6);
         } else {
-            g.setPen(QPen(QColor(0x4a, 0x48, 0x42), 1));
+            g.setPen(QPen(NanquimTheme::palette().line, 1));
             g.drawRoundedRect(r, 5, 5);
         }
     }
@@ -503,25 +503,74 @@ void setStudioVisible(KisMainWindow *mw, bool on)
 
 // as barras do Krita (abas dos documentos e barra de status): somem no estúdio
 // e também no modo foco para deixar a página 100% limpa de borda a borda
+QString hiddenTabBarStyle()
+{
+    return QStringLiteral(
+        "QTabBar { max-height: 0px; min-height: 0px; margin: 0px; padding: 0px; border: none; }"
+        "QTabBar::tab { height: 0px; max-height: 0px; min-height: 0px; margin: 0px; padding: 0px; border: none; }");
+}
+
+void collapseKritaTabBar(QTabBar *tabs, bool hidden)
+{
+    if (!tabs) return;
+    if (hidden) {
+        const QString zeroStyle = hiddenTabBarStyle();
+        if (tabs->minimumHeight() != 0) tabs->setMinimumHeight(0);
+        if (tabs->maximumHeight() != 0) tabs->setMaximumHeight(0);
+        if (tabs->styleSheet() != zeroStyle) tabs->setStyleSheet(zeroStyle);
+        if (tabs->isVisible()) tabs->hide();
+    } else {
+        if (tabs->maximumHeight() == 0) tabs->setMaximumHeight(QWIDGETSIZE_MAX);
+        if (tabs->styleSheet() == hiddenTabBarStyle()) tabs->setStyleSheet(QString());
+        if (!tabs->isVisible()) tabs->show();
+    }
+    if (QWidget *parent = tabs->parentWidget()) {
+        parent->updateGeometry();
+        QCoreApplication::postEvent(parent, new QEvent(QEvent::LayoutRequest));
+    }
+}
+
 void setKritaChromeHidden(KisMainWindow *mw, bool hidden)
 {
     if (!mw) return;
+    // No modo Tablet as abas de documento e a barra de status do Krita nunca
+    // aparecem: o título, o status de salvamento e a troca de página já estão
+    // na barra do topo e na tira de páginas. Só o modo Clássico mostra.
+    if (!isClassicMode()) hidden = true;
     mw->setProperty("nanquimHideChrome", hidden);
     QPointer<KisMainWindow> mwGuard(mw);
     auto watchAndSet = [mwGuard, hidden](QWidget *w) {
         if (!w) return;
+        const bool isTabBar = qobject_cast<QTabBar*>(w) != nullptr;
         if (!w->property("nanquimChromeWatched").toBool()) {
             w->setProperty("nanquimChromeWatched", true);
-            w->installEventFilter(new EventFn(w, [mwGuard](QObject *o, QEvent *e) {
-                if (e->type() == QEvent::Show && !isClassicMode() && mwGuard
+            w->installEventFilter(new EventFn(w, [mwGuard, isTabBar](QObject *o, QEvent *e) {
+                const QEvent::Type t = e->type();
+                const bool relevant = (t == QEvent::Show) || (isTabBar && t == QEvent::StyleChange);
+                if (relevant && !isClassicMode() && mwGuard
                         && (NANQUIM_ESTUDIO || mwGuard->property("nanquimHideChrome").toBool())) {
                     QPointer<QWidget> wg(static_cast<QWidget*>(o));
-                    QTimer::singleShot(0, wg.data(), [wg]() { if (wg) wg->hide(); });
+                    if (isTabBar) {
+                        QTabBar *tb = static_cast<QTabBar*>(o);
+                        if (tb->isVisible() || tb->maximumHeight() != 0 || tb->styleSheet() != hiddenTabBarStyle()) {
+                            QTimer::singleShot(0, wg.data(), [wg]() {
+                                if (QTabBar *b = qobject_cast<QTabBar*>(wg.data())) {
+                                    collapseKritaTabBar(b, true);
+                                }
+                            });
+                        }
+                    } else {
+                        QTimer::singleShot(0, wg.data(), [wg]() { if (wg) wg->hide(); });
+                    }
                 }
                 return false;
             }));
         }
-        w->setVisible(!hidden);
+        if (isTabBar) {
+            collapseKritaTabBar(static_cast<QTabBar*>(w), hidden);
+        } else {
+            w->setVisible(!hidden);
+        }
     };
     watchAndSet(mw->statusBar());
     if (QWidget *central = mw->centralWidget()) {

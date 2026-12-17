@@ -25,8 +25,8 @@ QPixmap renderSvg(const QString &svg, const QSize &logical)
     return QPixmap::fromImage(image);
 }
 
-// Marca NANQUIM: Chillax Bold (o CI baixa; se falhar, Montserrat Bold), engrossada
-// com um contorno de 0,045 em e letras um pouco mais juntas, como no design.
+// Marca Nanquim: Atkinson Hyperlegible Next ExtraBold (o CI baixa; se falhar,
+// Montserrat Bold), em caixa normal, com as letras um pouco mais juntas.
 QPixmap brandWordmark(int pixelSize, const QColor &color)
 {
     static QString s_family;
@@ -38,11 +38,11 @@ QPixmap brandWordmark(int pixelSize, const QColor &color)
     QFont f(s_family);
     f.setPixelSize(pixelSize);
     f.setWeight(QFont::Bold);
-    f.setLetterSpacing(QFont::PercentageSpacing, 98.5);
-    const QString text = QStringLiteral("NANQUIM");
+    f.setLetterSpacing(QFont::PercentageSpacing, 97.0);
+    const QString text = QStringLiteral("Nanquim");
     QPainterPath path;
     path.addText(0, 0, f, text);
-    const qreal stroke = 0.045 * pixelSize;
+    const qreal stroke = 0.012 * pixelSize;
     const QRectF box = path.boundingRect().adjusted(-stroke, -stroke, stroke, stroke);
     const qreal dpr = qApp->devicePixelRatio();
     QPixmap pm((box.size() * dpr).toSize() + QSize(2, 2));
@@ -61,10 +61,10 @@ QPixmap brandWordmark(int pixelSize, const QColor &color)
 const char *DROP_SVG =
     "<svg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'>"
     "<defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'>"
-    "<stop offset='0' stop-color='#2f7568'/><stop offset='1' stop-color='#6fbfad'/></linearGradient></defs>"
+    "<stop offset='0' stop-color='#d9dce0'/><stop offset='1' stop-color='#ffffff'/></linearGradient></defs>"
     "<path d='M22 5h20c4 8 11 16 11 25 0 12-13 22-21 30-8-8-21-18-21-30 0-9 7-17 11-25z' fill='url(#g)'/>"
-    "<path d='M32 36v22' stroke='#24231f' stroke-width='3.4' stroke-linecap='round'/>"
-    "<circle cx='32' cy='28' r='4.6' fill='#24231f'/></svg>";
+    "<path d='M32 36v22' stroke='#191c20' stroke-width='3.4' stroke-linecap='round'/>"
+    "<circle cx='32' cy='28' r='4.6' fill='#191c20'/></svg>";
 
 const char *GALLERY_STYLE =
     "QWidget#nanquimGallery, QWidget#nanquimHomePage, QWidget#nanquimChapterPage { background: #24231f; }"
@@ -285,7 +285,7 @@ public:
             const QRectF left(paper.left() + 8, cy - 18, 36, 36);
             const QRectF right(paper.right() - 44, cy - 18, 36, 36);
             g->setPen(Qt::NoPen);
-            g->setBrush(QColor(36, 35, 31, 220));
+            g->setBrush(nqAlpha(NanquimTheme::palette().bg, 220));
             g->drawEllipse(left);
             g->drawEllipse(right);
             g->setPen(QPen(C_ACCENT, 2.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
@@ -300,7 +300,7 @@ public:
             const QString num = QString::number(index.row() + 1).rightJustified(2, QLatin1Char('0'));
             const QRectF pill(paper.left() + 6, paper.top() + 6, QFontMetrics(nf).horizontalAdvance(num) + 14, 22);
             g->setPen(Qt::NoPen);
-            g->setBrush(QColor(36, 35, 31, 230));
+            g->setBrush(nqAlpha(NanquimTheme::palette().bg, 230));
             g->drawRoundedRect(pill, 11, 11);
             g->setFont(nf);
             g->setPen(C_TEXT);
@@ -309,7 +309,7 @@ public:
         const QVariant stage = index.data(Qt::UserRole + 60);
         if (stage.isValid() && chapterView) {
             const int s = stage.toInt();
-            const QColor dot = s == 2 ? QColor(0x5e, 0xc9, 0x8c) : s == 1 ? QColor(0x6f, 0xbf, 0xad) : QColor(0xe6, 0xb4, 0x5a);
+            const QColor dot = s == 2 ? QColor(0x5e, 0xc9, 0x8c) : s == 1 ? NanquimTheme::palette().accentLight : QColor(0xe6, 0xb4, 0x5a);
             const QString label = s == 2 ? i18n("Pronta") : s == 1 ? i18n("Arte-final") : i18n("Rascunho");
             QFont sf = option.font;
             sf.setPixelSize(11);
@@ -317,13 +317,13 @@ public:
             const int pw = QFontMetrics(sf).horizontalAdvance(label) + 28;
             const QRectF pill(paper.left() + 8, paper.bottom() - 30, pw, 22);
             g->setPen(QPen(QColor(dot.red(), dot.green(), dot.blue(), 110), 1));
-            g->setBrush(QColor(46, 45, 41, 232));
+            g->setBrush(nqAlpha(NanquimTheme::palette().surface, 232));
             g->drawRoundedRect(pill, 11, 11);
             g->setPen(Qt::NoPen);
             g->setBrush(dot);
             g->drawEllipse(QPointF(pill.left() + 11, pill.center().y()), 4, 4);
             g->setFont(sf);
-            g->setPen(QColor(0xee, 0xea, 0xe0));
+            g->setPen(NanquimTheme::palette().text);
             g->drawText(pill.adjusted(20, 0, -6, 0), Qt::AlignVCenter | Qt::AlignLeft, label);
         }
         if (option.widget && option.widget->property("nanquimRemoveMode").toBool()) {
@@ -352,7 +352,7 @@ public:
                 f.setPixelSize(11);
                 f.setWeight(QFont::Normal);
                 g->setFont(f);
-                g->setPen(QColor(0xa8, 0xa3, 0x98));
+                g->setPen(NanquimTheme::palette().textMuted);
                 const QRect subRect(r.left(), nameRect.bottom() + 2, r.width(), 16);
                 g->drawText(subRect, Qt::AlignLeft | Qt::AlignVCenter,
                             QFontMetrics(f).elidedText(sub, Qt::ElideRight, subRect.width()));
@@ -391,8 +391,8 @@ protected:
         const QRectF r = QRectF(rect()).adjusted(1, 1, -1, -1);
         const bool on = isChecked();
         const bool down = isDown();
-        g.setPen(QPen(on || down ? C_ACCENT : QColor(0x4a, 0x48, 0x42), on ? 2 : 1));
-        g.setBrush(on ? QColor(0x2a, 0x3d, 0x38) : down ? QColor(0x34, 0x33, 0x2e) : QColor(0x34, 0x33, 0x2e));
+        g.setPen(QPen(on || down ? C_ACCENT : NanquimTheme::palette().line, on ? 2 : 1));
+        g.setBrush(on ? NanquimTheme::palette().accentTint : down ? NanquimTheme::palette().elevated : NanquimTheme::palette().elevated);
         g.drawRoundedRect(r, 15, 15);
 
         QFont nf = font();
@@ -422,7 +422,7 @@ protected:
         g.setPen(C_TEXT);
         g.drawText(nameRect, al | Qt::AlignVCenter, QFontMetrics(nf).elidedText(m_name, Qt::ElideRight, int(nameRect.width())));
         g.setFont(df);
-        g.setPen(QColor(0xa8, 0xa3, 0x98));
+        g.setPen(NanquimTheme::palette().textMuted);
         g.drawText(detRect, al | Qt::AlignVCenter, QFontMetrics(df).elidedText(m_detail, Qt::ElideRight, int(detRect.width())));
     }
 private:
@@ -447,15 +447,15 @@ protected:
         g.setRenderHint(QPainter::Antialiasing);
         const QRectF r = QRectF(rect()).adjusted(1, 1, -1, -1);
         QLinearGradient grad(r.topLeft(), r.bottomRight());
-        grad.setColorAt(0, isDown() ? QColor(0x37, 0x7f, 0x71) : C_ACCENT);
-        grad.setColorAt(1, isDown() ? QColor(0x5a, 0xa8, 0x98) : QColor(0x6f, 0xbf, 0xad));
+        grad.setColorAt(0, isDown() ? NanquimTheme::palette().accentDark : C_ACCENT);
+        grad.setColorAt(1, isDown() ? NanquimTheme::mixColor(NanquimTheme::palette().accent, NanquimTheme::palette().accentLight, 0.5) : NanquimTheme::palette().accentLight);
         g.setPen(Qt::NoPen);
         g.setBrush(grad);
         g.drawRoundedRect(r, 16, 16);
         const QPointF c(r.left() + 18 + 26, r.top() + 18 + 26);
         g.setBrush(QColor(255, 255, 255, 235));
         g.drawEllipse(c, 26, 26);
-        g.setPen(QPen(QColor(0x2f, 0x75, 0x68), 3, Qt::SolidLine, Qt::RoundCap));
+        g.setPen(QPen(NanquimTheme::palette().accentDark, 3, Qt::SolidLine, Qt::RoundCap));
         g.drawLine(c + QPointF(-10, 0), c + QPointF(10, 0));
         g.drawLine(c + QPointF(0, -10), c + QPointF(0, 10));
         QFont f = font();
@@ -490,13 +490,13 @@ protected:
         const QFontMetrics fm(f);
         struct Item { QColor c; QString t; };
         const QList<Item> items = {{QColor(0x5e, 0xc9, 0x8c), i18n("%1 prontas", m_ready)},
-                                   {QColor(0x6f, 0xbf, 0xad), i18n("%1 arte-final", m_ink)},
+                                   {NanquimTheme::palette().accentLight, i18n("%1 arte-final", m_ink)},
                                    {QColor(0xe6, 0xb4, 0x5a), i18n("%1 rascunho", m_draft)}};
         int legendW = 0;
         for (const Item &it : items) legendW += 18 + fm.horizontalAdvance(it.t) + 16;
         const QRectF bar(0, height() / 2 - 4, qMax(80, width() - legendW - 8), 8);
         g.setPen(Qt::NoPen);
-        g.setBrush(QColor(0x34, 0x33, 0x2e));
+        g.setBrush(NanquimTheme::palette().elevated);
         g.drawRoundedRect(bar, 4, 4);
         const int total = m_ready + m_ink + m_draft;
         if (total > 0) {
@@ -507,11 +507,11 @@ protected:
             const qreal rw = bar.width() * m_ready / total;
             const qreal iw = bar.width() * m_ink / total;
             QLinearGradient grad(bar.topLeft(), bar.topRight());
-            grad.setColorAt(0, QColor(0x3e, 0x8e, 0x7e));
+            grad.setColorAt(0, NanquimTheme::palette().accent);
             grad.setColorAt(1, QColor(0x5e, 0xc9, 0x8c));
             g.setBrush(grad);
             g.drawRect(QRectF(bar.left(), bar.top(), rw, bar.height()));
-            g.setBrush(QColor(0x6f, 0xbf, 0xad));
+            g.setBrush(NanquimTheme::palette().accentLight);
             g.drawRect(QRectF(bar.left() + rw, bar.top(), iw, bar.height()));
             g.restore();
         }
@@ -549,14 +549,14 @@ protected:
     {
         QPainter g(this);
         g.setRenderHint(QPainter::SmoothPixmapTransform);
-        g.fillRect(rect(), QColor(0x24, 0x23, 0x1f));
+        g.fillRect(rect(), NanquimTheme::palette().bg);
         g.drawPixmap(0, 0, m_home);
         const qreal veil = qBound(0.0, m_t * 1.5, 1.0);
         g.setOpacity(veil);
         g.setClipRegion(QRegion(rect()) - QRegion(m_grid));
         g.drawPixmap(0, 0, m_chapter);
         g.setClipping(false);
-        g.fillRect(m_grid, QColor(0x24, 0x23, 0x1f));
+        g.fillRect(m_grid, NanquimTheme::palette().bg);
         const qreal dpr = m_chapter.devicePixelRatio();
         const QEasingCurve ease(QEasingCurve::OutCubic);
         for (int i = m_cells.size() - 1; i >= 0; --i) {

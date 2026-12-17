@@ -13,23 +13,26 @@ void applyNanquimTheme(KisMainWindow *mw)
     if (!mw) return;
     const NanquimTheme::Palette &tp = NanquimTheme::palette();
 
-    // Paleta global do app e dicas (acompanha a intensidade de cor)
+    // Paleta global do app e dicas (acompanha o tema sem vazar texto escuro ou verde)
     if (qApp) {
         QPalette appPal = qApp->palette();
         appPal.setColor(QPalette::Window, tp.bg);
         appPal.setColor(QPalette::Base, tp.surface);
         appPal.setColor(QPalette::AlternateBase, tp.elevated);
         appPal.setColor(QPalette::Button, tp.elevated);
-        appPal.setColor(QPalette::Highlight, tp.accentTint);
-        appPal.setColor(QPalette::HighlightedText, QColor(0xee, 0xea, 0xe0));
+        appPal.setColor(QPalette::WindowText, tp.text);
+        appPal.setColor(QPalette::Text, tp.text);
+        appPal.setColor(QPalette::ButtonText, tp.text);
+        appPal.setColor(QPalette::Highlight, NanquimTheme::layerSliderColor());
+        appPal.setColor(QPalette::HighlightedText, tp.text);
         appPal.setColor(QPalette::Link, tp.accentLight);
         qApp->setPalette(appPal);
 
         QPalette tip = QToolTip::palette();
         tip.setColor(QPalette::ToolTipBase, tp.surface);
-        tip.setColor(QPalette::ToolTipText, QColor(0xee, 0xea, 0xe0));
+        tip.setColor(QPalette::ToolTipText, tp.text);
         tip.setColor(QPalette::Window, tp.surface);
-        tip.setColor(QPalette::WindowText, QColor(0xee, 0xea, 0xe0));
+        tip.setColor(QPalette::WindowText, tp.text);
         QToolTip::setPalette(tip);
     }
     {
@@ -38,19 +41,24 @@ void applyNanquimTheme(KisMainWindow *mw)
         winPal.setColor(QPalette::Base, tp.surface);
         winPal.setColor(QPalette::AlternateBase, tp.elevated);
         winPal.setColor(QPalette::Button, tp.elevated);
-        winPal.setColor(QPalette::Highlight, tp.accentTint);
+        winPal.setColor(QPalette::WindowText, tp.text);
+        winPal.setColor(QPalette::Text, tp.text);
+        winPal.setColor(QPalette::ButtonText, tp.text);
+        winPal.setColor(QPalette::Highlight, NanquimTheme::layerSliderColor());
+        winPal.setColor(QPalette::HighlightedText, tp.text);
         mw->setPalette(winPal);
     }
+    NanquimTheme::applyAppFont();
 
-    // Barra do topo (preserva safe top inset)
+    // Barra do topo (preserva safe top inset e alterna Barra fixa / Mesa flutuante)
     if (QToolBar *top = mw->findChild<QToolBar*>(TOP_ID)) {
         const int inset = top->property("nanquimInset").toInt();
-        top->setStyleSheet(NanquimTheme::recolorStyle(QLatin1String(TOP_STYLE))
-                           + QStringLiteral("QToolBar#nanquimTop { padding-top: %1px; }").arg(4 + inset)
-                           + NanquimTheme::panelTextureRule(QStringLiteral("QToolBar#nanquimTop")));
+        top->setStyleSheet(topBarStyle(inset));
+        top->update();
     }
     if (QToolBar *nav = mw->findChild<QToolBar*>(NAV_ID)) {
         nav->setStyleSheet(navStyle());
+        nav->update();
     }
     if (QToolButton *tab = mw->findChild<QToolButton*>(QStringLiteral("nanquimExpandTab"))) {
         tab->setStyleSheet(expandTabStyle());
@@ -123,9 +131,12 @@ void populateCustomizePage(QWidget *pageWidget, QVBoxLayout *pageLayout, QDialog
     QScrollArea *scroll = new QScrollArea(pageWidget);
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setStyleSheet(QStringLiteral("QScrollArea { background: transparent; border: none; }"));
+    scroll->viewport()->setAutoFillBackground(false);
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     KisKineticScroller::createPreconfiguredScroller(scroll);
     QWidget *body = new QWidget(scroll);
+    body->setAutoFillBackground(false);
     QVBoxLayout *l = new QVBoxLayout(body);
     l->setContentsMargins(0, 4, 10, 12);
     l->setSpacing(12);
@@ -139,12 +150,25 @@ void populateCustomizePage(QWidget *pageWidget, QVBoxLayout *pageLayout, QDialog
     debounce->setSingleShot(true);
     debounce->setInterval(45);
 
-    auto commitNow = [cur, mwGuard, dlgGuard, navGuard]() {
+    auto baseBtns = std::make_shared<QList<QPushButton*>>();
+    auto styleBaseBtn = [](QPushButton *b) {
+        b->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral(
+            "QPushButton { text-align: left; padding: 0 12px; border: 1px solid #4a4842; border-radius: 10px;"
+            "  background: #34332e; color: #eeeae0; font-weight: 600; }"
+            "QPushButton:checked { border: 2px solid #3e8e7e; background: #2a3d38; }")));
+    };
+
+    auto commitNow = [cur, mwGuard, dlgGuard, navGuard, baseBtns, styleBaseBtn]() {
+        const NanquimTheme::Palette before = NanquimTheme::palette();
         NanquimTheme::saveAndRebuild(*cur);
+        nqRecolorLive(before, NanquimTheme::palette());
         if (mwGuard) applyNanquimTheme(mwGuard);
+        if (mwGuard) applyDeskColor(mwGuard);
+        if (mwGuard) syncDeskDecoration(mwGuard);
         if (dlgGuard) {
             dlgGuard->setStyleSheet(NanquimTheme::recolorStyle(QLatin1String(SHEET_STYLE))
                                     + NanquimTheme::panelTextureRule(QStringLiteral("QDialog#nanquimSheet")));
+            dlgGuard->setFont(NanquimTheme::uiFont());
         }
         if (navGuard) {
             navGuard->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral(
@@ -152,9 +176,157 @@ void populateCustomizePage(QWidget *pageWidget, QVBoxLayout *pageLayout, QDialog
                 "QPushButton { text-align: left; border: none; background: transparent; color: #cfcabf; font-weight: 500; border-radius: 10px; }"
                 "QPushButton:checked { background: #2a3d38; color: #cde9e1; }")));
         }
+        for (QPushButton *b : *baseBtns) {
+            if (b) styleBaseBtn(b);
+        }
     };
     QObject::connect(debounce, &QTimer::timeout, d, commitNow);
     auto scheduleCommit = [debounce]() { debounce->start(); };
+
+    // --- 0. Base: nanquim, sumi-ê, preto ou grafite ---
+    l->addWidget(nqLabel(i18n("Base"), "nqSmall", body));
+    {
+        QGridLayout *baseGrid = new QGridLayout();
+        baseGrid->setSpacing(8);
+        struct BaseOpt { const char *id; const char *name; const char *bar; const char *desk; };
+        const BaseOpt bases[] = {
+            {"nanquim", "Nanquim", "#181b1f", "#111316"},
+            {"sumie",   "Sumi-ê",  "#1a1816", "#131210"},
+            {"preto",   "Preto",   "#141414", "#0e0e0e"},
+            {"grafite", "Grafite", "#24231f", "#1b1a17"},
+        };
+        for (int i = 0; i < 4; ++i) {
+            const BaseOpt &o = bases[i];
+            QPushButton *b = nqButton(i18n(o.name), body);
+            b->setCheckable(true);
+            b->setChecked(cur->base == QLatin1String(o.id));
+            b->setMinimumHeight(52);
+            b->setIcon(QIcon(nqBasePreview(QColor(QLatin1String(o.bar)), QColor(QLatin1String(o.desk)), 44, 30)));
+            b->setIconSize(QSize(44, 30));
+            styleBaseBtn(b);
+            const QString id = QLatin1String(o.id);
+            QObject::connect(b, &QPushButton::clicked, d, [cur, id, baseBtns, commitNow]() {
+                cur->base = id;
+                for (QPushButton *x : *baseBtns) {
+                    QSignalBlocker blk(x);
+                    x->setChecked(x->property("nqBase").toString() == id);
+                }
+                commitNow();
+            });
+            b->setProperty("nqBase", id);
+            baseGrid->addWidget(b, i / 2, i % 2);
+            baseBtns->append(b);
+        }
+        l->addLayout(baseGrid);
+        l->addWidget(nqLabel(i18n("Nanquim usa só grafite e papel. Sumi-ê usa carvão quente, papel marfim e carimbo vermelho só na camada ativa e alertas."), "nqSmall", body, true));
+    }
+    l->addWidget(nqDivider(body));
+
+    // --- 0.5 Estilo das barras: barra fixa ou mesa flutuante ---
+    l->addWidget(nqLabel(i18n("Estilo das barras"), "nqSmall", body));
+    QButtonGroup *layoutGroup = new QButtonGroup(body);
+    {
+        QHBoxLayout *layRow = new QHBoxLayout();
+        layRow->setSpacing(8);
+        const QStringList layIds = {QStringLiteral("barra"), QStringLiteral("flutuante")};
+        const QStringList layNames = {i18n("Barra fixa"), i18n("Mesa flutuante")};
+        for (int i = 0; i < layIds.size(); ++i) {
+            QPushButton *b = nqChip(layNames[i], body, layoutGroup, i);
+            b->setChecked(cur->layoutMode == layIds[i]);
+            layRow->addWidget(b, 1);
+        }
+        l->addLayout(layRow);
+        l->addWidget(nqLabel(i18n("Mesa flutuante agrupa os controles em ilhas sobre o fundo pontilhado sem cobrir a página."), "nqSmall", body, true));
+        QObject::connect(layoutGroup, &QButtonGroup::idClicked, d, [cur, layIds, commitNow](int id) {
+            if (id < 0 || id >= layIds.size()) return;
+            cur->layoutMode = layIds[id];
+            commitNow();
+        });
+    }
+    l->addWidget(nqDivider(body));
+
+    // --- 0.6 Fonte da interface (embutidas + importar .ttf/.otf do tablet) ---
+    l->addWidget(nqLabel(i18n("Fonte da interface"), "nqSmall", body));
+    QButtonGroup *fontGroup = new QButtonGroup(body);
+    QButtonGroup *fontSizeGroup = new QButtonGroup(body);
+    {
+        NanquimTheme::registerBundledFonts();
+        QGridLayout *fontGrid = new QGridLayout();
+        fontGrid->setSpacing(8);
+        struct FontOpt { const char *id; const char *name; };
+        const FontOpt opts[] = {
+            {"atkinson",   "Atkinson"},
+            {"plex",       "IBM Plex Sans"},
+            {"bricolage",  "Bricolage"},
+            {"montserrat", "Montserrat"},
+        };
+        const QStringList fontIds = {
+            QStringLiteral("atkinson"), QStringLiteral("plex"),
+            QStringLiteral("bricolage"), QStringLiteral("montserrat"),
+            QStringLiteral("custom")
+        };
+        for (int i = 0; i < 4; ++i) {
+            QPushButton *b = nqChip(QString::fromUtf8(opts[i].name), body, fontGroup, i);
+            b->setChecked(cur->fontId == QLatin1String(opts[i].id));
+            b->setEnabled(NanquimTheme::hasFontOption(QLatin1String(opts[i].id)));
+            fontGrid->addWidget(b, i / 2, i % 2);
+        }
+        l->addLayout(fontGrid);
+
+        QHBoxLayout *customRow = new QHBoxLayout();
+        customRow->setSpacing(8);
+        QPushButton *customChip = nqChip(i18n("Fonte própria"), body, fontGroup, 4);
+        customChip->setChecked(cur->fontId == QLatin1String("custom"));
+        customChip->setVisible(NanquimTheme::hasFontOption(QStringLiteral("custom")));
+        QPushButton *importFontBtn = nqButton(i18n("Escolher fonte (.ttf / .otf)…"), body);
+        importFontBtn->setMinimumHeight(40);
+        customRow->addWidget(customChip, 0);
+        customRow->addWidget(importFontBtn, 1);
+        l->addLayout(customRow);
+
+        QObject::connect(fontGroup, &QButtonGroup::idClicked, d, [cur, fontIds, commitNow](int id) {
+            if (id < 0 || id >= fontIds.size()) return;
+            cur->fontId = fontIds[id];
+            commitNow();
+        });
+        QObject::connect(importFontBtn, &QPushButton::clicked, d, [cur, mwGuard, customChip, commitNow]() {
+            if (!mwGuard) return;
+            KoFileDialog dlg(mwGuard, KoFileDialog::OpenFile, QStringLiteral("NanquimCustomFont"));
+            dlg.setCaption(i18n("Escolher fonte (.ttf ou .otf)"));
+#ifndef Q_OS_ANDROID
+            dlg.setNameFilter(i18n("Fontes (*.ttf *.otf)"));
+#endif
+            const QString chosen = dlg.filename();
+            if (chosen.isEmpty()) return;
+            const QString saved = NanquimTheme::importCustomFont(chosen);
+            if (saved.isEmpty()) {
+                showToast(mwGuard, i18n("Não consegui abrir essa fonte. Use um arquivo .ttf ou .otf."));
+                return;
+            }
+            cur->customFontPath = saved;
+            cur->fontId = QStringLiteral("custom");
+            customChip->setVisible(true);
+            customChip->setChecked(true);
+            commitNow();
+            showToast(mwGuard, i18n("Fonte aplicada em todo o app"));
+        });
+
+        l->addWidget(nqLabel(i18n("Tamanho da letra"), "nqSmall", body));
+        QHBoxLayout *szRow = new QHBoxLayout();
+        szRow->setSpacing(8);
+        const QStringList szNames = {i18n("Compacta"), i18n("Padrão"), i18n("Grande")};
+        for (int i = 0; i < 3; ++i) {
+            QPushButton *b = nqChip(szNames[i], body, fontSizeGroup, i);
+            b->setChecked(cur->fontSize == i);
+            szRow->addWidget(b, 1);
+        }
+        l->addLayout(szRow);
+        QObject::connect(fontSizeGroup, &QButtonGroup::idClicked, d, [cur, commitNow](int id) {
+            cur->fontSize = qBound(0, id, 2);
+            commitNow();
+        });
+    }
+    l->addWidget(nqDivider(body));
 
     // --- 1. Combinações prontas ---
     l->addWidget(nqLabel(i18n("Combinações prontas"), "nqSmall", body));
@@ -256,124 +428,25 @@ void populateCustomizePage(QWidget *pageWidget, QVBoxLayout *pageLayout, QDialog
     syncColorControls();
     l->addWidget(nqDivider(body));
 
-    // --- 3. Textura dos painéis ---
-    l->addWidget(nqLabel(i18n("Textura dos painéis"), "nqSmall", body));
-    const QStringList texIds = {
-        QStringLiteral("perspectiva"), QStringLiteral("nenhuma"), QStringLiteral("pontos"),
-        QStringLiteral("favo"), QStringLiteral("reticula"), QStringLiteral("hachura"), QStringLiteral("grao")
-    };
-    const QStringList texNames = {
-        i18n("Retícula em perspectiva"), i18n("Nenhuma"), i18n("Pontos"),
-        i18n("Favo"), i18n("Retícula"), i18n("Hachura"), i18n("Grão")
-    };
-    QGridLayout *texGrid = new QGridLayout();
-    texGrid->setSpacing(8);
-    QButtonGroup *texGroup = new QButtonGroup(body);
-    for (int i = 0; i < texIds.size(); ++i) {
-        QPushButton *b = nqChip(texNames[i], body, texGroup, i);
-        b->setChecked(cur->texture == texIds[i]);
-        texGrid->addWidget(b, i / 3, i % 3);
+    // --- 3. Fundo em volta da página ---
+    l->addWidget(nqLabel(i18n("Fundo em volta da página"), "nqSmall", body));
+    const QStringList deskIds = {QStringLiteral("pontos"), QStringLiteral("liso"), QStringLiteral("grade")};
+    const QStringList deskNames = {i18n("Pontos"), i18n("Liso"), i18n("Grade")};
+    QHBoxLayout *deskRow = new QHBoxLayout();
+    deskRow->setSpacing(8);
+    QButtonGroup *deskGroup = new QButtonGroup(body);
+    for (int i = 0; i < deskIds.size(); ++i) {
+        QPushButton *b = nqChip(deskNames[i], body, deskGroup, i);
+        b->setIcon(QIcon(nqDeskPreview(deskIds[i], 40, 28)));
+        b->setIconSize(QSize(40, 28));
+        b->setChecked(cur->desk == deskIds[i]);
+        deskRow->addWidget(b, 1);
     }
-    l->addLayout(texGrid);
-    QObject::connect(texGroup, &QButtonGroup::idClicked, d, [cur, texIds, commitNow](int id) {
-        if (id < 0 || id >= texIds.size()) return;
-        cur->texture = texIds[id];
-        commitNow();
-    });
-
-    QLabel *texFLbl = nqLabel(i18n("Força da textura: %1%", cur->textureStrength), "nqSmall", body);
-    QSlider *texFSlider = new QSlider(Qt::Horizontal, body);
-    texFSlider->setRange(0, 100);
-    texFSlider->setValue(cur->textureStrength);
-    l->addWidget(texFLbl);
-    l->addWidget(texFSlider);
-    QObject::connect(texFSlider, &QSlider::valueChanged, d, [cur, texFLbl, scheduleCommit](int v) {
-        cur->textureStrength = v;
-        texFLbl->setText(i18n("Força da textura: %1%", v));
-        scheduleCommit();
-    });
-    l->addWidget(nqDivider(body));
-
-    // --- 4. Imagem no painel de camadas ---
-    l->addWidget(nqLabel(i18n("Imagem no painel de camadas"), "nqSmall", body));
-    const QStringList imgIds = {
-        QStringLiteral("canto"), QStringLiteral("inteira"), QStringLiteral("xadrez"), QStringLiteral("nenhuma")
-    };
-    const QStringList imgNames = {
-        i18n("Canto suave"), i18n("Imagem inteira"), i18n("Xadrez"), i18n("Nenhuma")
-    };
-    QGridLayout *imgGrid = new QGridLayout();
-    imgGrid->setSpacing(8);
-    QButtonGroup *imgGroup = new QButtonGroup(body);
-    for (int i = 0; i < imgIds.size(); ++i) {
-        QPushButton *b = nqChip(imgNames[i], body, imgGroup, i);
-        b->setChecked(cur->panelArtMode == imgIds[i]);
-        imgGrid->addWidget(b, i / 2, i % 2);
-    }
-    l->addLayout(imgGrid);
-    QObject::connect(imgGroup, &QButtonGroup::idClicked, d, [cur, imgIds, commitNow](int id) {
-        if (id < 0 || id >= imgIds.size()) return;
-        cur->panelArtMode = imgIds[id];
-        commitNow();
-    });
-
-    QHBoxLayout *uploadRow = new QHBoxLayout();
-    uploadRow->setSpacing(8);
-    QPushButton *pickImg = nqButton(NanquimTheme::hasCustomArt() ? i18n("Trocar imagem (PNG/JPG)")
-                                                                 : i18n("Enviar imagem (PNG/JPG)"), body);
-    QPushButton *clearImg = nqButton(i18n("Usar padrão"), body, "nqGhost");
-    clearImg->setVisible(NanquimTheme::hasCustomArt());
-    uploadRow->addWidget(pickImg, 1);
-    uploadRow->addWidget(clearImg);
-    l->addLayout(uploadRow);
-
-    QObject::connect(pickImg, &QPushButton::clicked, d, [mwGuard, cur, pickImg, clearImg, imgGroup, commitNow]() {
-        if (!mwGuard) return;
-        KoFileDialog dialog(mwGuard, KoFileDialog::OpenFile, QStringLiteral("NanquimThemeArt"));
-        dialog.setCaption(i18n("Escolher imagem para o painel de camadas"));
-#ifndef Q_OS_ANDROID
-        dialog.setNameFilter(i18n("Imagens (*.png *.jpg *.jpeg *.webp)"));
-#endif
-        const QString chosen = dialog.filename();
-        if (chosen.isEmpty()) return;
-        const QString local = localCopyOf(chosen);
-        if (NanquimTheme::installCustomArt(local)) {
-            if (cur->panelArtMode == QLatin1String("nenhuma") || cur->panelArtMode == QLatin1String("xadrez")) {
-                cur->panelArtMode = QStringLiteral("canto");
-                if (QAbstractButton *b = imgGroup->button(0)) b->setChecked(true);
-            }
-            pickImg->setText(i18n("Trocar imagem (PNG/JPG)"));
-            clearImg->setVisible(true);
-            commitNow();
-            showToast(mwGuard, i18n("Imagem aplicada no painel de camadas"));
-        } else {
-            showToast(mwGuard, i18n("Não foi possível abrir essa imagem"));
-        }
-    });
-    QObject::connect(clearImg, &QPushButton::clicked, d, [pickImg, clearImg, commitNow]() {
-        NanquimTheme::removeCustomArt();
-        pickImg->setText(i18n("Enviar imagem (PNG/JPG)"));
-        clearImg->setVisible(false);
-        commitNow();
-    });
-
-    QLabel *imgOpLbl = nqLabel(i18n("Opacidade da imagem: %1%", cur->panelArtOpacity), "nqSmall", body);
-    QSlider *imgOpSlider = new QSlider(Qt::Horizontal, body);
-    imgOpSlider->setRange(0, 100);
-    imgOpSlider->setValue(cur->panelArtOpacity);
-    l->addWidget(imgOpLbl);
-    l->addWidget(imgOpSlider);
-    QObject::connect(imgOpSlider, &QSlider::valueChanged, d, [cur, imgOpLbl, scheduleCommit](int v) {
-        cur->panelArtOpacity = v;
-        imgOpLbl->setText(i18n("Opacidade da imagem: %1%", v));
-        scheduleCommit();
-    });
-
-    QCheckBox *tintBox = new QCheckBox(i18n("Tingir imagem com a cor do tema"), body);
-    tintBox->setChecked(cur->panelArtTint);
-    l->addWidget(tintBox);
-    QObject::connect(tintBox, &QCheckBox::toggled, d, [cur, commitNow](bool on) {
-        cur->panelArtTint = on;
+    l->addLayout(deskRow);
+    l->addWidget(nqLabel(i18n("Só aparece fora da página, nunca em cima do desenho."), "nqSmall", body));
+    QObject::connect(deskGroup, &QButtonGroup::idClicked, d, [cur, deskIds, commitNow](int id) {
+        if (id < 0 || id >= deskIds.size()) return;
+        cur->desk = deskIds[id];
         commitNow();
     });
 
@@ -381,20 +454,17 @@ void populateCustomizePage(QWidget *pageWidget, QVBoxLayout *pageLayout, QDialog
     QPushButton *resetBtn = nqButton(i18n("Restaurar padrão"), body);
     l->addWidget(resetBtn, 0, Qt::AlignLeft);
     QObject::connect(resetBtn, &QPushButton::clicked, d,
-                     [cur, mwGuard, syncColorControls, texGroup, texFSlider, texFLbl,
-                      imgGroup, imgOpSlider, imgOpLbl, tintBox, pickImg, clearImg, commitNow]() {
-        NanquimTheme::removeCustomArt();
+                     [cur, mwGuard, syncColorControls, baseBtns, layoutGroup, fontGroup, fontSizeGroup, deskGroup, commitNow]() {
         *cur = NanquimTheme::Settings();
         syncColorControls();
-        if (QAbstractButton *b = texGroup->button(0)) b->setChecked(true);
-        { QSignalBlocker s(texFSlider); texFSlider->setValue(cur->textureStrength); }
-        texFLbl->setText(i18n("Força da textura: %1%", cur->textureStrength));
-        if (QAbstractButton *b = imgGroup->button(0)) b->setChecked(true);
-        { QSignalBlocker s(imgOpSlider); imgOpSlider->setValue(cur->panelArtOpacity); }
-        imgOpLbl->setText(i18n("Opacidade da imagem: %1%", cur->panelArtOpacity));
-        { QSignalBlocker s(tintBox); tintBox->setChecked(cur->panelArtTint); }
-        pickImg->setText(i18n("Enviar imagem (PNG/JPG)"));
-        clearImg->setVisible(false);
+        for (QPushButton *x : *baseBtns) {
+            QSignalBlocker blk(x);
+            x->setChecked(x->property("nqBase").toString() == cur->base);
+        }
+        if (QAbstractButton *b = layoutGroup->button(0)) b->setChecked(true);
+        if (QAbstractButton *b = fontGroup->button(0)) b->setChecked(true);
+        if (QAbstractButton *b = fontSizeGroup->button(1)) b->setChecked(true);
+        if (QAbstractButton *b = deskGroup->button(0)) b->setChecked(true);
         commitNow();
         if (mwGuard) showToast(mwGuard, i18n("Aparência restaurada para o padrão"));
     });
@@ -465,7 +535,7 @@ void showAnimMeterSheet(KisMainWindow *mw)
         if (mwGuard) showToast(mwGuard, i18n("Relatório copiado"));
     });
     QObject::connect(clear, &QPushButton::clicked, d, [txt]() {
-        nqAnimLog().clear();
+        nqClearMeasurements();
         txt->setPlainText(nqAnimReport());
     });
     d->show();

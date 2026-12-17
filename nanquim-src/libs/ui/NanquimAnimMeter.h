@@ -124,6 +124,33 @@ inline void nqTrackAnimation(QVariantAnimation *a, const QString &name)
 }
 
 // Relatório em texto (para colar numa conversa ou num issue), pior primeiro
+// Tempos de abertura (app e páginas), medidos só com o medidor ligado, para
+// otimizar com números e não no chute
+struct NqTiming {
+    QString name;
+    int ms = 0;
+};
+
+inline QVector<NqTiming> &nqTimingLog()
+{
+    static QVector<NqTiming> v;
+    return v;
+}
+
+inline void nqLogTiming(const QString &name, qint64 ms)
+{
+    if (!nqAnimMeterOn()) return;
+    QVector<NqTiming> &v = nqTimingLog();
+    v.push_back({name, int(qMin<qint64>(ms, 3600000))});
+    if (v.size() > 60) v.remove(0);
+}
+
+inline void nqClearMeasurements()
+{
+    nqAnimLog().clear();
+    nqTimingLog().clear();
+}
+
 inline QString nqAnimReport()
 {
     struct Agg { int n = 0; qint64 ms = 0, frames = 0, gaps = 0, slow = 0; int worstGap = 0; int planned = 0; };
@@ -161,6 +188,12 @@ inline QString nqAnimReport()
                   .arg(g.planned).arg(g.n ? int(g.ms / g.n) : 0);
     }
     if (rows.isEmpty()) out += QStringLiteral("(nenhuma animação medida ainda)\n");
+    if (!nqTimingLog().isEmpty()) {
+        out += QStringLiteral("\nTempos de abertura\n");
+        for (const NqTiming &t : nqTimingLog()) {
+            out += t.name + QStringLiteral(" | %1 ms\n").arg(t.ms);
+        }
+    }
     return out;
 }
 

@@ -204,11 +204,13 @@ void showComicHubSheet(KisMainWindow *mw)
 
     const QString secStyle = QStringLiteral("color: %1; font-size: 13px; font-weight: 700; background: transparent;")
                              .arg(tp.accentLight.name());
-    const QString cardStyle = NanquimTheme::recolorStyle(QStringLiteral(
-        "QPushButton#nqHubCard { background: #34332e; border: 1px solid #4a4842; border-radius: 10px; text-align: left; }"
-        "QPushButton#nqHubCard:pressed { background: #253d37; border-color: #3e8e7e; }"
-        "QPushButton#nqHubCard:checked { background: #2a3d38; border: 2px solid #3e8e7e; }"
-        "QPushButton#nqHubCard:disabled { background: #24231f; border-color: #3a3934; }"));
+    const QString cardStyle = QStringLiteral(
+        "QPushButton#nqHubCard { background: %1; border: 1px solid %2; border-radius: 10px; text-align: left; }"
+        "QPushButton#nqHubCard:pressed { background: %3; border-color: %4; }"
+        "QPushButton#nqHubCard:checked { background: %3; border: 2px solid %4; }"
+        "QPushButton#nqHubCard:disabled { background: %5; border-color: %6; }")
+        .arg(tp.elevated.name(), tp.line.name(), tp.accentTint.name(),
+             tp.accent.name(), tp.bg.name(), tp.surface2.name());
 
     struct HubCard {
         const char *icon;
@@ -224,10 +226,13 @@ void showComicHubSheet(KisMainWindow *mw)
         QScrollArea *scroll = new QScrollArea(stack);
         scroll->setWidgetResizable(true);
         scroll->setFrameShape(QFrame::NoFrame);
+        scroll->setStyleSheet(QStringLiteral("QScrollArea { background: transparent; border: none; }"));
+        scroll->viewport()->setAutoFillBackground(false);
         scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         scroll->setProperty("nanquimSmooth", true);
         tuneSmoothScroller(KisKineticScroller::createPreconfiguredScroller(scroll));
         QWidget *host = new QWidget(scroll);
+        host->setAutoFillBackground(false);
         QVBoxLayout *hl = new QVBoxLayout(host);
         hl->setContentsMargins(0, 4, 8, 8);
         hl->setSpacing(8);
@@ -271,10 +276,10 @@ void showComicHubSheet(KisMainWindow *mw)
             tx->setSpacing(2);
             QLabel *t = nqLabel(c.title, "nqItem", card, true);
             t->setAttribute(Qt::WA_TransparentForMouseEvents);
-            t->setStyleSheet(QStringLiteral("background: transparent; color: #eeeae0; font-size: 14px; font-weight: 700;"));
+            t->setStyleSheet(QStringLiteral("background: transparent; color: %1; font-size: 14px; font-weight: 700;").arg(tp.text.name()));
             QLabel *inf = nqLabel(card->isEnabled() ? c.info : i18n("Abra uma página para usar."), "nqSmall", card, true);
             inf->setAttribute(Qt::WA_TransparentForMouseEvents);
-            inf->setStyleSheet(QStringLiteral("background: transparent; color: #a8a398; font-size: 12px;"));
+            inf->setStyleSheet(QStringLiteral("background: transparent; color: %1; font-size: 12px;").arg(tp.textMuted.name()));
             tx->addWidget(t);
             tx->addWidget(inf);
             cl->addLayout(tx, 1);
@@ -1096,14 +1101,14 @@ protected:
         if (m_showCenter) {
             const QPointF c(box.left() + m_center.x() * box.width(),
                             box.top() + m_center.y() * box.height());
-            g.setPen(QPen(QColor(0x2f, 0x75, 0x68), 2.0));
-            g.setBrush(QColor(0x6f, 0xbf, 0xad, 180));
+            g.setPen(QPen(NanquimTheme::palette().accentDark, 2.0));
+            g.setBrush(nqAlpha(NanquimTheme::palette().accentLight, 180));
             g.drawEllipse(c, 6.0, 6.0);
             g.drawLine(c + QPointF(-11, 0), c + QPointF(11, 0));
             g.drawLine(c + QPointF(0, -11), c + QPointF(0, 11));
         }
         g.restore();
-        g.setPen(QPen(QColor(0x52, 0x4f, 0x48), 1.0));
+        g.setPen(QPen(NanquimTheme::palette().border2, 1.0));
         g.setBrush(Qt::NoBrush);
         g.drawRoundedRect(box, 12.0, 12.0);
     }

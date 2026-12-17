@@ -184,15 +184,16 @@ static QVector<FocusBarItemSpec> focusBarCatalog()
         {"move",        "Mover",                        Svg::MOVE,      "KritaTransform/KisToolMove",          true},
         {"rect",        "Seleção retangular",           Svg::SELECT,    "KisToolSelectRectangular",            true},
         {"lasso",       "Laço (seleção livre)",         Svg::LASSO,     "KisToolSelectOutline",                true},
-        {"wand",        "Varinha mágica",               Svg::STAR,      "KisToolSelectContiguous",             true},
+        {"polylasso",   "Laço poligonal",               Svg::POLY_LASSO, "KisToolSelectPolygonal",             true},
+        {"wand",        "Varinha mágica",               Svg::WAND,      "KisToolSelectContiguous",             true},
         {"bucket",      "Lata de tinta",                Svg::BUCKET,    "KritaFill/KisToolFill",               true},
         {"picker",      "Conta-gotas",                  Svg::PICKER,    "KritaSelected/KisToolColorSampler",   true},
         {"transform",   "Transformar / Liquidificar",   Svg::TRANSFORM, "KisToolTransform",                    true},
-        {"line",        "Linha reta",                   Svg::DRAFT,     "KritaShape/KisToolLine",              true},
-        {"shape",       "Retângulo",                    Svg::OUTLINE,   "KritaShape/KisToolRectangle",         true},
-        {"ellipse",     "Elipse",                       Svg::TONE,      "KritaShape/KisToolEllipse",           true},
-        {"gradient",    "Degradê",                      Svg::SPEED,     "KritaFill/KisToolGradient",           true},
-        {"crop",        "Recortar página",              Svg::SLICE,     "KisToolCrop",                         true},
+        {"line",        "Linha reta",                   Svg::LINE,      "KritaShape/KisToolLine",              true},
+        {"shape",       "Retângulo",                    Svg::RECT,      "KritaShape/KisToolRectangle",         true},
+        {"ellipse",     "Elipse",                       Svg::ELLIPSE,   "KritaShape/KisToolEllipse",           true},
+        {"gradient",    "Degradê",                      Svg::GRADIENT,  "KritaFill/KisToolGradient",           true},
+        {"crop",        "Recortar página",              Svg::CROP,      "KisToolCrop",                         true},
         {"hub",         "Central de Quadrinhos",        Svg::HUB,       nullptr,                               false},
         {"snap",        "Ímã nas réguas (Snap)",        Svg::MAGNET,    "toggle_assistant",                    true},
         {"subview",     "Janela de Referência",         Svg::REFERENCE, nullptr,                               true},
@@ -211,6 +212,7 @@ static QStringList defaultFocusBarIds()
         QStringLiteral("move"),
         QStringLiteral("rect"),
         QStringLiteral("lasso"),
+        QStringLiteral("polylasso"),
         QStringLiteral("bucket"),
         QStringLiteral("picker"),
         QStringLiteral("transform"),
@@ -224,8 +226,19 @@ static QStringList defaultFocusBarIds()
 static QStringList loadFocusBarIds()
 {
     const KConfigGroup cfg = KSharedConfig::openConfig()->group(QStringLiteral("Nanquim"));
-    const QStringList saved = cfg.readEntry("focusBarItems", QStringList());
+    QStringList saved = cfg.readEntry("focusBarItems", QStringList());
     if (saved.isEmpty()) return defaultFocusBarIds();
+    // laço poligonal entrou depois: quem já tinha a barra montada ganha ele
+    // logo depois do laço, uma vez só (se tirar depois, não volta)
+    if (!cfg.readEntry("focusBarPolyLassoV1", false)) {
+        KConfigGroup w = KSharedConfig::openConfig()->group(QStringLiteral("Nanquim"));
+        if (!saved.contains(QStringLiteral("polylasso"))) {
+            const int at = saved.indexOf(QStringLiteral("lasso"));
+            saved.insert(at >= 0 ? at + 1 : qMin(3, saved.size()), QStringLiteral("polylasso"));
+            w.writeEntry("focusBarItems", saved);
+        }
+        w.writeEntry("focusBarPolyLassoV1", true);
+    }
     const QVector<FocusBarItemSpec> cat = focusBarCatalog();
     QStringList valid;
     for (const QString &id : saved) {

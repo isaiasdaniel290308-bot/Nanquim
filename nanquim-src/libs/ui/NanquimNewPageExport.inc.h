@@ -56,10 +56,10 @@ void showChapterSheet(KisMainWindow *mw, const QString &chapterId, std::function
     const bool editing = !chapterId.isEmpty();
     const ChapterStore::Chapter existing = ChapterStore::instance()->chapter(chapterId);
     QDialog *d = makeSheet(mw, 720);
-    d->setStyleSheet(d->styleSheet() + QStringLiteral(
+    d->setStyleSheet(d->styleSheet() + NanquimTheme::recolorStyle(QStringLiteral(
         "QFrame#nqSideArt { background: #2e2d29; border: none; border-right: 1px solid #4a4842;"
         "  border-top-left-radius: 18px; border-bottom-left-radius: 18px; }"
-        "QLineEdit#nqNameField { min-height: 46px; font-size: 16px; border: 1.5px solid #3e8e7e; background: #24231f; }"));
+        "QLineEdit#nqNameField { min-height: 46px; font-size: 16px; border: 1.5px solid #3e8e7e; background: #24231f; }")));
     QHBoxLayout *root = new QHBoxLayout(d);
     root->setContentsMargins(1, 1, 1, 1);
     root->setSpacing(0);

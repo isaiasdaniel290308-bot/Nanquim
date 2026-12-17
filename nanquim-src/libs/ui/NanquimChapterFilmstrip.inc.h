@@ -20,15 +20,15 @@ void toggleFilmstripDrawer(KisMainWindow *mw)
     if (!drawer) {
         drawer = new QFrame(mw);
         drawer->setObjectName(FILMSTRIP_ID);
-        drawer->setStyleSheet(QStringLiteral(
+        drawer->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral(
             "QFrame#nanquimFilmstripDrawer { background: rgba(46, 45, 41, 0.97);"
             "  border-top: 1px solid #5a574f; border-left: 1px solid #3d3c37;"
             "  border-right: 1px solid #3d3c37; border-bottom: 1px solid #292824;"
             "  border-radius: 16px; }"
             "QPushButton.nanquimStripPage { background: #34332e; border: 1px solid #4a4842;"
             "  border-radius: 10px; color: #eeeae0; font-size: 11px; font-weight: 600; padding: 6px 10px; }"
-            "QPushButton.nanquimStripPage:checked { background: rgba(62, 142, 126, 0.22);"
-            "  border: 1px solid #3e8e7e; color: #ffffff; }"));
+            "QPushButton.nanquimStripPage:checked { background: #2a3d38;"
+            "  border: 1px solid #3e8e7e; color: #eeeae0; }")));
         QVBoxLayout *v = new QVBoxLayout(drawer);
         v->setContentsMargins(14, 10, 14, 12);
         v->setSpacing(8);
@@ -137,17 +137,19 @@ void toggleFilmstripDrawer(KisMainWindow *mw)
             btn->setChecked(pagePath == curPath);
             btn->setFixedSize(144, 46);
             if (pagePath == curPath) {
+                const NanquimTheme::Palette &tp = NanquimTheme::palette();
                 btn->setStyleSheet(QStringLiteral(
-                    "QPushButton { background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 rgba(62,142,126,0.32), stop:1 rgba(111,191,173,0.22));"
-                    " border: 1px solid #6fbfad; border-radius: 10px; color: #ffffff; font-size: 11px; font-weight: 700; padding: 6px 10px; }"));
+                    "QPushButton { background: %1; border: 1.5px solid %2; border-radius: 10px;"
+                    " color: %3; font-size: 11px; font-weight: 700; padding: 6px 10px; }")
+                    .arg(tp.accentTint.name(), tp.accent.name(), tp.text.name()));
             } else if (st == 2) {
-                btn->setStyleSheet(QStringLiteral(
+                btn->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral(
                     "QPushButton { background: #34332e; border: 1px solid rgba(94,201,140,0.45); border-radius: 10px;"
-                    " color: #b8f2d0; font-size: 11px; font-weight: 600; padding: 6px 10px; }"));
+                    " color: #b8f2d0; font-size: 11px; font-weight: 600; padding: 6px 10px; }")));
             } else if (st == 1) {
-                btn->setStyleSheet(QStringLiteral(
+                btn->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral(
                     "QPushButton { background: #34332e; border: 1px solid rgba(111,191,173,0.42); border-radius: 10px;"
-                    " color: #cde9e1; font-size: 11px; font-weight: 600; padding: 6px 10px; }"));
+                    " color: #cde9e1; font-size: 11px; font-weight: 600; padding: 6px 10px; }")));
             }
             QObject::connect(btn, &QPushButton::clicked, mw, [mw, drawer, pagePath, curPath]() {
                 drawer->hide();
@@ -186,15 +188,18 @@ void toggleFilmstripDrawer(KisMainWindow *mw)
     slide->start(QAbstractAnimation::DeleteWhenStopped);
 }
 
+void showWelcome(KisMainWindow *mw, bool startAtGuide);
+void insertImageAsLayer(KisMainWindow *mw);
+void setFlyoutVisible(KisMainWindow *mw, bool visible);
+
 void buildTopBar(KisMainWindow *mw)
 {
-    QToolBar *top = new QToolBar(i18n("Barra do Nanquim"), mw);
+    QToolBar *top = new NqDeskToolBar(i18n("Barra do Nanquim"), mw);
     top->setObjectName(TOP_ID);
     top->setMovable(false);
     top->setFloatable(false);
     top->setContextMenuPolicy(Qt::PreventContextMenu);
-    top->setStyleSheet(NanquimTheme::recolorStyle(QLatin1String(TOP_STYLE))
-                       + NanquimTheme::panelTextureRule(QStringLiteral("QToolBar#nanquimTop")));
+    top->setStyleSheet(topBarStyle(0));
     top->setIconSize(QSize(22, 22));
     mw->addToolBar(Qt::TopToolBarArea, top);
 
@@ -215,65 +220,248 @@ void buildTopBar(KisMainWindow *mw)
     QObject::connect(back, &QToolButton::clicked, mw, [mw]() { mw->showWelcomeScreen(false); });
     top->addWidget(back);
 
-    // título e informações do desenho
-    QToolButton *titleBox = new QToolButton(top);
-    titleBox->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    // título da página e, embaixo, se ela está salva (protótipo final: o
+    // usuário sabe sem abrir nada que pode continuar desenhando enquanto salva)
+    // o QToolButton mede só o próprio texto (vazio) e ignorava o título e o
+    // status dentro dele: a caixa ficava estreita e mostrava "he'" e "S"
+    class NqTitleBox : public QToolButton
+    {
+    public:
+        using QToolButton::QToolButton;
+        QSize sizeHint() const override
+        {
+            const QSize s = layout() ? layout()->sizeHint() : QToolButton::sizeHint();
+            return QSize(qBound(120, s.width(), 280), qMax(s.height(), 44));
+        }
+        QSize minimumSizeHint() const override
+        {
+            const QSize s = sizeHint();
+            return QSize(qMin(s.width(), 120), s.height());
+        }
+    };
+    QToolButton *titleBox = new NqTitleBox(top);
+    titleBox->setObjectName(QStringLiteral("nanquimTitleBox"));
+    titleBox->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Preferred);
     titleBox->setAutoRaise(true);
     titleBox->setFocusPolicy(Qt::NoFocus);
+    titleBox->setToolTip(i18n("Páginas do capítulo"));
     QVBoxLayout *tl = new QVBoxLayout(titleBox);
     tl->setContentsMargins(8, 0, 8, 0);
-    tl->setSpacing(0);
-    QLabel *title = new QLabel(QStringLiteral("NANQUIM"), titleBox);
+    tl->setSpacing(1);
+    QLabel *title = new QLabel(QStringLiteral("Nanquim"), titleBox);
     title->setObjectName(QStringLiteral("nanquimTitle"));
     title->setAttribute(Qt::WA_TransparentForMouseEvents, true);
-    QLabel *info = new QLabel(titleBox);
+    QWidget *statusRow = new QWidget(titleBox);
+    statusRow->setAttribute(Qt::WA_TransparentForMouseEvents, true);
+    QHBoxLayout *sl = new QHBoxLayout(statusRow);
+    sl->setContentsMargins(0, 0, 0, 0);
+    sl->setSpacing(6);
+    QFrame *saveDot = new QFrame(statusRow);
+    saveDot->setObjectName(QStringLiteral("nanquimSaveDot"));
+    saveDot->setFixedSize(7, 7);
+    QLabel *info = new QLabel(statusRow);
     info->setObjectName(QStringLiteral("nanquimInfo"));
-    info->setAttribute(Qt::WA_TransparentForMouseEvents, true);
+    sl->addWidget(saveDot, 0, Qt::AlignVCenter);
+    sl->addWidget(info, 1);
+    title->setMinimumWidth(1);
+    info->setMinimumWidth(1);
+    statusRow->setMinimumWidth(1);
     tl->addWidget(title);
-    tl->addWidget(info);
+    tl->addWidget(statusRow);
     QObject::connect(titleBox, &QToolButton::clicked, mw, [mw]() { toggleFilmstripDrawer(mw); });
     top->addWidget(titleBox);
 
+    // a hora do último salvamento, guardada por documento
+    QPointer<KisDocument> *watchedDoc = new QPointer<KisDocument>();
+    QTime *savedAt = new QTime();
+    QObject::connect(top, &QObject::destroyed, [watchedDoc, savedAt]() { delete watchedDoc; delete savedAt; });
+
     QTimer *titleTimer = new QTimer(top);
     titleTimer->setInterval(800);
-    QObject::connect(titleTimer, &QTimer::timeout, top, [mw, title, info]() {
+    QObject::connect(titleTimer, &QTimer::timeout, top, [mw, top, title, info, saveDot, watchedDoc, savedAt]() {
         KisView *view = mw->activeView();
         if (!view || !view->document() || !view->image() || mw->centralWidget() == nullptr) {
             return;
         }
-        QString name = view->document()->caption().trimmed();
-        if (name.endsWith(QLatin1String(".kra"), Qt::CaseInsensitive)) {
-            name.chop(4);
+        KisDocument *doc = view->document();
+        if (watchedDoc->data() != doc) {
+            *watchedDoc = doc;
+            *savedAt = QTime();
+            QObject::connect(doc, &KisDocument::sigSavingFinished, saveDot, [savedAt](const QString &) {
+                *savedAt = QTime::currentTime();
+            });
         }
-        const QString details = QStringLiteral("%1 × %2").arg(view->image()->width()).arg(view->image()->height());
+        // "he's coming.kra (10)" vira "he's coming (10)": a extensão some
+        // mesmo quando o Krita põe o número da página depois dela
+        QString name = doc->caption().trimmed();
+        name.remove(QRegularExpression(QStringLiteral("\\.kra(?=\\s|$)"), QRegularExpression::CaseInsensitiveOption));
+        // salvando: âmbar, e o texto diz que dá para continuar; com alterações:
+        // cinza; salvo: a cor de destaque
+        QString details;
+        QString state;
+        if (doc->isSaving()) {
+            details = i18n("Salvando, pode continuar desenhando");
+            state = QStringLiteral("salvando");
+        } else if (doc->isModified()) {
+            details = i18n("Alterações ainda não salvas");
+            state = QStringLiteral("alterado");
+        } else {
+            details = savedAt->isValid()
+                ? i18n("Salvo às %1", QLocale().toString(*savedAt, QLocale::ShortFormat))
+                : i18n("Salvo");
+            state = QStringLiteral("salvo");
+        }
+        bool resized = false;
         if (title->text() != name) {
             title->setText(name);
+            resized = true;
         }
         if (info->text() != details) {
             info->setText(details);
+            resized = true;
+        }
+        if (resized) {
+            // a ajuda fica logo depois do texto, sem buraco quando ele encolhe
+            if (QWidget *box = title->parentWidget()) box->updateGeometry();
+            top->update();
+        }
+        if (saveDot->property("estado").toString() != state) {
+            saveDot->setProperty("estado", state);
+            saveDot->style()->unpolish(saveDot);
+            saveDot->style()->polish(saveDot);
         }
     });
     titleTimer->start();
 
-    // desfazer e refazer ficam no dock do polegar, junto da barra de ferramentas
-    top->addSeparator();
+    // ajuda: o guia rápido (o mesmo da primeira abertura)
+    {
+        static const char *SVG_HELP = "<circle cx='12' cy='12' r='9'/><path d='M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.7'/><path d='M12 17h.01'/>";
+        QToolButton *help = iconButton(top, i18n("Ajuda e guia rápido"), designIcon(SVG_HELP, 20));
+        help->setObjectName(QStringLiteral("nanquimHelpButton"));
+        help->setProperty(NEEDS_CANVAS, true);
+        QObject::connect(help, &QToolButton::clicked, mw, [mw]() { showWelcome(mw, true); });
+        top->addWidget(help);
+    }
 
-    // pincéis: janela no estilo do protótipo (o editor do Krita abre por "Ajustes do pincel")
-    QToolButton *brushButton = iconButton(top, i18n("Pincéis"), designIcon(Svg::PEN), true);
+    // o resto vai para a direita
+    QWidget *push = new QWidget(top);
+    push->setObjectName(QStringLiteral("nanquimTopPush"));
+    push->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    push->setAttribute(Qt::WA_TransparentForMouseEvents, true);
+    top->addWidget(push);
+
+    // pincel atual: miniatura e nome. Com outra ferramenta (ou a borracha)
+    // ativa, o primeiro toque volta para o pincel; com o pincel já ativo, o
+    // toque abre a lista de pincéis (como Procreate e Fresco)
+    KoToolManager *toolManager = KoToolManager::instance();
+    QAction *brushTool = act(mw, "KritaShape/KisToolBrush");
+    QAction *erase = act(mw, "erase_action");
+    QToolButton *brushButton = new QToolButton(top);
     brushButton->setObjectName(QStringLiteral("nanquimBrushButton"));
+    brushButton->setToolTip(i18n("Pincel atual. Toque de novo para ver todos os pincéis"));
+    brushButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    brushButton->setIconSize(QSize(30, 30));
+    brushButton->setCheckable(true);
+    brushButton->setAutoRaise(true);
+    brushButton->setFocusPolicy(Qt::NoFocus);
     brushButton->setProperty(NEEDS_CANVAS, true);
-    QObject::connect(brushButton, &QToolButton::clicked, mw, [mw]() {
+    brushButton->setText(i18n("Pincel"));
+    brushButton->setIcon(designIcon(Svg::PEN));
+    QObject::connect(brushButton, &QToolButton::clicked, mw, [mw, brushTool, erase, toolManager]() {
+        const bool onBrush = toolManager->activeToolId() == QLatin1String("KritaShape/KisToolBrush")
+                             && !(erase && erase->isChecked());
+        if (!onBrush) {
+            if (brushTool) brushTool->trigger();
+            if (erase && erase->isChecked()) erase->trigger();
+            if (QFrame *panel = mw->findChild<QFrame*>(BRUSH_PANEL_ID)) {
+                if (panel->isVisible()) setBrushPanelVisible(mw, false);
+            }
+            return;
+        }
         QFrame *panel = mw->findChild<QFrame*>(BRUSH_PANEL_ID);
         setBrushPanelVisible(mw, !(panel && panel->isVisible()));
     });
     top->addWidget(brushButton);
+    auto refreshBrush = [mw, brushButton]() {
+        KisViewManager *vm = mw->viewManager();
+        KisPaintOpPresetSP cur = vm && vm->canvasResourceProvider() ? vm->canvasResourceProvider()->currentPreset() : KisPaintOpPresetSP();
+        if (!cur) return;
+        const QString name = cur->name().replace(QLatin1Char('_'), QLatin1Char(' '));
+        const QString shown = brushButton->fontMetrics().elidedText(name, Qt::ElideRight, 120);
+        if (brushButton->text() != shown) brushButton->setText(shown);
+        const QImage thumb = brushThumb(cur);
+        if (!thumb.isNull()) {
+            // a miniatura do pincel num quadradinho de papel, como na lista
+            const int side = 30;
+            const qreal dpr = brushButton->devicePixelRatioF();
+            QPixmap pm(qRound(side * dpr), qRound(side * dpr));
+            pm.setDevicePixelRatio(dpr);
+            pm.fill(Qt::transparent);
+            QPainter g(&pm);
+            g.setRenderHint(QPainter::Antialiasing, true);
+            g.setRenderHint(QPainter::SmoothPixmapTransform, true);
+            QPainterPath clip;
+            clip.addRoundedRect(QRectF(0, 0, side, side), 6, 6);
+            g.setClipPath(clip);
+            g.fillRect(QRectF(0, 0, side, side), NanquimTheme::palette().paper);
+            g.drawImage(QRectF(0, 0, side, side), thumb);
+            g.end();
+            brushButton->setIcon(QIcon(pm));
+        }
+    };
+    if (KoCanvasResourceProvider *r = resources(mw)) {
+        QObject::connect(r, &KoCanvasResourceProvider::canvasResourceChanged, brushButton,
+                         [refreshBrush](int key, const QVariant &) {
+            if (key == KoCanvasResource::CurrentPaintOpPreset) refreshBrush();
+        });
+    }
+    QTimer::singleShot(0, brushButton, refreshBrush);
 
-    // painéis
+    // borracha, seleção e as outras ferramentas ficam na coluna da esquerda
+    QToolButton *eraserButton = nullptr;
+    QToolButton *selectButton = nullptr;
+
+    // marca o que está ativo, inclusive quando muda por atalho ou pelo Krita
+    auto syncTools = [toolManager, erase, brushButton, eraserButton, selectButton]() {
+        const QString active = toolManager->activeToolId();
+        const bool erasing = erase && erase->isChecked();
+        const bool onBrush = active == QLatin1String("KritaShape/KisToolBrush");
+        brushButton->setChecked(onBrush && !erasing);
+        if (eraserButton) eraserButton->setChecked(onBrush && erasing);
+        if (selectButton) selectButton->setChecked(active.startsWith(QLatin1String("KisToolSelect")));
+    };
+    QObject::connect(toolManager, &KoToolManager::changedTool, top, [syncTools](KoCanvasController *) { syncTools(); });
+    if (erase) {
+        QObject::connect(erase, &QAction::toggled, top, [syncTools](bool) { syncTools(); });
+    }
+    QTimer::singleShot(0, top, syncTools);
+    // o toque marca o botão na hora (é checkable); logo depois a marca volta a
+    // seguir a ferramenta de verdade, para nunca ficarem dois marcados
+    Q_FOREACH (QToolButton *b, QList<QToolButton*>({brushButton, eraserButton, selectButton})) {
+        if (!b) continue;
+        QObject::connect(b, &QToolButton::clicked, top, [top, syncTools]() {
+            QTimer::singleShot(0, top, syncTools);
+            QTimer::singleShot(150, top, syncTools);
+        });
+    }
+
+    top->addSeparator();
+
+    // Central de Quadrinhos (retícula, requadros, webtoon, pincéis…) e balões
+    QToolButton *hubBtn = iconButton(top, i18n("Quadrinhos e réguas"), designIcon(Svg::HUB));
+    hubBtn->setProperty(NEEDS_CANVAS, true);
+    QObject::connect(hubBtn, &QToolButton::clicked, mw, [mw]() { showComicHubSheet(mw); });
+    top->addWidget(hubBtn);
+    addBalloonButton(mw, top);
+
+    top->addSeparator();
+
+    // camadas e cor, no fim da barra (a cor é a própria cor de frente)
     struct Panel { const char *tip; const char *svg; QStringList ids; };
     const QList<Panel> panels = {
-        {"Cor", nullptr, {QStringLiteral("NanquimColorDock"), QStringLiteral("ColorSelectorNg"), QStringLiteral("WideGamutColorSelector")}},
-        {"Camadas", Svg::LAYERS, {QStringLiteral("KisLayerBox")}},
         {"Opções da ferramenta", Svg::OPTIONS, {QStringLiteral("sharedtooldocker")}},
+        {"Camadas", Svg::LAYERS, {QStringLiteral("KisLayerBox")}},
+        {"Cor", nullptr, {QStringLiteral("NanquimColorDock"), QStringLiteral("ColorSelectorNg"), QStringLiteral("WideGamutColorSelector")}},
     };
     Q_FOREACH (const Panel &p, panels) {
         QDockWidget *dw = findDock(mw, p.ids);
@@ -286,7 +474,6 @@ void buildTopBar(KisMainWindow *mw)
         b->setObjectName(QStringLiteral("nanquimPanel_%1").arg(p.ids.first()));
         b->setProperty(NEEDS_CANVAS, true);
         if (!p.svg) {
-            // Cor: o botão é a própria cor de frente
             KisViewManager *vm = mw->viewManager();
             auto refresh = [b, vm]() {
                 if (vm && vm->canvasResourceProvider()) {
@@ -308,63 +495,55 @@ void buildTopBar(KisMainWindow *mw)
         top->addWidget(b);
     }
 
-    // Central de Quadrinhos (retícula, requadros, webtoon, pincéis…) e o menu de réguas
-    QToolButton *hubBtn = iconButton(top, i18n("Quadrinhos e réguas"), designIcon(Svg::HUB));
-    hubBtn->setProperty(NEEDS_CANVAS, true);
-    QObject::connect(hubBtn, &QToolButton::clicked, mw, [mw]() { showComicHubSheet(mw); });
-    top->addWidget(hubBtn);
-    addBalloonButton(mw, top);
-
-    if (act(mw, "import_layer_as_paint_layer")) {
-        QToolButton *b = iconButton(top, i18n("Inserir imagem como camada"), designIcon(Svg::INSERT_IMAGE));
-        b->setProperty(NEEDS_CANVAS, true);
-        QObject::connect(b, &QToolButton::clicked, mw, [mw]() { insertImageAsLayer(mw); });
-        top->addWidget(b);
-    }
-
-    // Referência
-    if (QAction *ref = act(mw, "ToolReferenceImages")) {
-        QToolButton *b = iconButton(top, i18n("Referência"), designIcon(Svg::REFERENCE), true);
-        b->setProperty(NEEDS_CANVAS, true);
-        QDockWidget *options = findDock(mw, {QStringLiteral("sharedtooldocker")});
-        QObject::connect(b, &QToolButton::clicked, mw, [mw, ref, options, b]() {
-            const bool closing = options && panelOpen(mw, options) && s_popupAnchor == b;
-            if (!closing) ref->trigger();
-            togglePanelFrom(mw, options, b);
-            b->setChecked(options && panelOpen(mw, options));
-        });
-        if (options) {
-            QObject::connect(options->toggleViewAction(), &QAction::toggled, b, [b](bool on) { if (!on) b->setChecked(false); });
-        }
-        top->addWidget(b);
-    }
-
-    {
-        // exportar: página, capítulo e time-lapse num lugar só
-        QToolButton *exportButton = iconButton(top, i18n("Exportar"), designIcon(Svg::EXPORT));
-        exportButton->setProperty(NEEDS_CANVAS, true);
-        QObject::connect(exportButton, &QToolButton::clicked, mw, [mw]() { showExport(mw); });
-        top->addWidget(exportButton);
-    }
-
-    // modo foco: esconde as barras (sai pelo botão no canto da página)
-    {
-        static const char *SVG_FOCUS = "<path d='M4 9V5h4M20 9V5h-4M4 15v4h4M20 15v4h-4'/>";
-        QToolButton *focus = iconButton(top, i18n("Tela cheia (como o gesto de quatro dedos)"), designIcon(SVG_FOCUS));
-        focus->setObjectName(QStringLiteral("nanquimFocusButton"));
-        focus->setProperty(NEEDS_CANVAS, true);
-        // build 62.5: usa a tela cheia do próprio Krita em vez do modo foco do Nanquim
-        QObject::connect(focus, &QToolButton::clicked, mw, [mw]() {
-            if (QAction *a = act(mw, "view_show_canvas_only")) a->trigger();
-        });
-        top->addWidget(focus);
-    }
-
-    // Mais: o menu completo do Krita
+    // Mais: opções da ferramenta, imagem, referência, exportar, tela cheia e o
+    // menu completo do Krita (o que é usado menos vezes sai da barra)
     QToolButton *more = iconButton(top, i18n("Mais opções"), designIcon(Svg::MORE));
+    more->setObjectName(QStringLiteral("nanquimMoreButton"));
     QMenu *moreMenu = new QMenu(more);
-    QObject::connect(moreMenu, &QMenu::aboutToShow, mw, [mw, moreMenu]() {
+    QObject::connect(moreMenu, &QMenu::aboutToShow, mw, [mw, moreMenu, more]() {
         moreMenu->clear();
+        const bool canvas = mw->property("nanquimOnCanvas").toBool();
+        if (canvas) {
+            if (QDockWidget *options = findDock(mw, {QStringLiteral("sharedtooldocker")})) {
+                moreMenu->addAction(designIcon(Svg::OPTIONS, 18), i18n("Opções da ferramenta"), mw, [mw, options, more]() {
+                    togglePanelFrom(mw, options, more);
+                });
+            }
+            if (act(mw, "import_layer_as_paint_layer")) {
+                moreMenu->addAction(designIcon(Svg::INSERT_IMAGE, 18), i18n("Inserir imagem como camada"), mw,
+                                    [mw]() { insertImageAsLayer(mw); });
+            }
+            if (QAction *ref = act(mw, "ToolReferenceImages")) {
+                moreMenu->addAction(designIcon(Svg::REFERENCE, 18), i18n("Imagem de referência"), mw, [mw, ref, more]() {
+                    ref->trigger();
+                    if (QDockWidget *options = findDock(mw, {QStringLiteral("sharedtooldocker")})) {
+                        if (!panelOpen(mw, options)) togglePanelFrom(mw, options, more);
+                    }
+                });
+            }
+            {
+                QString ramLabel = i18n("Memória (RAM) e Swap…");
+                KisView *v = mw->activeView();
+                if (v && v->image()) {
+                    const KisMemoryStatisticsServer::Statistics st =
+                        KisMemoryStatisticsServer::instance()->fetchMemoryStatistics(v->image());
+                    const double ramMb = st.realMemorySize / (1024.0 * 1024.0);
+                    const QString fmt = (ramMb >= 1024.0)
+                        ? QStringLiteral("%1 GiB").arg(ramMb / 1024.0, 0, 'f', 2)
+                        : QStringLiteral("%1 MiB").arg(qRound(ramMb));
+                    ramLabel = i18n("Memória (RAM): %1…", fmt);
+                }
+                moreMenu->addAction(designIcon(Svg::OPTIONS, 18), ramLabel, mw, [mw]() {
+                    showMemoryManagerSheet(mw);
+                });
+            }
+            moreMenu->addAction(designIcon(Svg::EXPORT, 18), i18n("Exportar"), mw, [mw]() { showExport(mw); });
+            static const char *SVG_FOCUS = "<path d='M4 9V5h4M20 9V5h-4M4 15v4h4M20 15v4h-4'/>";
+            moreMenu->addAction(designIcon(SVG_FOCUS, 18), i18n("Só a página (como quatro dedos)"), mw, [mw]() {
+                if (QAction *a = act(mw, "view_show_canvas_only")) a->trigger();
+            });
+            moreMenu->addSeparator();
+        }
         Q_FOREACH (QAction *a, mw->menuBar()->actions()) {
             moreMenu->addAction(a);
         }

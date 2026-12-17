@@ -124,6 +124,12 @@ int main(int argc, char **argv)
     nqAnimLog().clear();
     check(nqAnimReport().contains(QStringLiteral("nenhuma animação")), "relatório vazio");
 
+    setNqAnimMeterOn(true);
+    nqLogTiming(QStringLiteral("Abrir página: teste.kra"), 1234);
+    check(nqAnimReport().contains(QStringLiteral("Abrir página: teste.kra | 1234 ms")), "tempo de abertura no relatório");
+    nqClearMeasurements();
+    check(nqTimingLog().isEmpty() && nqAnimLog().isEmpty(), "limpar apaga animações e tempos");
+
     std::printf("\n%s\n", falhas ? "FALHOU" : "OK");
     return falhas ? 1 : 0;
 }

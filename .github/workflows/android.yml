@@ -131,40 +131,45 @@ jobs:
           cp "$FONTS/Montserrat-Bold.ttf" "$RES/montserrat_bold.ttf"
           ls -la "$FONTS" "$RES"
 
-      - name: Fonte da interface (Satoshi, ITF Free Font License; reserva Montserrat)
+      - name: Fonte da interface (Atkinson Hyperlegible Next, SIL OFL; reserva Montserrat)
         shell: bash
         run: |
           FONTS=krita/krita/data/splash/fonts
           cp "$FONTS/Montserrat-Regular.ttf" "$FONTS/ui-regular.otf"
           cp "$FONTS/Montserrat-Medium.ttf" "$FONTS/ui-medium.otf"
           cp "$FONTS/Montserrat-Bold.ttf" "$FONTS/ui-bold.otf"
-          tmp=$(mktemp -d)
-          if curl -fsSL --retry 3 -o "$tmp/satoshi.zip" "https://api.fontshare.com/v2/fonts/download/satoshi" \
-             && unzip -q -o "$tmp/satoshi.zip" -d "$tmp/s"; then
-            for w in Regular Medium Bold; do
-              f=$(find "$tmp/s" -type f -iname "Satoshi-$w.otf" | head -n1)
-              [ -z "$f" ] && f=$(find "$tmp/s" -type f -iname "Satoshi-$w.ttf" | head -n1)
-              lw=$(echo "$w" | tr 'A-Z' 'a-z')
-              if [ -n "$f" ]; then cp "$f" "$FONTS/ui-$lw.otf"; echo "Satoshi $w: $f"; else echo "Satoshi $w não encontrada, fica a Montserrat"; fi
-            done
-          else
-            echo "Não consegui baixar a Satoshi; a interface usa a Montserrat"
-          fi
-          # marca NANQUIM: Chillax Bold (Fontshare, ITF Free Font License)
           cp "$FONTS/Montserrat-Bold.ttf" "$FONTS/brand-bold.otf"
-          if curl -fsSL --retry 3 -o "$tmp/chillax.zip" "https://api.fontshare.com/v2/fonts/download/chillax" \
-             && unzip -q -o "$tmp/chillax.zip" -d "$tmp/c"; then
-            f=$(find "$tmp/c" -type f -iname "Chillax-Bold.otf" | head -n1)
-            [ -z "$f" ] && f=$(find "$tmp/c" -type f -iname "Chillax-Bold.ttf" | head -n1)
-            if [ -n "$f" ]; then cp "$f" "$FONTS/brand-bold.otf"; echo "Chillax Bold: $f"; else echo "Chillax Bold não encontrada"; fi
-          else
-            echo "Não consegui baixar a Chillax; a marca usa a Montserrat Bold"
-          fi
+          # Atkinson Hyperlegible Next (Braille Institute): letras que não se
+          # confundem, feita para baixa visão. Arquivos estáticos do CTAN.
+          get() {
+            for m in https://mirrors.ctan.org https://ctan.math.illinois.edu https://ctan.csail.mit.edu; do
+              if curl -fsSL --retry 2 -o "$2" "$m/fonts/atkinson/opentype/AtkinsonHyperlegibleNext-$1.otf"; then
+                echo "Atkinson $1: $m"; return 0
+              fi
+            done
+            echo "Atkinson $1 não baixou; fica a Montserrat"; return 1
+          }
+          get Regular "$FONTS/ui-regular.otf" || true
+          get Medium "$FONTS/ui-medium.otf" || true
+          get Bold "$FONTS/ui-bold.otf" || true
+          get ExtraBold "$FONTS/brand-bold.otf" || true
+          curl -fsSL --retry 2 -o "$FONTS/Atkinson-OFL.txt" \
+            https://raw.githubusercontent.com/googlefonts/atkinson-hyperlegible-next/main/OFL.txt || true
           # as mesmas fontes para a abertura nativa (Java)
           RES=krita/packaging/android/apk/res/font
           cp "$FONTS/brand-bold.otf" "$RES/brand_bold.otf"
           cp "$FONTS/ui-regular.otf" "$RES/ui_regular.otf"
-          ls -la "$FONTS" "$RES"
+          # fontes opcionais para escolha do usuário em Personalização (SIL OFL)
+          ASSETS_FONTS=krita/packaging/android/apk/assets/fonts
+          mkdir -p "$ASSETS_FONTS"
+          for w in Regular Medium SemiBold Bold; do
+            curl -fsSL --retry 2 -o "$ASSETS_FONTS/IBMPlexSans-$w.ttf" \
+              "https://raw.githubusercontent.com/IBM/plex/master/packages/plex-sans/fonts/complete/ttf/IBMPlexSans-$w.ttf" || true
+            curl -fsSL --retry 2 -o "$ASSETS_FONTS/BricolageGrotesque-$w.ttf" \
+              "https://raw.githubusercontent.com/ateliertriay/bricolage/main/fonts/ttf/BricolageGrotesque-$w.ttf" || true
+          done
+          ls -la "$FONTS" "$RES" "$ASSETS_FONTS"
+
 
       - name: Java 17
         uses: actions/setup-java@v4

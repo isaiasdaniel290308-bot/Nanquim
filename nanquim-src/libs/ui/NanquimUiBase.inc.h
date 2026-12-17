@@ -7,38 +7,39 @@
 // ---------------------------------------------------------------------------
 // Cores do design (artboards "Desenho" e "Main")
 // ---------------------------------------------------------------------------
-const QColor C_HEADER(0x24, 0x23, 0x1f);
-const QColor C_NAV(0x2e, 0x2d, 0x29);
-const QColor C_TEXT(0xee, 0xea, 0xe0);
-const QColor C_MUTED(0xa8, 0xa3, 0x98);
+#define C_HEADER (NanquimTheme::palette().bg)
+#define C_NAV (NanquimTheme::palette().surface)
+// texto e ícones seguem o tema (neutro no preto, quente no grafite)
+#define C_TEXT (NanquimTheme::palette().text)
+#define C_MUTED (NanquimTheme::palette().textMuted)
 const QColor C_DISABLED(0x5e, 0x5b, 0x54);
-const QColor C_ACCENT(0x3e, 0x8e, 0x7e);
+// Destaque: sempre a cor escolhida em Ajustes (nunca um verdete escrito à mão)
+#define C_ACCENT (NanquimTheme::palette().accent)
+
+// Cor com transparência, para usar numa expressão só
+inline QColor nqAlpha(QColor c, int alpha)
+{
+    c.setAlpha(alpha);
+    return c;
+}
 
 // ---------------------------------------------------------------------------
 // Cores com função fixa. Cada cor tem um papel só; patch novo usa estas, não
 // inventa outra (lista completa em docs/CORES.md do repositório).
-// Paleta do redesenho: grafite e papel, com verdete como único destaque. Os
-// nomes antigos ficaram (AZUL, CIANO) para não mexer em todo o arquivo.
-//   AZUL        verdete #3e8e7e: ativo, seleção, borda de foco
-//               (botão principal: verdete escuro #2f7568 com texto branco)
-//   CIANO       verdete claro #6fbfad: toque, ferramenta ativa, arte-final
+// O destaque (ativo, seleção, foco, botão principal) não mora aqui: vem de
+// NanquimTheme::palette() e segue a cor escolhida em Ajustes.
 //   coral       borracha, erro, ação que apaga
 //   verde       pronto, salvo, concluído
 //   âmbar       rascunho, atenção
-//   AZUL_CLARO  verdete claro: texto e ícone ativos, números de medida
 // ---------------------------------------------------------------------------
 namespace Cor
 {
-const QColor AZUL(0x3e, 0x8e, 0x7e);
-const QColor CIANO(0x6f, 0xbf, 0xad);
+// AZUL, CIANO e AZUL_CLARO saíram: o destaque vem de NanquimTheme::palette()
+// (accent, accentLight, accentDark), que segue a cor escolhida em Ajustes.
 const QColor CORAL(0xff, 0x6b, 0x8b);
 const QColor VERDE(0x5e, 0xc9, 0x8c);
 const QColor AMBAR(0xe6, 0xb4, 0x5a);
-const QColor AZUL_CLARO(0x6f, 0xbf, 0xad);
-const QColor TEXTO(0xee, 0xea, 0xe0);
-const QColor TEXTO_SUAVE(0xa8, 0xa3, 0x98);
-const QColor FUNDO(0x2e, 0x2d, 0x29);
-const QColor LINHA(0x4a, 0x48, 0x42);
+// texto, fundo e linha também vêm de NanquimTheme::palette() (text, textMuted, surface, line)
 }
 
 // ---------------------------------------------------------------------------
@@ -95,19 +96,241 @@ QPixmap svgPixmap(const QString &body, const QColor &color, int logicalSize)
     return QPixmap::fromImage(image);
 }
 
+// Ícone que se pinta na hora com as cores do tema atual: trocar a cor de
+// destaque em Ajustes muda todos os ícones, sem reabrir o app (antes o ícone
+// guardava a cor do momento em que foi criado e o app ficava meio verde, meio
+// azul). Cada cor e tamanho é desenhado uma vez e guardado.
+class NqThemedIconEngine : public QIconEngine
+{
+public:
+    explicit NqThemedIconEngine(const QString &body) : m_body(body) {}
+    QIconEngine *clone() const override { return new NqThemedIconEngine(m_body); }
+    QSize actualSize(const QSize &size, QIcon::Mode, QIcon::State) override { return size; }
+    QPixmap pixmap(const QSize &size, QIcon::Mode mode, QIcon::State state) override
+    {
+        // marcado: na base Nanquim o fundo vira papel, então o ícone vira nanquim
+        const QColor on = NanquimTheme::inkActive() ? QColor(0x15, 0x17, 0x1a) : C_ACCENT;
+        const QColor color = mode == QIcon::Disabled ? C_DISABLED
+                             : (state == QIcon::On ? on : C_TEXT);
+        const int px = qMax(1, qMin(size.width(), size.height()));
+        const QString key = color.name() + QString::number(px);
+        auto it = m_cache.constFind(key);
+        if (it != m_cache.constEnd()) return it.value();
+        const QString svg = QStringLiteral(
+            "<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' "
+            "fill='none' stroke='%1' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'>%2</svg>")
+                .arg(color.name(), QString(m_body).replace(QLatin1String("currentColor"), color.name()));
+        QByteArray data = svg.toUtf8();
+        QBuffer buffer(&data);
+        buffer.open(QIODevice::ReadOnly);
+        QImageReader reader(&buffer, "svg");
+        reader.setScaledSize(QSize(px, px));
+        QPixmap pm = QPixmap::fromImage(reader.read());
+        if (m_cache.size() > 24) m_cache.clear();
+        m_cache.insert(key, pm);
+        return pm;
+    }
+    void paint(QPainter *painter, const QRect &rect, QIcon::Mode mode, QIcon::State state) override
+    {
+        const qreal dpr = painter->device() ? painter->device()->devicePixelRatioF() : 1.0;
+        QPixmap pm = pixmap(rect.size() * dpr, mode, state);
+        pm.setDevicePixelRatio(dpr);
+        painter->drawPixmap(rect, pm);
+    }
+private:
+    QString m_body;
+    QHash<QString, QPixmap> m_cache;
+};
+
 QIcon designIcon(const char *body, int size = 22)
 {
-    const QString b = QString::fromUtf8(body);
-    QIcon icon;
-    icon.addPixmap(svgPixmap(b, C_TEXT, size), QIcon::Normal, QIcon::Off);
-    icon.addPixmap(svgPixmap(b, C_ACCENT, size), QIcon::Normal, QIcon::On);
-    icon.addPixmap(svgPixmap(b, C_DISABLED, size), QIcon::Disabled, QIcon::Off);
-    icon.addPixmap(svgPixmap(b, C_DISABLED, size), QIcon::Disabled, QIcon::On);
-    // versão maior para o pairar da S Pen (ícone cresce sem borrar)
-    const int big = qRound(size * 1.15);
-    icon.addPixmap(svgPixmap(b, C_TEXT, big), QIcon::Normal, QIcon::Off);
-    icon.addPixmap(svgPixmap(b, C_ACCENT, big), QIcon::Normal, QIcon::On);
-    return icon;
+    Q_UNUSED(size);
+    return QIcon(new NqThemedIconEngine(QString::fromUtf8(body)));
+}
+
+// Ladrilho do fundo em volta da página: pontos (como a mesa do Photoshop),
+// grade fina ou nada. Transparente: a cor da mesa vem do próprio canvas.
+QPixmap nqDeskTile(const QString &kind, qreal dpr)
+{
+    const int cell = 24;
+    QPixmap pm(QSize(cell, cell) * dpr);
+    pm.setDevicePixelRatio(dpr);
+    pm.fill(Qt::transparent);
+    if (kind == QLatin1String("liso")) return pm;
+    QPainter p(&pm);
+    p.setRenderHint(QPainter::Antialiasing);
+    const QColor ink = NanquimTheme::mixColor(NanquimTheme::deskColor(), NanquimTheme::palette().text, 0.16);
+    if (kind == QLatin1String("grade")) {
+        QColor c = ink;
+        c.setAlpha(150);
+        p.setPen(QPen(c, 1.0 / dpr));
+        p.drawLine(QPointF(0.5 / dpr, 0), QPointF(0.5 / dpr, cell));
+        p.drawLine(QPointF(0, 0.5 / dpr), QPointF(cell, 0.5 / dpr));
+    } else {
+        p.setPen(Qt::NoPen);
+        p.setBrush(ink);
+        p.drawEllipse(QPointF(cell / 2.0, cell / 2.0), 1.15, 1.15);
+    }
+    return pm;
+}
+
+// Barra que, no modo "Mesa flutuante", pinta o mesmo fundo e os mesmos pontos
+// da mesa alinhados à janela e desenha ilhas foscas arredondadas atrás dos
+// grupos de botões — sem mudar hierarquia, sem cobrir a página OpenGL e sem
+// nunca interferir em pop-ups, modo foco ou toques da S Pen.
+class NqDeskToolBar : public QToolBar
+{
+public:
+    using QToolBar::QToolBar;
+protected:
+    void paintEvent(QPaintEvent *e) override
+    {
+        if (!NanquimTheme::isFloatingLayout()) {
+            QToolBar::paintEvent(e);
+            return;
+        }
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing, true);
+        const QColor desk = NanquimTheme::deskColor();
+        p.fillRect(rect(), desk);
+        const QString kind = NanquimTheme::settings().desk;
+        if (kind != QLatin1String("liso")) {
+            const qreal dpr = devicePixelRatioF();
+            const int gen = NanquimTheme::state().generation;
+            if (m_tile.isNull() || m_gen != gen || m_kind != kind || !qFuzzyCompare(m_dpr, dpr)) {
+                m_tile = nqDeskTile(kind, dpr);
+                m_gen = gen;
+                m_kind = kind;
+                m_dpr = dpr;
+            }
+            const QPoint off = window() ? mapTo(window(), QPoint(0, 0)) : QPoint(0, 0);
+            p.drawTiledPixmap(rect(), m_tile, QPoint(off.x() % 24, off.y() % 24));
+        }
+
+        const NanquimTheme::Palette &tp = NanquimTheme::palette();
+        auto drawIsland = [&](const QRect &r, qreal radius) {
+            if (r.isEmpty() || r.width() < 12 || r.height() < 12) return;
+            const QRectF rf = QRectF(r).adjusted(0.5, 0.5, -0.5, -0.5);
+            p.setPen(QPen(tp.border2, 1.0));
+            p.setBrush(tp.surface);
+            p.drawRoundedRect(rf, radius, radius);
+        };
+
+        if (orientation() == Qt::Horizontal) {
+            QRect leftBox;
+            QRect rightBox;
+            bool pastPush = false;
+            const QList<QAction*> acts = actions();
+            for (QAction *a : acts) {
+                if (!a || !a->isVisible() || a->isSeparator()) continue;
+                QWidget *w = widgetForAction(a);
+                if (!w || !w->isVisible()) continue;
+                if (w->objectName() == QLatin1String("nanquimTopPush")) {
+                    pastPush = true;
+                    continue;
+                }
+                if (pastPush) rightBox = rightBox.isEmpty() ? w->geometry() : rightBox.united(w->geometry());
+                else leftBox = leftBox.isEmpty() ? w->geometry() : leftBox.united(w->geometry());
+            }
+            const QRect bounds = rect().adjusted(4, 2, -4, -2);
+            if (!leftBox.isEmpty())  drawIsland(leftBox.adjusted(-6, -3, 6, 3).intersected(bounds), 12.0);
+            if (!rightBox.isEmpty()) drawIsland(rightBox.adjusted(-6, -3, 6, 3).intersected(bounds), 12.0);
+        } else {
+            QRect railBox;
+            const QList<QAction*> acts = actions();
+            for (QAction *a : acts) {
+                if (!a || !a->isVisible() || a->isSeparator()) continue;
+                QWidget *w = widgetForAction(a);
+                if (!w || !w->isVisible() || w->objectName() == QLatin1String("nanquimRailSpacer")) continue;
+                railBox = railBox.isEmpty() ? w->geometry() : railBox.united(w->geometry());
+            }
+            const QRect bounds = rect().adjusted(4, 4, -4, -6);
+            if (!railBox.isEmpty()) drawIsland(railBox.adjusted(-3, -5, 3, 5).intersected(bounds), 14.0);
+        }
+    }
+private:
+    QPixmap m_tile;
+    QString m_kind;
+    int m_gen = -1;
+    qreal m_dpr = 0.0;
+};
+
+// Miniatura de uma opção de fundo (mesa com um pedaço de página)
+QPixmap nqDeskPreview(const QString &kind, int w, int h)
+{
+    const qreal dpr = qApp->devicePixelRatio();
+    QPixmap pm(QSize(w, h) * dpr);
+    pm.setDevicePixelRatio(dpr);
+    pm.fill(Qt::transparent);
+    QPainter p(&pm);
+    p.setRenderHint(QPainter::Antialiasing);
+    QPainterPath clip;
+    clip.addRoundedRect(QRectF(0, 0, w, h), 5, 5);
+    p.setClipPath(clip);
+    p.fillRect(QRectF(0, 0, w, h), NanquimTheme::deskColor());
+    QPixmap tile = nqDeskTile(kind, dpr);
+    QPixmap small = tile.scaled(tile.size() / 2, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    small.setDevicePixelRatio(dpr);
+    p.fillRect(QRectF(0, 0, w, h), QBrush(small));
+    p.fillRect(QRectF(w * 0.55, h * 0.22, w * 0.5, h), NanquimTheme::palette().paper);
+    return pm;
+}
+
+// Miniatura de uma base de tema: barra, mesa e a página
+QPixmap nqBasePreview(const QColor &bar, const QColor &desk, int w, int h)
+{
+    const qreal dpr = qApp->devicePixelRatio();
+    QPixmap pm(QSize(w, h) * dpr);
+    pm.setDevicePixelRatio(dpr);
+    pm.fill(Qt::transparent);
+    QPainter p(&pm);
+    p.setRenderHint(QPainter::Antialiasing);
+    QPainterPath clip;
+    clip.addRoundedRect(QRectF(0, 0, w, h), 5, 5);
+    p.setClipPath(clip);
+    p.fillRect(QRectF(0, 0, w, h), desk);
+    p.fillRect(QRectF(0, 0, w * 0.18, h), bar);
+    p.fillRect(QRectF(0, 0, w, h * 0.2), bar);
+    p.fillRect(QRectF(w * 0.36, h * 0.34, w * 0.42, h * 0.56), NanquimTheme::palette().paper);
+    return pm;
+}
+
+// Troca, nos estilos já montados, cada cor do tema antigo pela do novo.
+// Sem isso, só o que fosse criado depois pegava a cor nova e o app ficava
+// com metade verde e metade azul.
+void nqRecolorLive(const NanquimTheme::Palette &from, const NanquimTheme::Palette &to)
+{
+    struct Pair { QColor a, b; };
+    const Pair pairs[] = {
+        {from.accent, to.accent}, {from.accentLight, to.accentLight}, {from.accentDark, to.accentDark},
+        {from.accentTint, to.accentTint}, {from.accentTint2, to.accentTint2}, {from.accentText, to.accentText},
+        {from.bg, to.bg}, {from.surface, to.surface}, {from.elevated, to.elevated}, {from.surface2, to.surface2},
+        {from.line, to.line}, {from.border2, to.border2}, {from.border3, to.border3},
+        {from.text, to.text}, {from.textMuted, to.textMuted}, {from.textFaint, to.textFaint},
+    };
+    QList<QPair<QString, QString>> map;
+    QStringList seen;
+    for (const Pair &pr : pairs) {
+        const QString a = pr.a.name();
+        if (pr.a == pr.b || seen.contains(a)) continue;
+        seen << a;
+        map << qMakePair(a, pr.b.name());
+    }
+    const QWidgetList all = QApplication::allWidgets();
+    for (QWidget *w : all) {
+        const QString ss = w->styleSheet();
+        if (!map.isEmpty() && !ss.isEmpty()) {
+            QString out = ss;
+            for (int i = 0; i < map.size(); ++i) {
+                out.replace(map[i].first, QStringLiteral("__NQ%1__").arg(i), Qt::CaseInsensitive);
+            }
+            for (int i = 0; i < map.size(); ++i) {
+                out.replace(QStringLiteral("__NQ%1__").arg(i), map[i].second);
+            }
+            if (out != ss) w->setStyleSheet(out);
+        }
+        w->update();
+    }
 }
 
 namespace Svg
@@ -128,7 +351,9 @@ const char *PANELS = "<rect x='3.5' y='3.5' width='17' height='17' rx='1.5'/><pa
 const char *MORE = "<circle cx='5' cy='12' r='1.8' fill='currentColor' stroke='none'/><circle cx='12' cy='12' r='1.8' fill='currentColor' stroke='none'/><circle cx='19' cy='12' r='1.8' fill='currentColor' stroke='none'/>";
 const char *OPTIONS = "<path d='M4 7h9M17 7h3M4 17h3M11 17h9'/><circle cx='15' cy='7' r='2'/><circle cx='9' cy='17' r='2'/>";
 const char *ERASER = "<path d='M9 20h11'/><path d='M4.6 14.6l8.8-8.8a2 2 0 0 1 2.8 0l2.6 2.6a2 2 0 0 1 0 2.8L11 19H8.9z'/>";
-const char *MOVE = "<path d='M12 3v18M3 12h18'/><path d='M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3'/>";
+// Ferramentas: formas que quem vem do Photoshop, do Clip Studio ou do Krita
+// já reconhece (desenho próprio do Nanquim, traço de 1,8)
+const char *MOVE = "<path d='M5 3.5l9.5 5.8-4 1-1.8 3.9z'/><path d='M17 13v8M13 17h8'/><path d='M15.6 14.4L17 13l1.4 1.4M15.6 19.6L17 21l1.4-1.4M14.4 15.6L13 17l1.4 1.4M19.6 15.6L21 17l-1.4 1.4'/>";
 const char *BUCKET = "<path d='M4.5 11.5L11 5l7 7-6.5 6.5a2 2 0 0 1-2.8 0l-4.2-4.2a2 2 0 0 1 0-2.8z'/><path d='M4.5 12h13.5'/><path d='M20 15.5c.8 1.2 1.3 2 1.3 2.7a1.3 1.3 0 0 1-2.6 0c0-.7.5-1.5 1.3-2.7z'/>";
 const char *SELECT = "<rect x='4' y='4' width='16' height='16' rx='1' stroke-dasharray='3 2.5'/>";
 const char *TRANSFORM = "<rect x='6' y='6' width='12' height='12' rx='1'/><rect x='3' y='3' width='4' height='4' rx='.8'/><rect x='17' y='3' width='4' height='4' rx='.8'/><rect x='3' y='17' width='4' height='4' rx='.8'/><rect x='17' y='17' width='4' height='4' rx='.8'/>";
@@ -147,7 +372,8 @@ const char *LIST = "<path d='M5 7h14M5 12h14M5 17h14'/>";
 const char *IMPORT = "<path d='M12 4v11M7.5 10.5L12 15l4.5-4.5'/><path d='M5 18v1a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-1'/>";
 const char *ALL_TOOLS = "<circle cx='6' cy='6' r='1.6'/><circle cx='12' cy='6' r='1.6'/><circle cx='18' cy='6' r='1.6'/><circle cx='6' cy='12' r='1.6'/><circle cx='12' cy='12' r='1.6'/><circle cx='18' cy='12' r='1.6'/><circle cx='6' cy='18' r='1.6'/><circle cx='12' cy='18' r='1.6'/><circle cx='18' cy='18' r='1.6'/>";
 const char *MAGNET = "<path d='M6 4v7a6 6 0 0 0 12 0V4'/><path d='M6 8h3M15 8h3'/>";
-const char *HUB = "<rect x='7.5' y='3.5' width='13' height='13' rx='2'/><path d='M4.5 8v10a2 2 0 0 0 2 2h10M14 3.5v13M7.5 10h13'/>";
+// Central de Quadrinhos: página com quadros e um balão saindo do canto
+const char *HUB = "<path d='M12 7.5H5a1.5 1.5 0 0 0-1.5 1.5v10a1.5 1.5 0 0 0 1.5 1.5h9a1.5 1.5 0 0 0 1.5-1.5v-7.5'/><path d='M3.5 14.5h12M9.5 14.5v6'/><ellipse cx='17.5' cy='6' rx='4' ry='3'/><path d='M15.6 8.6l-1.1 2.2 2.6-1.8'/>";
 const char *TONE = "<circle cx='6' cy='6' r='1.7'/><circle cx='12' cy='6' r='1.7'/><circle cx='18' cy='6' r='1.7'/><circle cx='9' cy='12' r='1.7'/><circle cx='15' cy='12' r='1.7'/><circle cx='6' cy='18' r='1.7'/><circle cx='12' cy='18' r='1.7'/><circle cx='18' cy='18' r='1.7'/>";
 const char *SPEED = "<path d='M3 12h6M3 7l5 2.5M3 17l5-2.5M21 12h-6M21 7l-5 2.5M21 17l-5-2.5M12 3v4M12 17v4'/>";
 const char *EXTRACT = "<path d='M5 19L14 10M14 4l1.2 2.8L18 8l-2.8 1.2L14 12l-1.2-2.8L10 8l2.8-1.2zM19 14l.7 1.6 1.6.7-1.6.7L19 18.6l-.7-1.6-1.6-.7 1.6-.7z'/>";
@@ -160,8 +386,49 @@ const char *SAVE = "<path d='M5 3h11l3 3v15H5zM8 3v5h8V3M8 21v-7h8v7'/>";
 const char *SIDEBAR = "<rect x='4' y='4' width='16' height='16' rx='2'/><path d='M9 4v16'/>";
 const char *EXIT_FOCUS = "<path d='M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5M9 9L4 4M15 9l5-5M9 15l-5 5M15 15l5 5'/>";
 const char *PALETTE = "<path d='M12 3a9 9 0 1 0 0 18c1.5 0 2-1 2-2s-1-1.5-1-2.5 1-1.5 2-1.5h2a4 4 0 0 0 4-4c0-4.4-4-8-9-8z'/><circle cx='7.5' cy='11' r='1' fill='currentColor' stroke='none'/><circle cx='10' cy='7.5' r='1' fill='currentColor' stroke='none'/><circle cx='14.5' cy='7.5' r='1' fill='currentColor' stroke='none'/>";
-const char *LASSO = "<path d='M5 13c-2-5 3-9 8-8.5S21 9 19 13s-8 4-10 3'/><path d='M9 16c-1 2 0 4 2 5'/>";
+const char *LASSO = "<path d='M7.5 15.5C4 14 3 11 4.5 8.5S10 4 14 4.5s6.5 3 6 6-4.5 5-9 5'/><path d='M8 15.5a1.8 1.8 0 1 0 3 0'/><path d='M9.5 17.3c-.6 1.5 0 3 1.5 3.7'/>";
+const char *POLY_LASSO = "<path d='M8 15.5L3.5 9 9 4l11 2.5-2 8L11 15.5'/><path d='M8 15.5a1.8 1.8 0 1 0 3 0'/><path d='M9.5 17.3c-.6 1.5 0 3 1.5 3.7'/>";
+const char *WAND = "<path d='M4 20L14 10'/><path d='M12.5 8.5l3 3'/><path d='M17 3v3M17 9.5v1M20.5 6.5h-3M14.5 6.5h-1M19.5 4l-1.2 1.2M15.7 7.8l-.7.7'/>";
+const char *CROP = "<path d='M7 3v14h14'/><path d='M3 7h14v14'/>";
+const char *GRADIENT = "<rect x='3.5' y='3.5' width='17' height='17' rx='2'/><path d='M7 20.5L20.5 7M3.5 16L16 3.5M12 20.5l8.5-8.5'/>";
+const char *LINE = "<path d='M5 19L19 5'/><circle cx='5' cy='19' r='1.6'/><circle cx='19' cy='5' r='1.6'/>";
+const char *RECT = "<rect x='4' y='5' width='16' height='14' rx='1.5'/>";
+const char *ELLIPSE = "<ellipse cx='12' cy='12' rx='8.5' ry='7'/>";
+const char *SELECT_ELLIPSE = "<ellipse cx='12' cy='12' rx='8.5' ry='7' stroke-dasharray='3 2.5'/>";
+const char *HAND = "<path d='M8 12.5V6.5a1.5 1.5 0 0 1 3 0v5M11 11V4.5a1.5 1.5 0 0 1 3 0V11M14 11V6a1.5 1.5 0 0 1 3 0v8.5c0 3.6-2.7 6.5-6.2 6.5-2.6 0-4.3-1.3-5.5-3.6L4 14.6a1.5 1.5 0 0 1 2.6-1.5L8 15'/>";
+const char *ZOOM = "<circle cx='10.5' cy='10.5' r='6.5'/><path d='M15.5 15.5L20.5 20.5'/>";
+const char *TYPE = "<path d='M5 6V4.5h14V6M12 4.5v15M9 19.5h6'/>";
 const char *CUBE_3D = "<path d='M12 3l8 4.5v9L12 21l-8-4.5v-9z'/><path d='M12 12l8-4.5M12 12v9M12 12L4 7.5'/>";
+}
+
+// Ícone do Nanquim para cada ferramenta do Krita: o mesmo desenho na coluna da
+// esquerda, no painel de todas as ferramentas e no modo foco. nullptr = usa o
+// ícone do próprio Krita.
+const char *nqToolSvg(const QString &toolId)
+{
+    static const QHash<QString, const char *> map = {
+        {QStringLiteral("KritaShape/KisToolBrush"), Svg::BRUSH},
+        {QStringLiteral("KritaTransform/KisToolMove"), Svg::MOVE},
+        {QStringLiteral("KisToolSelectRectangular"), Svg::SELECT},
+        {QStringLiteral("KisToolSelectOutline"), Svg::LASSO},
+        {QStringLiteral("KisToolSelectPolygonal"), Svg::POLY_LASSO},
+        {QStringLiteral("KisToolSelectContiguous"), Svg::WAND},
+        {QStringLiteral("KisToolTransform"), Svg::TRANSFORM},
+        {QStringLiteral("KisToolCrop"), Svg::CROP},
+        {QStringLiteral("KritaFill/KisToolFill"), Svg::BUCKET},
+        {QStringLiteral("KritaFill/KisToolGradient"), Svg::GRADIENT},
+        {QStringLiteral("KritaSelected/KisToolColorSampler"), Svg::PICKER},
+        {QStringLiteral("SvgTextTool"), Svg::TYPE},
+        {QStringLiteral("KritaShape/KisToolLine"), Svg::LINE},
+        {QStringLiteral("KritaShape/KisToolRectangle"), Svg::RECT},
+        {QStringLiteral("KritaShape/KisToolEllipse"), Svg::ELLIPSE},
+        {QStringLiteral("KisToolSelectElliptical"), Svg::SELECT_ELLIPSE},
+        {QStringLiteral("PanTool"), Svg::HAND},
+        {QStringLiteral("ZoomTool"), Svg::ZOOM},
+        {QStringLiteral("ToolReferenceImages"), Svg::REFERENCE},
+        {QStringLiteral("KisAssistantTool"), Svg::RULER},
+    };
+    return map.value(toolId, nullptr);
 }
 
 // telas do Nanquim (definidas mais adiante)
@@ -178,6 +445,8 @@ void refreshStudioBrushes(KisMainWindow *mw);
 void refreshFocusBarInfo(KisMainWindow *mw);
 void placeFocusWidgets(KisMainWindow *mw);
 void setKritaChromeHidden(KisMainWindow *mw, bool hidden);
+void showMemoryManagerSheet(KisMainWindow *mw);
+void showLayersGuideSheet(KisMainWindow *mw);
 void showFocusBarAnimated(KisMainWindow *mw, bool visible, bool animate);
 void focusBarOpenPage(KisMainWindow *mw, const QString &path);
 void placeStudio(KisMainWindow *mw);

@@ -21,6 +21,7 @@
 #include <QEasingCurve>
 #include <QEvent>
 #include <QHBoxLayout>
+#include <QIconEngine>
 #include <QImageReader>
 #include <QLabel>
 #include <QLineEdit>
@@ -106,6 +107,13 @@
 #include <kis_config_notifier.h>
 #include <kis_cubic_curve.h>
 #include <kis_image_config.h>
+#include <kis_memory_statistics_server.h>
+#include <kundo2stack.h>
+#include <kis_adjustment_layer.h>
+#include <filter/kis_filter.h>
+#include <filter/kis_filter_registry.h>
+#include <filter/kis_filter_configuration.h>
+#include <KisGlobalResourcesInterface.h>
 #include "kis_guides_config.h"
 #include <kis_paint_layer.h>
 #include <QPalette>
@@ -135,6 +143,7 @@
 #include <QScreen>
 #include <QSlider>
 #include <QTimer>
+#include <QSettings>
 #include <QGraphicsOpacityEffect>
 #include <QToolBar>
 #include <QToolButton>
@@ -156,6 +165,7 @@
 #include <KoColor.h>
 #include <KoToolManager.h>
 #include <kis_image.h>
+#include <kis_layer.h>
 
 #include "KisDocument.h"
 #include "KisImportExportErrorCode.h"
@@ -166,6 +176,8 @@
 #include <KisResourceTypes.h>
 #include <kis_paintop_preset.h>
 #include <QDialog>
+#include <QDialogButtonBox>
+#include <QRadioButton>
 #include "KisRecentDocumentsModelWrapper.h"
 #include <KisKineticScroller.h>
 #include <KoColorSpaceRegistry.h>
@@ -179,6 +191,7 @@
 #include "kis_canvas_resource_provider.h"
 #include "canvas/kis_canvas2.h"
 #include "canvas/kis_coordinates_converter.h"
+#include "canvas/kis_canvas_decoration.h"
 #include "KisUsageLogger.h"
 #include "kis_resources_snapshot.h"
 #include "KisAsynchronousStrokeUpdateHelper.h"
@@ -262,8 +275,43 @@ namespace
 
 } // namespace
 
+#ifdef Q_OS_UNIX
+#include <unistd.h>
+#endif
+
+// Há quanto tempo o processo do app começou (ms), lido do sistema. -1 se não der.
+static qint64 nanquimProcessAgeMs()
+{
+#ifdef Q_OS_UNIX
+    QFile stat(QStringLiteral("/proc/self/stat"));
+    QFile up(QStringLiteral("/proc/uptime"));
+    if (!stat.open(QIODevice::ReadOnly) || !up.open(QIODevice::ReadOnly)) return -1;
+    const QByteArray st = stat.readAll();
+    const int close = st.lastIndexOf(')');
+    if (close < 0) return -1;
+    // depois do nome entre parênteses, o campo 22 (starttime) é o 20º
+    const QList<QByteArray> f = st.mid(close + 2).split(' ');
+    if (f.size() < 20) return -1;
+    const double ticks = double(sysconf(_SC_CLK_TCK));
+    const double startS = f.at(19).toDouble() / (ticks > 0 ? ticks : 100.0);
+    const double uptimeS = up.readAll().split(' ').value(0).toDouble();
+    return uptimeS > startS ? qint64((uptimeS - startS) * 1000.0) : -1;
+#else
+    return -1;
+#endif
+}
+
 void NanquimTabletUi::install(KisMainWindow *mw)
 {
+    // tempo de abertura do app, para o medidor (Configurações > Desempenho)
+    {
+        const qint64 age = nanquimProcessAgeMs();
+        if (age >= 0) nqLogTiming(QStringLiteral("Abrir o app: até montar a interface"), age);
+        QTimer::singleShot(0, mw, []() {
+            const qint64 a = nanquimProcessAgeMs();
+            if (a >= 0) nqLogTiming(QStringLiteral("Abrir o app: até a primeira tela"), a);
+        });
+    }
     s_classic = isClassicMode();
     s_recorder = new NanquimTimelapseRecorder(mw);
     {
@@ -307,6 +355,30 @@ void NanquimTabletUi::install(KisMainWindow *mw)
             KSharedConfig::openConfig()->sync();
         }
     }
+#ifdef Q_OS_ANDROID
+    // proteção contra encerramento por falta de RAM no Android (LMKD):
+    // aciona o swap em disco do Krita mais cedo (32% hard / 25% soft, até 4 GiB em disco)
+    // e limita o histórico de Desfazer padrão para 60 passos em páginas gigantes. Uma vez só.
+    {
+        KConfigGroup nq = KSharedConfig::openConfig()->group("Nanquim");
+        if (!nq.readEntry("ramProtectionV1", false)) {
+            KisImageConfig icfg(false);
+            icfg.setMemoryHardLimitPercent(32.0);
+            icfg.setMemorySoftLimitPercent(25.0);
+            icfg.setMemoryPoolLimitPercent(10.0);
+            if (icfg.maxSwapSize() < 4096) icfg.setMaxSwapSize(4096);
+            KisConfig kcfg(true);
+            if (kcfg.undoStackLimit() > 60) {
+                KConfigGroup general = KSharedConfig::openConfig()->group("");
+                general.writeEntry("undoStackLimit", 60);
+            }
+            nq.writeEntry("ramProtectionV1", true);
+            KSharedConfig::openConfig()->sync();
+        }
+    }
+#endif
+    NanquimTheme::registerBundledFonts();
+    NanquimTheme::applyAppFont();
     if (!s_classic) {
         buildColorDock(mw);   // antes da barra: o botão de cor abre este painel
         buildTopBar(mw);
@@ -374,6 +446,8 @@ void NanquimTabletUi::install(KisMainWindow *mw)
                 QObject::connect(save, &QAction::triggered, mw, [guard]() {
                     if (!guard || !guard->activeView() || !guard->activeView()->document()) return;
                     const QString path = guard->activeView()->document()->path();
+                    // medidor: quanto tempo leva salvar a página (ver "Ver medições")
+                    guard->activeView()->document()->setProperty("nqSaveStartMs", QDateTime::currentMSecsSinceEpoch());
                     showSaveState(guard, 0, i18n("Salvando…"),
                                   path.isEmpty() ? i18n("Página nova") : QFileInfo(path).completeBaseName());
                 });
@@ -418,6 +492,14 @@ void NanquimTabletUi::install(KisMainWindow *mw)
             if (!mwGuard || path.contains(QLatin1String("autosave")) || path.contains(QLatin1String("krita-backup"))) return;
             if (path.contains(QLatin1String("/export/"))) return;   // cópia da exportação, não a página
             const QString name = QFileInfo(path).completeBaseName();
+            if (mwGuard->activeView() && mwGuard->activeView()->document()) {
+                KisDocument *d = mwGuard->activeView()->document();
+                const qint64 start = d->property("nqSaveStartMs").toLongLong();
+                if (start > 0) {
+                    d->setProperty("nqSaveStartMs", QVariant());
+                    nqLogTiming(QStringLiteral("Salvar: %1").arg(name), QDateTime::currentMSecsSinceEpoch() - start);
+                }
+            }
             showSaveState(mwGuard, 1, i18n("Salvo"), name);
         });
         // falha no salvamento em segundo plano (o salvar normal do Krita)
@@ -458,6 +540,44 @@ void NanquimTabletUi::install(KisMainWindow *mw)
             c.writeEntry("paletteVerdeteV1", true);
         }
     }
+#ifdef Q_OS_ANDROID
+    // Menus do Krita em português do Brasil: com o tablet em pt-BR o Krita às
+    // vezes cai no pt (Portugal). Grava a escolha de idioma do próprio Krita
+    // (o mesmo arquivo do "Mudar idioma do aplicativo"); vale a partir da
+    // próxima abertura. Uma vez só, e não mexe se a pessoa já escolheu outro.
+    {
+        KConfigGroup c = KSharedConfig::openConfig()->group("Nanquim");
+        if (!c.readEntry("idiomaPtBrV1", false)) {
+            c.writeEntry("idiomaPtBrV1", true);
+            QString tag;
+            QAndroidJniObject loc = QAndroidJniObject::callStaticObjectMethod(
+                "java/util/Locale", "getDefault", "()Ljava/util/Locale;");
+            if (loc.isValid()) {
+                QAndroidJniObject t = loc.callObjectMethod("toLanguageTag", "()Ljava/lang/String;");
+                if (t.isValid()) tag = t.toString();
+            }
+            if (tag.startsWith(QLatin1String("pt-BR")) || tag == QLatin1String("pt")) {
+                const QDir cfgDir(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation));
+                QSettings lang(cfgDir.absoluteFilePath(QStringLiteral("klanguageoverridesrc")), QSettings::IniFormat);
+                lang.beginGroup(QStringLiteral("Language"));
+                if (lang.value(qAppName()).toString().isEmpty()) {
+                    lang.setValue(qAppName(), QStringLiteral("pt_BR"));
+                }
+                lang.endGroup();
+                lang.sync();
+            }
+        }
+    }
+#endif
+    // em volta da página: a cor da mesa do tema (preto por padrão) e a
+    // textura de pontos, posta em cada página que abre
+    applyDeskColor(nullptr);
+    {
+        QPointer<KisMainWindow> deskGuard(mw);
+        QObject::connect(mw, &KisMainWindow::activeViewChanged, mw, [deskGuard]() {
+            QTimer::singleShot(0, deskGuard, [deskGuard]() { syncDeskDecoration(deskGuard); });
+        });
+    }
 
     // camadas com miniaturas maiores (uma vez; o tamanho vale ao abrir de novo)
     {
@@ -470,6 +590,34 @@ void NanquimTabletUi::install(KisMainWindow *mw)
     }
 
     // depois que tudo carregou: etiqueta de pincéis (uma vez) e boas-vindas (primeira abertura)
+    // monitor silencioso de RAM (a cada 25 s enquanto desenha): avisa antes de
+    // encostar no limite que faz o Android fechar o aplicativo
+    {
+        QPointer<KisMainWindow> ramGuard(mw);
+        QTimer *ramTimer = new QTimer(mw);
+        ramTimer->setInterval(25000);
+        auto lastWarn = std::make_shared<QElapsedTimer>();
+        QObject::connect(ramTimer, &QTimer::timeout, mw, [ramGuard, lastWarn]() {
+            if (!ramGuard || !ramGuard->property("nanquimOnCanvas").toBool()) return;
+            KisView *v = ramGuard->activeView();
+            if (!v || !v->image() || !v->document() || v->document()->isSaving()) return;
+            const KisMemoryStatisticsServer::Statistics st =
+                KisMemoryStatisticsServer::instance()->fetchMemoryStatistics(v->image());
+            const qint64 warnThreshold = qMin(
+                qint64(1850) * 1024 * 1024,
+                st.tilesHardLimit > 0 ? qint64(st.tilesHardLimit * 0.90) : qint64(1850) * 1024 * 1024);
+            if (st.realMemorySize >= warnThreshold) {
+                if (!lastWarn->isValid() || lastWarn->elapsed() >= 300000) {
+                    lastWarn->restart();
+                    const double gb = st.realMemorySize / (1024.0 * 1024.0 * 1024.0);
+                    showToast(ramGuard, i18n("Memória alta (%1 GiB) · abra … → Memória (RAM) para liberar",
+                                             QString::number(gb, 'f', 1)));
+                }
+            }
+        });
+        ramTimer->start();
+    }
+
     QPointer<KisMainWindow> guard(mw);
     QTimer::singleShot(2500, mw, [guard]() {
         if (!guard) return;
@@ -590,6 +738,9 @@ void NanquimTabletUi::applyLayout(KisMainWindow *mw, bool canvasMode)
             info->setText(hasDrawing ? i18n("Seu desenho continua aberto") : QString());
         }
     }
+    if (QWidget *dot = top->findChild<QWidget*>(QStringLiteral("nanquimSaveDot"))) {
+        dot->setVisible(canvasMode);
+    }
 
     if (!canvasMode) {
         if (QWidget *wheel = mw->findChild<QWidget*>(QStringLiteral("nanquimWheel"))) wheel->hide();
@@ -622,7 +773,15 @@ void NanquimTabletUi::applyLayout(KisMainWindow *mw, bool canvasMode)
     // a barra lateral antiga fica guardada (o estúdio tem a coluna dele)
     nav->setVisible(canvasMode && !NANQUIM_ESTUDIO);
     if (QToolButton *tab = mw->findChild<QToolButton*>(QStringLiteral("nanquimExpandTab"))) tab->hide();
-    if (canvasMode && NANQUIM_ESTUDIO) hideKritaChrome(mw);
+    if (canvasMode) {
+        hideKritaChrome(mw);
+        QPointer<KisMainWindow> chromeGuard(mw);
+        QTimer::singleShot(150, mw, [chromeGuard]() {
+            if (chromeGuard && chromeGuard->property("nanquimOnCanvas").toBool()) {
+                hideKritaChrome(chromeGuard);
+            }
+        });
+    }
     if (canvasMode && screenChanged && canvasOnlyActive(mw)) {
         // "só a página" ficou ligado de outra vez: ao voltar para o desenho, as
         // peças voltam também (senão não haveria botão nenhum na tela)

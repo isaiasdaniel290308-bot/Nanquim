@@ -7,10 +7,14 @@
 #ifndef NANQUIM_THEME_H
 #define NANQUIM_THEME_H
 
+#include <QApplication>
 #include <QColor>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QFont>
+#include <QFontDatabase>
+#include <QHash>
 #include <QImage>
 #include <QImageReader>
 #include <QLinearGradient>
@@ -20,8 +24,10 @@
 #include <QRadialGradient>
 #include <QRandomGenerator>
 #include <QStandardPaths>
+#include <QRegularExpression>
 #include <QString>
 #include <QStringList>
+#include <QWidget>
 #include <QtMath>
 #include <cmath>
 
@@ -41,13 +47,17 @@ namespace NanquimTheme
 {
 
 struct Settings {
-    QString accent = QStringLiteral("#3e8e7e");      // Verdete padrão do Nanquim
+    QString base = QStringLiteral("nanquim");        // nanquim, sumie, preto ou grafite
+    QString accent = QStringLiteral("#3e8e7e");      // Verdete padrão (Preto/Grafite)
     int intensity = 0;                               // 0..100% (tinge fundos e painéis)
-    QString texture = QStringLiteral("perspectiva"); // perspectiva, nenhuma, pontos, favo, reticula, hachura, grao
-    int textureStrength = 55;                        // 0..100%
-    QString panelArtMode = QStringLiteral("canto");  // canto, inteira, xadrez, nenhuma
-    int panelArtOpacity = 85;                        // 0..100%
-    bool panelArtTint = false;                       // tinge a imagem com a cor do tema
+    // Fundo em volta da página (a "mesa"): pontos, liso ou grade.
+    QString desk = QStringLiteral("pontos");
+    // Arranjo das barras no modo Tablet: "barra" (fixas) ou "flutuante" (ilhas sobre a mesa).
+    QString layoutMode = QStringLiteral("barra");
+    // Fonte da interface: "atkinson", "plex", "bricolage", "montserrat" ou "custom".
+    QString fontId = QStringLiteral("atkinson");
+    QString customFontPath;                          // arquivo .ttf/.otf copiado para nanquim-theme/
+    int fontSize = 1;                                // 0 = Compacta, 1 = Padrão, 2 = Grande
 };
 
 struct Palette {
@@ -157,57 +167,117 @@ inline QString themeCacheDir()
     return dir.filePath(QStringLiteral("nanquim-theme"));
 }
 
-inline QString customArtFilePath()
+inline bool isSumieBase(const Settings &s)
 {
-    return QDir(themeDataDir()).filePath(QStringLiteral("custom_panel.png"));
+    return s.base == QLatin1String("sumie");
 }
 
-inline bool hasCustomArt()
+inline bool isInkBase(const Settings &s)
 {
-    return QFileInfo::exists(customArtFilePath());
+    return s.base == QLatin1String("nanquim") || s.base == QLatin1String("sumie");
 }
 
-inline bool installCustomArt(const QString &sourcePath)
+// Base Nanquim: a interface só em grafite, cinza e branco, como nanquim e
+// papel. A única cor na tela é a do desenho. O que está ativo vira "papel":
+// fundo claro com o ícone em nanquim (ver inkStyle).
+inline Palette inkPalette()
 {
-    QImageReader reader(sourcePath);
-    reader.setAutoTransform(true);
-    QImage img = reader.read();
-    if (img.isNull()) return false;
-    // Reduz para no máximo 512 px para economizar RAM no tablet
-    if (img.width() > 512 || img.height() > 512) {
-        img = img.scaled(512, 512, Qt::KeepAspectRatio, Qt::SmoothTransformation);
-    }
-    return img.save(customArtFilePath(), "PNG");
+    Palette p;
+    p.bg          = QColor(0x18, 0x1b, 0x1f);   // barras
+    p.surface     = QColor(0x1d, 0x20, 0x25);   // painéis
+    p.elevated    = QColor(0x25, 0x29, 0x30);   // controles
+    p.surface2    = QColor(0x2d, 0x32, 0x3b);   // pressionado
+    p.line        = QColor(0x2e, 0x33, 0x3b);
+    p.border2     = QColor(0x36, 0x3c, 0x45);
+    p.border3     = QColor(0x41, 0x48, 0x52);
+    p.accent      = QColor(0xf3, 0xf4, 0xf6);   // papel: indicadores, réguas, preenchimento de controles
+    p.accentDark  = QColor(0x3b, 0x41, 0x48);
+    p.accentLight = QColor(0xff, 0xff, 0xff);
+    p.accentTint  = QColor(0x29, 0x2e, 0x36);   // seleção desenhada à mão (texto claro por cima)
+    p.accentTint2 = QColor(0x36, 0x3d, 0x47);
+    p.accentText  = QColor(0xff, 0xff, 0xff);
+    p.text        = QColor(0xec, 0xee, 0xf2);
+    p.textMuted   = QColor(0x96, 0x9d, 0xa8);
+    p.textFaint   = QColor(0x7d, 0x84, 0x90);
+    p.paper       = QColor(0xff, 0xff, 0xff);
+    p.danger      = QColor(0xff, 0x7a, 0x7a);
+    p.success     = QColor(0xec, 0xee, 0xf2);
+    p.warning     = QColor(0xe0, 0xa9, 0x4c);
+    p.axis[0]     = QColor(0xe3, 0x70, 0x5f);
+    p.axis[1]     = QColor(0x86, 0xc6, 0x6f);
+    p.axis[2]     = QColor(0x5e, 0x9f, 0xe3);
+    return p;
 }
 
-inline void removeCustomArt()
+// Base Estúdio Sumi-ê: carvão quente, papel marfim (cansa menos à noite) e
+// vermelho carimbo Hanko reservado só ao filete da camada ativa e alertas.
+inline Palette sumiePalette()
 {
-    QFile::remove(customArtFilePath());
+    Palette p;
+    p.bg          = QColor(0x1a, 0x18, 0x16);   // barras
+    p.surface     = QColor(0x20, 0x1e, 0x1b);   // painéis
+    p.elevated    = QColor(0x29, 0x26, 0x22);   // controles
+    p.surface2    = QColor(0x33, 0x2f, 0x2a);   // pressionado
+    p.line        = QColor(0x33, 0x2f, 0x2a);
+    p.border2     = QColor(0x3d, 0x38, 0x32);
+    p.border3     = QColor(0x49, 0x43, 0x3c);
+    p.accent      = QColor(0xed, 0xe8, 0xdc);   // papel marfim
+    p.accentDark  = QColor(0x44, 0x3e, 0x37);
+    p.accentLight = QColor(0xf8, 0xf5, 0xec);
+    p.accentTint  = QColor(0x2c, 0x28, 0x23);
+    p.accentTint2 = QColor(0x3d, 0x37, 0x30);
+    p.accentText  = QColor(0xf8, 0xf5, 0xec);
+    p.text        = QColor(0xed, 0xe8, 0xdc);
+    p.textMuted   = QColor(0x9c, 0x95, 0x89);
+    p.textFaint   = QColor(0x7c, 0x76, 0x6b);
+    p.paper       = QColor(0xfb, 0xfa, 0xf6);
+    p.danger      = QColor(0xd6, 0x49, 0x33);
+    p.success     = QColor(0xed, 0xe8, 0xdc);
+    p.warning     = QColor(0xd6, 0x49, 0x33);   // vermelho Hanko para alerta e "não salvo"
+    p.axis[0]     = QColor(0xe3, 0x70, 0x5f);
+    p.axis[1]     = QColor(0x86, 0xc6, 0x6f);
+    p.axis[2]     = QColor(0x5e, 0x9f, 0xe3);
+    return p;
 }
 
 inline Palette computePalette(const Settings &s)
 {
+    if (isSumieBase(s)) return sumiePalette();
+    if (isInkBase(s)) return inkPalette();
     QColor acc(s.accent);
     if (!acc.isValid()) acc = QColor(0x3e, 0x8e, 0x7e);
     const qreal t = qBound(0, s.intensity, 100) / 100.0;
 
+    // Escala de superfícies. Preto: quanto mais perto da mão, mais claro, e a
+    // profundidade vem só do tom (sem sombra). Grafite: o tom quente de antes.
+    const bool black = s.base != QLatin1String("grafite");
+    const QColor base[7] = {
+        black ? QColor(0x14, 0x14, 0x14) : QColor(0x24, 0x23, 0x1f),  // barra
+        black ? QColor(0x17, 0x17, 0x17) : QColor(0x2e, 0x2d, 0x29),  // painel
+        black ? QColor(0x1c, 0x1c, 0x1c) : QColor(0x34, 0x33, 0x2e),  // controle
+        black ? QColor(0x24, 0x24, 0x24) : QColor(0x3a, 0x39, 0x34),  // pressionado
+        black ? QColor(0x26, 0x26, 0x26) : QColor(0x4a, 0x48, 0x42),  // linha
+        black ? QColor(0x2e, 0x2e, 0x2e) : QColor(0x52, 0x4f, 0x48),  // borda 2
+        black ? QColor(0x3a, 0x3a, 0x3a) : QColor(0x5a, 0x57, 0x4f),  // borda 3
+    };
     Palette p;
-    p.bg          = mixColor(QColor(0x24, 0x23, 0x1f), acc, t * 0.30);
-    p.surface     = mixColor(QColor(0x2e, 0x2d, 0x29), acc, t * 0.42);
-    p.elevated    = mixColor(QColor(0x34, 0x33, 0x2e), acc, t * 0.48);
-    p.surface2    = mixColor(QColor(0x3a, 0x39, 0x34), acc, t * 0.55);
-    p.line        = mixColor(QColor(0x4a, 0x48, 0x42), acc, t * 0.55);
-    p.border2     = mixColor(QColor(0x52, 0x4f, 0x48), acc, t * 0.55);
-    p.border3     = mixColor(QColor(0x5a, 0x57, 0x4f), acc, t * 0.55);
+    p.bg          = mixColor(base[0], acc, t * 0.30);
+    p.surface     = mixColor(base[1], acc, t * 0.42);
+    p.elevated    = mixColor(base[2], acc, t * 0.48);
+    p.surface2    = mixColor(base[3], acc, t * 0.55);
+    p.line        = mixColor(base[4], acc, t * 0.55);
+    p.border2     = mixColor(base[5], acc, t * 0.55);
+    p.border3     = mixColor(base[6], acc, t * 0.55);
     p.accent      = acc;
     p.accentDark  = mixColor(acc, QColor(0, 0, 0), 0.18);
     p.accentLight = mixColor(acc, QColor(255, 255, 255), 0.35);
-    p.accentTint  = mixColor(p.surface, acc, 0.32);
-    p.accentTint2 = mixColor(p.surface, acc, 0.42);
+    p.accentTint  = mixColor(p.surface, acc, black ? 0.26 : 0.32);
+    p.accentTint2 = mixColor(p.surface, acc, black ? 0.34 : 0.42);
     p.accentText  = mixColor(acc, QColor(255, 255, 255), 0.72);
-    p.text        = QColor(0xee, 0xea, 0xe0);
-    p.textMuted   = QColor(0xa8, 0xa3, 0x98);
-    p.textFaint   = QColor(0x7a, 0x76, 0x6d);
+    // texto neutro no preto (16,5 : 1, 6,5 : 1 e 3,6 : 1 sobre a barra)
+    p.text        = black ? QColor(0xf2, 0xf2, 0xf2) : QColor(0xee, 0xea, 0xe0);
+    p.textMuted   = black ? QColor(0x9a, 0x9a, 0x9a) : QColor(0xa8, 0xa3, 0x98);
+    p.textFaint   = black ? QColor(0x6e, 0x6e, 0x6e) : QColor(0x7a, 0x76, 0x6d);
     p.paper       = QColor(0xf3, 0xee, 0xe3);
     p.danger      = QColor(0xff, 0x6b, 0x8b);
     p.success     = QColor(0x5e, 0xc9, 0x8c);
@@ -218,292 +288,22 @@ inline Palette computePalette(const Settings &s)
     return p;
 }
 
-inline QImage renderTextureImage(const Settings &s)
+
+// Guarda a cor de destaque num arquivo pequeno para a abertura do Android
+// (Java, antes do Qt existir) pintar a gota com a mesma cor do app
+inline void writeAccentForSplash(const QString &accent)
 {
-    const int strength = qBound(0, s.textureStrength, 100);
-    if (s.texture == QLatin1String("nenhuma") || strength <= 0) {
-        return QImage();
+    const QString dirPath = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    if (dirPath.isEmpty()) return;
+    QDir().mkpath(dirPath);
+    QFile f(QDir(dirPath).filePath(QStringLiteral("nanquim_accent")));
+    if (f.open(QIODevice::ReadOnly)) {
+        if (QString::fromLatin1(f.readAll()).trimmed() == accent) return;
+        f.close();
     }
-
-    if (s.texture == QLatin1String("perspectiva")) {
-        // Retícula de mangá em perspectiva com pontos escuros só no canto inferior direito
-        const int W = 300;
-        const int H = 300;
-        const qreal R0 = 270.0;
-        QImage img(W, H, QImage::Format_ARGB32_Premultiplied);
-        img.fill(Qt::transparent);
-        QPainter g(&img);
-        g.setRenderHint(QPainter::Antialiasing, true);
-        g.setPen(Qt::NoPen);
-        const int alpha = qBound(0, qRound((strength / 100.0) * 0.50 * 255.0), 255);
-        g.setBrush(QColor(0, 0, 0, alpha));
-
-        qreal y = H;
-        qreal sp = 18.0;
-        int row = 0;
-        while (sp > 3.0 && y > 0.0) {
-            for (qreal x = (row % 2) * sp * 0.5; x <= W; x += sp) {
-                const qreal d = std::hypot(W - x, H - y) / R0;
-                const qreal fade = qMax(0.0, 1.0 - d);
-                const qreal r = sp * 0.42 * std::pow(fade, 1.3);
-                if (r > 0.45) {
-                    g.drawEllipse(QPointF(x, y), r, r);
-                }
-            }
-            y -= sp * 0.87;
-            sp *= 0.94;
-            ++row;
-        }
-        g.end();
-        return img;
+    if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        f.write(accent.toLatin1());
     }
-
-    const int alpha = qBound(0, qRound((strength / 100.0) * 0.28 * 255.0), 255);
-    const QColor dark(0, 0, 0, alpha);
-
-    if (s.texture == QLatin1String("pontos")) {
-        QImage img(8, 8, QImage::Format_ARGB32_Premultiplied);
-        img.fill(Qt::transparent);
-        QPainter g(&img);
-        g.setRenderHint(QPainter::Antialiasing, true);
-        g.setPen(Qt::NoPen);
-        g.setBrush(dark);
-        g.drawEllipse(QPointF(4.0, 4.0), 1.1, 1.1);
-        g.end();
-        return img;
-    }
-    if (s.texture == QLatin1String("favo")) {
-        QImage img(28, 49, QImage::Format_ARGB32_Premultiplied);
-        img.fill(Qt::transparent);
-        QPainter g(&img);
-        g.setRenderHint(QPainter::Antialiasing, true);
-        g.setPen(QPen(dark, 1.2));
-        g.setBrush(Qt::NoBrush);
-        QPainterPath p;
-        p.moveTo(14, 0);
-        p.lineTo(28, 8);
-        p.lineTo(28, 25);
-        p.lineTo(14, 33);
-        p.lineTo(0, 25);
-        p.lineTo(0, 8);
-        p.closeSubpath();
-        p.moveTo(14, 33);
-        p.lineTo(14, 49);
-        g.drawPath(p);
-        g.end();
-        return img;
-    }
-    if (s.texture == QLatin1String("reticula")) {
-        QImage img(10, 10, QImage::Format_ARGB32_Premultiplied);
-        img.fill(Qt::transparent);
-        QPainter g(&img);
-        g.setRenderHint(QPainter::Antialiasing, true);
-        g.setPen(Qt::NoPen);
-        g.setBrush(dark);
-        const QPointF pts[] = {{0, 0}, {10, 0}, {0, 10}, {10, 10}, {5, 5}};
-        for (const QPointF &pt : pts) g.drawEllipse(pt, 1.6, 1.6);
-        g.end();
-        return img;
-    }
-    if (s.texture == QLatin1String("hachura")) {
-        QImage img(8, 8, QImage::Format_ARGB32_Premultiplied);
-        img.fill(Qt::transparent);
-        QPainter g(&img);
-        g.setRenderHint(QPainter::Antialiasing, true);
-        g.setPen(QPen(dark, 1.0));
-        g.drawLine(QPointF(-2, 10), QPointF(10, -2));
-        g.drawLine(QPointF(-2, 2), QPointF(2, -2));
-        g.drawLine(QPointF(6, 10), QPointF(10, 6));
-        g.end();
-        return img;
-    }
-    if (s.texture == QLatin1String("grao")) {
-        QImage img(96, 96, QImage::Format_ARGB32_Premultiplied);
-        img.fill(Qt::transparent);
-        QRandomGenerator rng(1337);
-        const int maxA = qBound(0, qRound((strength / 100.0) * 0.22 * 255.0), 255);
-        for (int y = 0; y < 96; ++y) {
-            QRgb *row = reinterpret_cast<QRgb*>(img.scanLine(y));
-            for (int x = 0; x < 96; ++x) {
-                const int a = rng.bounded(maxA + 1);
-                row[x] = qRgba(0, 0, 0, a);
-            }
-        }
-        return img;
-    }
-    return QImage();
-}
-
-inline QImage renderDefaultNibArt(int size, const Palette &pal)
-{
-    QImage img(size, size, QImage::Format_ARGB32_Premultiplied);
-    img.fill(Qt::transparent);
-    QPainter g(&img);
-    g.setRenderHint(QPainter::Antialiasing, true);
-    const qreal s = size / 200.0;
-    g.scale(s, s);
-
-    // Círculo colorido no tema do Nanquim
-    QLinearGradient grad(28, 28, 196, 196);
-    grad.setColorAt(0.0, mixColor(pal.accent, QColor(255, 255, 255), 0.45));
-    grad.setColorAt(0.55, pal.accent);
-    grad.setColorAt(1.0, QColor(0xe6, 0xb4, 0x5a));
-    g.setPen(Qt::NoPen);
-    g.setBrush(grad);
-    g.drawEllipse(QPointF(112, 112), 84, 84);
-
-    // Pena de nanquim clássica
-    QPainterPath nib;
-    nib.moveTo(30, 22);
-    nib.lineTo(128, 104);
-    nib.cubicTo(140, 116, 138, 136, 124, 146);
-    nib.cubicTo(110, 156, 94, 154, 86, 140);
-    nib.lineTo(22, 32);
-    nib.closeSubpath();
-    g.setBrush(QColor(0x1b, 0x1a, 0x17));
-    g.drawPath(nib);
-
-    // Fenda e furo da pena
-    const QColor slitColor = mixColor(pal.accent, QColor(255, 255, 255), 0.45);
-    g.setPen(QPen(slitColor, 3.0, Qt::SolidLine, Qt::RoundCap));
-    g.drawLine(QPointF(30, 22), QPointF(100, 120));
-    g.setPen(Qt::NoPen);
-    g.setBrush(slitColor);
-    g.drawEllipse(QPointF(100, 120), 6.0, 6.0);
-
-    // Gota saindo da ponta
-    QPainterPath drop;
-    drop.moveTo(150, 150);
-    drop.cubicTo(160, 160, 158, 172, 148, 176);
-    drop.cubicTo(152, 168, 148, 160, 150, 150);
-    g.setBrush(QColor(0x1b, 0x1a, 0x17));
-    g.drawPath(drop);
-
-    g.end();
-    return img;
-}
-
-inline void tintImagePreserveLuminance(QImage &img, const QColor &accent)
-{
-    img = img.convertToFormat(QImage::Format_ARGB32);
-    qreal ah = 0, as = 0, al = 0;
-    accent.getHslF(&ah, &as, &al);
-    if (ah < 0.0) ah = 0.0;
-    const qreal sat = qBound(0.25, as * 0.85, 0.90);
-    for (int y = 0; y < img.height(); ++y) {
-        QRgb *line = reinterpret_cast<QRgb*>(img.scanLine(y));
-        for (int x = 0; x < img.width(); ++x) {
-            const int a = qAlpha(line[x]);
-            if (a == 0) continue;
-            const qreal lum = (0.299 * qRed(line[x]) + 0.587 * qGreen(line[x]) + 0.114 * qBlue(line[x])) / 255.0;
-            const QColor c = QColor::fromHslF(ah, sat, qBound(0.05, lum, 0.95));
-            line[x] = qRgba(c.red(), c.green(), c.blue(), a);
-        }
-    }
-    img = img.convertToFormat(QImage::Format_ARGB32_Premultiplied);
-}
-
-inline QImage renderLayerBackgroundImage(const Settings &s, const Palette &pal, const QImage &texImg)
-{
-    const bool hasCornerTex = (s.texture == QLatin1String("perspectiva") && !texImg.isNull());
-    const bool hasArt = (s.panelArtMode != QLatin1String("nenhuma") && s.panelArtOpacity > 0);
-    if (!hasCornerTex && !hasArt) {
-        return QImage();
-    }
-
-    const int W = 320;
-    const int H = 320;
-    QImage out(W, H, QImage::Format_ARGB32_Premultiplied);
-    out.fill(Qt::transparent);
-
-    QPainter g(&out);
-    g.setRenderHint(QPainter::Antialiasing, true);
-    g.setRenderHint(QPainter::SmoothPixmapTransform, true);
-
-    if (hasCornerTex) {
-        g.drawImage(W - texImg.width(), H - texImg.height(), texImg);
-    }
-
-    if (hasArt) {
-        QImage artLayer(W, H, QImage::Format_ARGB32_Premultiplied);
-        artLayer.fill(Qt::transparent);
-
-        if (s.panelArtMode == QLatin1String("xadrez")) {
-            QPainter ag(&artLayer);
-            const int cell = 20;
-            const QColor c1(0x5a, 0x58, 0x52);
-            const QColor c2(0x3a, 0x39, 0x34);
-            for (int y = 0; y < H; y += cell) {
-                for (int x = 0; x < W; x += cell) {
-                    ag.fillRect(x, y, cell, cell, (((x / cell) + (y / cell)) % 2 == 0) ? c1 : c2);
-                }
-            }
-            // Suaviza de baixo para cima
-            ag.setCompositionMode(QPainter::CompositionMode_DestinationIn);
-            QLinearGradient mask(0, H, 0, H * 0.40);
-            mask.setColorAt(0.0, QColor(0, 0, 0, 255));
-            mask.setColorAt(1.0, QColor(0, 0, 0, 0));
-            ag.fillRect(0, 0, W, H, mask);
-            ag.end();
-        } else {
-            QImage src;
-            if (hasCustomArt()) {
-                QImageReader reader(customArtFilePath());
-                reader.setAutoTransform(true);
-                src = reader.read();
-            }
-            if (src.isNull()) {
-                src = renderDefaultNibArt(240, pal);
-            }
-
-            if (s.panelArtMode == QLatin1String("canto")) {
-                const int box = 210;
-                QImage scaled = src.scaled(box, box, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
-                const int cx = (scaled.width() - box) / 2;
-                const int cy = (scaled.height() - box) / 2;
-                QImage cropped = scaled.copy(cx, cy, box, box).convertToFormat(QImage::Format_ARGB32_Premultiplied);
-
-                QPainter mg(&cropped);
-                mg.setCompositionMode(QPainter::CompositionMode_DestinationIn);
-                QRadialGradient rad(QPointF(box * 0.60, box * 0.60), box * 0.65);
-                rad.setColorAt(0.0, QColor(0, 0, 0, 255));
-                rad.setColorAt(0.55, QColor(0, 0, 0, 255));
-                rad.setColorAt(1.0, QColor(0, 0, 0, 0));
-                mg.fillRect(0, 0, box, box, rad);
-                mg.end();
-
-                QPainter ag(&artLayer);
-                ag.setRenderHint(QPainter::SmoothPixmapTransform, true);
-                ag.drawImage(W - box + 24, H - box + 24, cropped);
-                ag.end();
-            } else {
-                // "inteira": preenche e suaviza em direção ao topo
-                QImage scaled = src.scaled(W, H, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
-                const int cx = (scaled.width() - W) / 2;
-                const int cy = (scaled.height() - H) / 2;
-                artLayer = scaled.copy(cx, cy, W, H).convertToFormat(QImage::Format_ARGB32_Premultiplied);
-
-                QPainter mg(&artLayer);
-                mg.setCompositionMode(QPainter::CompositionMode_DestinationIn);
-                QLinearGradient mask(0, H, 0, H * 0.22);
-                mask.setColorAt(0.0, QColor(0, 0, 0, 255));
-                mask.setColorAt(0.45, QColor(0, 0, 0, 155));
-                mask.setColorAt(1.0, QColor(0, 0, 0, 0));
-                mg.fillRect(0, 0, W, H, mask);
-                mg.end();
-            }
-        }
-
-        if (s.panelArtTint) {
-            tintImagePreserveLuminance(artLayer, pal.accent);
-        }
-
-        g.setOpacity(qBound(0, s.panelArtOpacity, 100) / 100.0);
-        g.drawImage(0, 0, artLayer);
-    }
-
-    g.end();
-    return out;
 }
 
 inline void rebuildAssets()
@@ -511,31 +311,10 @@ inline void rebuildAssets()
     State &st = state();
     st.pal = computePalette(st.s);
     ++st.generation;
-
-    const QString dirPath = themeCacheDir();
-    QDir dir(dirPath);
-    const QStringList oldFiles = dir.entryList({QStringLiteral("tex_*.png"), QStringLiteral("layer_*.png")}, QDir::Files);
-    for (const QString &f : oldFiles) {
-        dir.remove(f);
-    }
-
-    const QImage texImg = renderTextureImage(st.s);
-    if (!texImg.isNull()) {
-        st.texPath = dir.filePath(QStringLiteral("tex_%1.png").arg(st.generation));
-        texImg.save(st.texPath, "PNG");
-        st.texPixmap = QPixmap::fromImage(texImg);
-    } else {
-        st.texPath.clear();
-        st.texPixmap = QPixmap();
-    }
-
-    const QImage layerImg = renderLayerBackgroundImage(st.s, st.pal, texImg);
-    if (!layerImg.isNull()) {
-        st.layerBgPath = dir.filePath(QStringLiteral("layer_%1.png").arg(st.generation));
-        layerImg.save(st.layerBgPath, "PNG");
-    } else {
-        st.layerBgPath.clear();
-    }
+    st.texPath.clear();
+    st.layerBgPath.clear();
+    st.texPixmap = QPixmap();
+    writeAccentForSplash(isInkBase(st.s) ? QStringLiteral("mono") : st.pal.accent.name());
 }
 
 inline void ensureLoaded()
@@ -544,13 +323,20 @@ inline void ensureLoaded()
     if (st.loaded) return;
     st.loaded = true;
     KConfigGroup cfg = KSharedConfig::openConfig()->group(QStringLiteral("Nanquim"));
+    st.s.base            = cfg.readEntry("themeBase", QStringLiteral("nanquim"));
+    // o redesign definitivo troca o tema preto pelo Nanquim uma vez; quem
+    // escolher Preto, Sumi-ê ou Grafite depois disso fica com a escolha
+    if (!cfg.readEntry("themeNanquimV1", false)) {
+        cfg.writeEntry("themeNanquimV1", true);
+        if (st.s.base == QLatin1String("preto")) st.s.base = QStringLiteral("nanquim");
+    }
     st.s.accent          = cfg.readEntry("themeAccent", QStringLiteral("#3e8e7e"));
     st.s.intensity       = qBound(0, cfg.readEntry("themeIntensity", 0), 100);
-    st.s.texture         = cfg.readEntry("themeTexture", QStringLiteral("perspectiva"));
-    st.s.textureStrength = qBound(0, cfg.readEntry("themeTextureStrength", 55), 100);
-    st.s.panelArtMode    = cfg.readEntry("themePanelArtMode", QStringLiteral("canto"));
-    st.s.panelArtOpacity = qBound(0, cfg.readEntry("themePanelArtOpacity", 85), 100);
-    st.s.panelArtTint    = cfg.readEntry("themePanelArtTint", false);
+    st.s.desk            = cfg.readEntry("themeDesk", QStringLiteral("pontos"));
+    st.s.layoutMode      = cfg.readEntry("themeLayoutMode", QStringLiteral("barra"));
+    st.s.fontId          = cfg.readEntry("themeFontId", QStringLiteral("atkinson"));
+    st.s.customFontPath  = cfg.readEntry("themeCustomFontPath", QString());
+    st.s.fontSize        = qBound(0, cfg.readEntry("themeFontSize", 1), 2);
     rebuildAssets();
 }
 
@@ -574,8 +360,7 @@ inline const QPixmap &texturePixmap()
 
 inline bool isPerspectiveTexture()
 {
-    ensureLoaded();
-    return state().s.texture == QLatin1String("perspectiva");
+    return false;
 }
 
 inline void saveAndRebuild(const Settings &next)
@@ -584,20 +369,273 @@ inline void saveAndRebuild(const Settings &next)
     State &st = state();
     st.s = next;
     KConfigGroup cfg = KSharedConfig::openConfig()->group(QStringLiteral("Nanquim"));
+    cfg.writeEntry("themeBase", st.s.base);
     cfg.writeEntry("themeAccent", st.s.accent);
     cfg.writeEntry("themeIntensity", st.s.intensity);
-    cfg.writeEntry("themeTexture", st.s.texture);
-    cfg.writeEntry("themeTextureStrength", st.s.textureStrength);
-    cfg.writeEntry("themePanelArtMode", st.s.panelArtMode);
-    cfg.writeEntry("themePanelArtOpacity", st.s.panelArtOpacity);
-    cfg.writeEntry("themePanelArtTint", st.s.panelArtTint);
+    cfg.writeEntry("themeDesk", st.s.desk);
+    cfg.writeEntry("themeLayoutMode", st.s.layoutMode);
+    cfg.writeEntry("themeFontId", st.s.fontId);
+    cfg.writeEntry("themeCustomFontPath", st.s.customFontPath);
+    cfg.writeEntry("themeFontSize", st.s.fontSize);
     cfg.sync();
     rebuildAssets();
 }
 
-inline QString recolorStyle(const QString &qss)
+// Cor em volta da página (a "mesa"): o mais escuro da escala, para o desenho
+// ser o ponto mais claro da tela
+inline QColor deskColor()
 {
     ensureLoaded();
+    const QString &b = state().s.base;
+    if (b == QLatin1String("grafite")) return QColor(0x1b, 0x1a, 0x17);
+    if (b == QLatin1String("sumie"))   return QColor(0x13, 0x12, 0x10);
+    if (b == QLatin1String("nanquim")) return QColor(0x11, 0x13, 0x16);
+    return QColor(0x0e, 0x0e, 0x0e);
+}
+
+inline bool inkActive()
+{
+    ensureLoaded();
+    return isInkBase(state().s);
+}
+
+inline bool sumieActive()
+{
+    ensureLoaded();
+    return isSumieBase(state().s);
+}
+
+inline bool isFloatingLayout()
+{
+    ensureLoaded();
+    return state().s.layoutMode == QLatin1String("flutuante");
+}
+
+// Cor do filete lateral da camada ativa: papel no Nanquim, carimbo Hanko no Sumi-ê
+inline QColor layerSelectBarColor()
+{
+    ensureLoaded();
+    if (isSumieBase(state().s)) return QColor(0xd6, 0x49, 0x33);
+    if (isInkBase(state().s))   return QColor(0xf3, 0xf4, 0xf6);
+    return state().pal.accent;
+}
+
+// Cor da barra de opacidade das camadas (sem vazar verdete nos temas monocromáticos)
+inline QColor layerSliderColor()
+{
+    ensureLoaded();
+    if (isSumieBase(state().s)) return QColor(0x4a, 0x43, 0x3b);
+    if (isInkBase(state().s))   return QColor(0x43, 0x4a, 0x55);
+    return state().pal.accentTint2;
+}
+
+// ---------------------------------------------------------------------------
+// Registro e troca global de fontes (embutidas + fonte própria .ttf/.otf)
+// ---------------------------------------------------------------------------
+struct FontRegistry {
+    bool initialized = false;
+    QHash<QString, QString> families;   // fontId -> nome real da família no Qt
+    QString customLoadedPath;
+    QString customFamily;
+};
+
+inline FontRegistry &fontRegistry()
+{
+    static FontRegistry reg;
+    return reg;
+}
+
+inline QString registerFontFile(const QString &path)
+{
+    QFile f(path);
+    if (!f.exists() || !f.open(QIODevice::ReadOnly)) return QString();
+    const QByteArray bytes = f.readAll();
+    if (bytes.isEmpty()) return QString();
+    const int id = QFontDatabase::addApplicationFontFromData(bytes);
+    if (id < 0) return QString();
+    const QStringList fams = QFontDatabase::applicationFontFamilies(id);
+    return fams.isEmpty() ? QString() : fams.first();
+}
+
+inline void registerBundledFonts()
+{
+    FontRegistry &reg = fontRegistry();
+    if (reg.initialized) return;
+    reg.initialized = true;
+
+    // 1. Atkinson Hyperlegible Next (padrão, já empacotada em :/splash/fonts/)
+    QString atk;
+    for (const char *w : {"regular", "medium", "bold"}) {
+        const QString fam = registerFontFile(QStringLiteral(":/splash/fonts/ui-%1.otf").arg(QLatin1String(w)));
+        if (atk.isEmpty() && !fam.isEmpty()) atk = fam;
+    }
+    if (!atk.isEmpty()) reg.families.insert(QStringLiteral("atkinson"), atk);
+
+    // 2. Montserrat (já empacotada em :/splash/fonts/)
+    QString mont;
+    for (const char *w : {"Regular", "Medium", "SemiBold", "Bold"}) {
+        const QString fam = registerFontFile(QStringLiteral(":/splash/fonts/Montserrat-%1.ttf").arg(QLatin1String(w)));
+        if (mont.isEmpty() && !fam.isEmpty()) mont = fam;
+    }
+    reg.families.insert(QStringLiteral("montserrat"), mont.isEmpty() ? QStringLiteral("Montserrat") : mont);
+
+    // 3. IBM Plex Sans e Bricolage Grotesque (empacotadas em assets/fonts/ no APK)
+    auto loadAssetFamily = [&](const QString &key, const QString &prefix) {
+        QString fam;
+        for (const char *w : {"Regular", "Medium", "SemiBold", "Bold"}) {
+            const QString got = registerFontFile(
+                QStringLiteral("assets:/fonts/%1-%2.ttf").arg(prefix, QLatin1String(w)));
+            if (fam.isEmpty() && !got.isEmpty()) fam = got;
+        }
+        if (!fam.isEmpty()) reg.families.insert(key, fam);
+    };
+    loadAssetFamily(QStringLiteral("plex"), QStringLiteral("IBMPlexSans"));
+    loadAssetFamily(QStringLiteral("bricolage"), QStringLiteral("BricolageGrotesque"));
+}
+
+inline bool hasFontOption(const QString &fontId)
+{
+    registerBundledFonts();
+    if (fontId == QLatin1String("custom")) {
+        ensureLoaded();
+        return !state().s.customFontPath.isEmpty() && QFileInfo::exists(state().s.customFontPath);
+    }
+    return fontRegistry().families.contains(fontId);
+}
+
+inline QString importCustomFont(const QString &sourcePath)
+{
+    QFileInfo src(sourcePath);
+    if (!src.exists() || !src.isFile()) return QString();
+    const QString ext = src.suffix().toLower();
+    if (ext != QLatin1String("ttf") && ext != QLatin1String("otf")) return QString();
+    const QString dest = QDir(themeDataDir()).filePath(QStringLiteral("custom-ui-font.%1").arg(ext));
+    QFile::remove(dest);
+    if (!QFile::copy(sourcePath, dest)) return QString();
+    const QString fam = registerFontFile(dest);
+    if (fam.isEmpty()) {
+        QFile::remove(dest);
+        return QString();
+    }
+    FontRegistry &reg = fontRegistry();
+    reg.customLoadedPath = dest;
+    reg.customFamily = fam;
+    return dest;
+}
+
+inline QString uiFontFamily()
+{
+    ensureLoaded();
+    registerBundledFonts();
+    FontRegistry &reg = fontRegistry();
+    const Settings &s = state().s;
+
+    if (s.fontId == QLatin1String("custom") && !s.customFontPath.isEmpty()) {
+        if (reg.customLoadedPath != s.customFontPath || reg.customFamily.isEmpty()) {
+            const QString fam = registerFontFile(s.customFontPath);
+            if (!fam.isEmpty()) {
+                reg.customLoadedPath = s.customFontPath;
+                reg.customFamily = fam;
+            }
+        }
+        if (!reg.customFamily.isEmpty()) return reg.customFamily;
+    }
+    if (reg.families.contains(s.fontId)) return reg.families.value(s.fontId);
+    if (reg.families.contains(QStringLiteral("atkinson"))) return reg.families.value(QStringLiteral("atkinson"));
+    if (reg.families.contains(QStringLiteral("montserrat"))) return reg.families.value(QStringLiteral("montserrat"));
+    return qApp ? qApp->font().family() : QStringLiteral("sans-serif");
+}
+
+inline QFont uiFont(int pixelSize = 0, QFont::Weight weight = QFont::Normal)
+{
+    ensureLoaded();
+    QFont f = qApp ? qApp->font() : QFont();
+    const QString fam = uiFontFamily();
+    if (!fam.isEmpty()) f.setFamily(fam);
+    if (pixelSize > 0) {
+        const int delta = state().s.fontSize == 0 ? -1 : (state().s.fontSize == 2 ? +1 : 0);
+        f.setPixelSize(qMax(10, pixelSize + delta));
+    }
+    if (weight != QFont::Normal) f.setWeight(weight);
+    return f;
+}
+
+inline void applyAppFont()
+{
+    if (!qApp) return;
+    ensureLoaded();
+    registerBundledFonts();
+    const QString fam = uiFontFamily();
+    if (fam.isEmpty()) return;
+    QFont f = qApp->font();
+    f.setFamily(fam);
+    const qreal basePt = state().s.fontSize == 0 ? 9.5 : (state().s.fontSize == 2 ? 11.5 : 10.5);
+    f.setPointSizeF(basePt);
+    qApp->setFont(f);
+    // propaga a troca de fonte na hora para todas as janelas abertas
+    const QWidgetList tops = QApplication::topLevelWidgets();
+    for (QWidget *w : tops) {
+        if (!w) continue;
+        QFont wf = w->font();
+        wf.setFamily(fam);
+        w->setFont(wf);
+        w->update();
+    }
+}
+
+// Base Nanquim / Sumi-ê: em cada regra cujo fundo próprio (nunca
+// selection-background-color!) é da família do destaque (marcado, selecionado,
+// botão principal), o fundo vira papel e o texto vira nanquim.
+// Os ícones acompanham no NqThemedIconEngine (estado On em nanquim).
+inline QString inkStyle(const QString &qss)
+{
+    static const QRegularExpression block(QStringLiteral("\\{([^{}]*)\\}"));
+    // (?<![-\w]) impede casar selection-background-color em QAbstractItemView!
+    static const QRegularExpression fill(QStringLiteral(
+        "(?<![-\\w])(background(?:-color)?\\s*:\\s*)(#2f7568|#2a3d38|#2f4a43|#3e8e7e)(?![0-9a-fA-F])"),
+        QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression textColor(QStringLiteral("(?<![-\\w])color\\s*:\\s*#[0-9a-fA-F]{6}"));
+
+    const bool sumie = isSumieBase(state().s);
+    const QString paperHex = sumie ? QStringLiteral("#ede8dc") : QStringLiteral("#f3f4f6");
+    const QString inkHex   = sumie ? QStringLiteral("#151311") : QStringLiteral("#15171a");
+    const QString mutedHex = sumie ? QStringLiteral("#524d45") : QStringLiteral("#4b5058");
+
+    QString out;
+    out.reserve(qss.size() + 384);
+    int last = 0;
+    QRegularExpressionMatchIterator it = block.globalMatch(qss);
+    while (it.hasNext()) {
+        const QRegularExpressionMatch m = it.next();
+        QString body = m.captured(1);
+        if (body.contains(fill)) {
+            body.replace(fill, QStringLiteral("\\1") + paperHex);
+            if (body.contains(textColor)) {
+                body.replace(textColor, QStringLiteral("color: ") + inkHex);
+            } else {
+                body += QStringLiteral(" color: ") + inkHex + QLatin1Char(';');
+            }
+        }
+        out += qss.midRef(last, m.capturedStart(0) - last);
+        out += QLatin1Char('{') + body + QLatin1Char('}');
+        last = m.capturedEnd(0);
+    }
+    out += qss.midRef(last);
+    // garante contraste nos QLabel dentro de cartões ativos (ex.: "Tablet" em Configurações)
+    if (out.contains(QLatin1String("nqCard:checked"))) {
+        out += QStringLiteral(
+            " QPushButton.nqCard:checked QLabel { color: %1; background: transparent; }"
+            " QPushButton.nqCard:checked QLabel#nqSmall,"
+            " QPushButton.nqCard:checked QLabel#nqHint { color: %2; background: transparent; }")
+            .arg(inkHex, mutedHex);
+    }
+    return out;
+}
+
+inline QString recolorStyle(const QString &qssIn)
+{
+    ensureLoaded();
+    const QString qss = isInkBase(state().s) ? inkStyle(qssIn) : qssIn;
     const Palette &p = state().pal;
     // Substituição em duas passagens (marcador -> cor final) evita colisão entre cores
     struct Map { const char *from; const char *tok; QString to; };
@@ -634,6 +672,11 @@ inline QString recolorStyle(const QString &qss)
         {"#253430", "__NQ_TINT4__", p.accentTint.name()},
         {"#cde9e1", "__NQ_ACCT__",  p.accentText.name()},
         {"#d8f2eb", "__NQ_ACCT2__", p.accentText.name()},
+        // texto: neutro no tema preto, quente no grafite e no sumi-ê
+        {"#eeeae0", "__NQ_TXT__",   p.text.name()},
+        {"#a8a398", "__NQ_TXTM__",  p.textMuted.name()},
+        {"#7a766d", "__NQ_TXTF__",  p.textFaint.name()},
+        {"#cfcabf", "__NQ_TXTI__",  mixColor(p.text, p.textMuted, 0.4).name()},
     };
     QString out = qss;
     for (const Map &m : maps) {
@@ -645,38 +688,16 @@ inline QString recolorStyle(const QString &qss)
     return out;
 }
 
-inline QString panelTextureRule(const QString &selector)
+// Texturas de painel aposentadas (o tema preto pinta os painéis por cima).
+// As chamadas ficam para não mexer em cada painel; devolvem regra vazia.
+inline QString panelTextureRule(const QString &)
 {
-    ensureLoaded();
-    const State &st = state();
-    if (st.texPath.isEmpty()) return QString();
-    QString url = st.texPath;
-    url.replace(QLatin1Char('\\'), QLatin1Char('/'));
-    if (st.s.texture == QLatin1String("perspectiva")) {
-        return QStringLiteral("%1 { background-image: url(\"%2\"); background-position: bottom right; background-repeat: no-repeat; }")
-            .arg(selector, url);
-    }
-    return QStringLiteral("%1 { background-image: url(\"%2\"); background-repeat: repeat; }")
-        .arg(selector, url);
+    return QString();
 }
 
 inline QString layerBackgroundRule()
 {
-    ensureLoaded();
-    const State &st = state();
-    if (st.layerBgPath.isEmpty()) {
-        // Sem imagem no canto, aplica textura repetida se houver
-        if (!st.texPath.isEmpty() && st.s.texture != QLatin1String("perspectiva")) {
-            return panelTextureRule(QStringLiteral("QAbstractItemView"));
-        }
-        return QString();
-    }
-    QString url = st.layerBgPath;
-    url.replace(QLatin1Char('\\'), QLatin1Char('/'));
-    return QStringLiteral(
-        "QAbstractItemView { background-image: url(\"%1\"); background-position: bottom right;"
-        "  background-repeat: no-repeat; background-attachment: fixed; }")
-        .arg(url);
+    return QString();
 }
 
 } // namespace NanquimTheme
