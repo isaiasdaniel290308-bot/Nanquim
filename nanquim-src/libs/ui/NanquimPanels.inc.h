@@ -701,12 +701,14 @@ QWidget *buildLayerQuickBar(KisMainWindow *mw, QWidget *parent)
     });
     moreBtn->setMenu(moreMenu);
 
+    // quatro colunas: a máscara de corte e o travar alfa ocupam duas, para o nome caber inteiro
     g->addWidget(addLayer, 0, 0);
-    g->addWidget(clipBtn,  0, 1);
-    g->addWidget(maskBtn,  0, 2);
-    g->addWidget(adjBtn,   1, 0);
-    g->addWidget(alphaBtn, 1, 1);
-    g->addWidget(moreBtn,  1, 2);
+    g->addWidget(maskBtn,  0, 1);
+    g->addWidget(adjBtn,   0, 2);
+    g->addWidget(moreBtn,  0, 3);
+    g->addWidget(clipBtn,  1, 0, 1, 2);
+    g->addWidget(alphaBtn, 1, 2, 1, 2);
+    for (int c = 0; c < 4; ++c) g->setColumnStretch(c, 1);
     g->setColumnStretch(0, 1);
     g->setColumnStretch(1, 1);
     g->setColumnStretch(2, 1);
