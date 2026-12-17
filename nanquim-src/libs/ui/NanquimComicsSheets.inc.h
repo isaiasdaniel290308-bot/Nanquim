@@ -4,6 +4,8 @@
  *  SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+void showOnomatopoeiaSheet(KisMainWindow *mw);
+
 void showComicsSheet(KisMainWindow *mw, int tab)
 {
     KisView *view = mw->activeView();
@@ -352,6 +354,8 @@ void showComicHubSheet(KisMainWindow *mw)
              [mwGuard]() { if (mwGuard) showComicsSheet(mwGuard, 0); }},
             {Svg::BALLOON, i18n("Balões de fala"), i18n("Balões vetoriais para colocar e ajustar."), true,
              [mwGuard]() { if (mwGuard) showComicsSheet(mwGuard, 1); }},
+            {Svg::TYPE, i18n("Onomatopeias (SFX)"), i18n("Letras afiadas com contorno duplo, halo e perspectiva."), true,
+             [mwGuard]() { if (mwGuard) showOnomatopoeiaSheet(mwGuard); }},
         });
         addSection(hl, i18n("Webtoon"), {
             {Svg::PHONE, i18n("Prévia de celular"), i18n("Veja a tira como no celular (9:19,5), com marcas de corte."), true,
@@ -1358,6 +1362,365 @@ void showSpeedlinesSheet(KisMainWindow *mw)
         KisNodeCommandsAdapter adapter(m);
         adapter.addNode(layer, parent, above);
         showToast(mwGuard, mode == 0 ? i18n("Linhas de foco criadas") : i18n("Linhas de velocidade criadas"));
+    });
+    d->open();
+}
+
+// ---------------------------------------------------------------------------
+// Gerador de Onomatopeias (SFX) — letras afiadas com contorno duplo, halo e
+// perspectiva, sem linhas internas (estilo mangá/HQ de ação)
+// ---------------------------------------------------------------------------
+QString sfxFontFamily(int fontIdx)
+{
+    static bool s_loaded = false;
+    static QString s_fams[3];
+    if (!s_loaded) {
+        s_loaded = true;
+        const char *files[3] = {
+            "assets:/fonts/Anton-Regular.ttf",
+            "assets:/fonts/Bangers-Regular.ttf",
+            "assets:/fonts/PermanentMarker-Regular.ttf",
+        };
+        for (int i = 0; i < 3; ++i) {
+            s_fams[i] = NanquimTheme::registerFontFile(QLatin1String(files[i]));
+        }
+    }
+    const int idx = qBound(0, fontIdx, 2);
+    if (!s_fams[idx].isEmpty()) return s_fams[idx];
+    for (int i = 0; i < 3; ++i) {
+        if (!s_fams[i].isEmpty()) return s_fams[i];
+    }
+    return NanquimTheme::uiFontFamily();
+}
+
+QImage renderOnomatopoeiaImage(const QSize &canvasSize, const QString &rawText,
+                               int fontIdx, int styleIdx, int skewDeg,
+                               int perspPct, int strokePx, bool inverted, bool haloOn)
+{
+    const QString text = rawText.trimmed().isEmpty() ? QStringLiteral("ZASH!") : rawText.trimmed().toUpper();
+    const int W = qMax(64, canvasSize.width());
+    const int H = qMax(64, canvasSize.height());
+    QImage img(W, H, QImage::Format_ARGB32_Premultiplied);
+    img.fill(Qt::transparent);
+
+    const QColor fillCol   = inverted ? QColor(0x11, 0x11, 0x14) : QColor(0xff, 0xff, 0xff);
+    const QColor strokeCol = inverted ? QColor(0xff, 0xff, 0xff) : QColor(0x11, 0x11, 0x14);
+    const QColor haloCol   = inverted ? QColor(0x11, 0x11, 0x14) : QColor(0xff, 0xff, 0xff);
+
+    const QString fam = sfxFontFamily(fontIdx);
+    const int n = text.size();
+    const qreal scaleRef = W / 900.0;
+    const qreal basePx = qBound(34.0 * scaleRef, (W * 0.72) / qMax(3.2, n * 0.72), H * 0.44);
+    const qreal sw = qMax(1.5, strokePx * scaleRef);
+    const qreal persp = perspPct / 100.0;
+    const qreal skewTan = std::tan(qDegreesToRadians(qreal(skewDeg)));
+
+    struct Glyph {
+        QPainterPath path;
+        qreal adv = 0.0;
+    };
+    QVector<Glyph> glyphs;
+    glyphs.reserve(n);
+    qreal totalW = 0.0;
+
+    auto hash01 = [&](int i) -> qreal {
+        const qreal v = std::sin(i * 12.9898 + text.at(i).unicode() * 78.233) * 43758.5453;
+        return (v - std::floor(v)) * 2.0 - 1.0; // -1..+1
+    };
+
+    for (int i = 0; i < n; ++i) {
+        const qreal t = (n > 1) ? (qreal(i) / (n - 1) - 0.5) : 0.0;
+        const qreal sc = qBound(0.55, 1.0 + t * persp * 1.15, 1.85);
+        QFont f(fam);
+        f.setPixelSize(qMax(12, qRound(basePx * sc)));
+        f.setBold(true);
+        if (styleIdx == 2) f.setItalic(true);
+
+        QPainterPath p;
+        const QString ch = text.mid(i, 1);
+        p.addText(0.0, 0.0, f, ch);
+        const QRectF br = p.boundingRect();
+        const qreal adv = qMax(br.width(), basePx * sc * 0.34) * (styleIdx == 2 ? 0.90 : 0.96);
+
+        // centraliza o glifo na origem antes de girar/inclinar
+        p.translate(-br.center());
+
+        const qreal j = hash01(i);
+        const qreal stretchY = (styleIdx == 0) ? 1.18 : 1.0;
+        const qreal rotDeg = (styleIdx == 3 ? 8.0 : 3.5) * j + (styleIdx == 0 ? -3.0 : 0.0);
+        const qreal bounceY = (styleIdx == 1 ? 14.0 : styleIdx == 3 ? 12.0 : 7.0) * scaleRef * j;
+        const qreal arcY = (-std::cos(t * 3.14159265) * 16.0 + t * (styleIdx == 0 ? -22.0 : -8.0)) * scaleRef;
+
+        QTransform tr;
+        tr.translate(totalW + adv * 0.5, bounceY + arcY);
+        tr.rotate(rotDeg);
+        tr.shear(skewTan, 0.0);
+        tr.scale(1.0, stretchY);
+
+        Glyph g;
+        g.path = tr.map(p);
+        g.adv = adv;
+        glyphs.append(g);
+        totalW += adv;
+    }
+
+    // calcula caixa total real para centralizar perfeitamente sem cortar bordas
+    QRectF allBounds;
+    for (const Glyph &g : glyphs) {
+        allBounds = allBounds.isNull() ? g.path.boundingRect() : allBounds.united(g.path.boundingRect());
+    }
+    if (allBounds.isEmpty()) return img;
+
+    const qreal pad = sw * (haloOn ? 2.6 : 1.5) + 12.0 * scaleRef;
+    const qreal fitScale = qMin(1.0, qMin((W - 2.0 * pad) / allBounds.width(),
+                                          (H - 2.0 * pad) / allBounds.height()));
+
+    QPainter painter(&img);
+    painter.setRenderHint(QPainter::Antialiasing, true);
+    painter.translate(W * 0.5, H * 0.5);
+    painter.scale(fitScale, fitScale);
+    painter.translate(-allBounds.center());
+
+    auto strokePass = [&](const QColor &col, qreal width, const QPointF &offset = QPointF()) {
+        QPen pen(col, width, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin);
+        pen.setMiterLimit(4.0);
+        painter.save();
+        painter.translate(offset);
+        painter.setPen(pen);
+        painter.setBrush(Qt::NoBrush);
+        for (const Glyph &g : glyphs) painter.drawPath(g.path);
+        painter.restore();
+    };
+
+    if (haloOn) {
+        strokePass(haloCol, sw * 2.5 + 3.0 * scaleRef);
+    }
+    if (styleIdx == 1) {
+        // sombra dura deslocada no estilo Explosão
+        painter.save();
+        painter.translate(7.0 * scaleRef, 8.0 * scaleRef);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(strokeCol);
+        for (const Glyph &g : glyphs) painter.drawPath(g.path);
+        painter.restore();
+    }
+    strokePass(strokeCol, sw * 1.85);
+
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(fillCol);
+    for (const Glyph &g : glyphs) painter.drawPath(g.path);
+    painter.end();
+    return img;
+}
+
+void showOnomatopoeiaSheet(KisMainWindow *mw)
+{
+    KisView *view = mw ? mw->activeView() : nullptr;
+    KisViewManager *vm = mw ? mw->viewManager() : nullptr;
+    if (!view || !view->image() || !vm) return;
+
+    QDialog *d = makeSheet(mw, 780);
+    QVBoxLayout *root = new QVBoxLayout(d);
+    root->setContentsMargins(24, 18, 24, 18);
+    root->setSpacing(12);
+    root->addLayout(sheetHeader(d, i18n("Quadrinhos"), i18n("Onomatopeias (SFX)")));
+
+    // Entrada de texto + presets em inglês
+    QHBoxLayout *inputRow = new QHBoxLayout();
+    inputRow->setSpacing(8);
+    QLineEdit *wordEdit = new QLineEdit(QStringLiteral("ZASH!"), d);
+    wordEdit->setPlaceholderText(i18n("Ex.: ZASH!, KABOOM, SLASH!"));
+    wordEdit->setMaxLength(20);
+    inputRow->addWidget(wordEdit, 1);
+    root->addLayout(inputRow);
+
+    QHBoxLayout *presetRow = new QHBoxLayout();
+    presetRow->setSpacing(6);
+    const QStringList presets = {
+        QStringLiteral("ZASH!"), QStringLiteral("ZBLAAOOOM"), QStringLiteral("ZWAAASH"),
+        QStringLiteral("KABOOM"), QStringLiteral("SLASH!"), QStringLiteral("CRACK!"),
+        QStringLiteral("THWAK!"), QStringLiteral("TAP")
+    };
+    QList<QPushButton*> presetBtns;
+    for (const QString &w : presets) {
+        QPushButton *b = nqButton(w, d);
+        b->setProperty("class", QStringLiteral("nqChip"));
+        b->setMinimumHeight(34);
+        presetRow->addWidget(b);
+        presetBtns << b;
+    }
+    root->addLayout(presetRow);
+
+    // Corpo: prévia à esquerda + controles à direita
+    QHBoxLayout *body = new QHBoxLayout();
+    body->setSpacing(16);
+
+    QVBoxLayout *leftCol = new QVBoxLayout();
+    leftCol->setSpacing(8);
+    QLabel *preview = new QLabel(d);
+    preview->setFixedSize(310, 178);
+    preview->setAlignment(Qt::AlignCenter);
+    preview->setStyleSheet(QStringLiteral("border: 1px solid %1; border-radius: 10px; background: #cfd2d8;")
+                           .arg(NanquimTheme::palette().border2.name()));
+    leftCol->addWidget(preview);
+
+    QCheckBox *haloCheck = new QCheckBox(i18n("Halo externo (destaca sobre retícula)"), d);
+    haloCheck->setChecked(true);
+    leftCol->addWidget(haloCheck);
+
+    QCheckBox *transformCheck = new QCheckBox(i18n("Já abrir Transformar para posicionar"), d);
+    transformCheck->setChecked(true);
+    leftCol->addWidget(transformCheck);
+    leftCol->addStretch(1);
+    body->addLayout(leftCol);
+
+    QVBoxLayout *controls = new QVBoxLayout();
+    controls->setSpacing(8);
+
+    controls->addWidget(nqLabel(i18n("Fonte afiada"), "nqSmall", d));
+    QButtonGroup *fontGroup = new QButtonGroup(d);
+    controls->addLayout(chipRow(d, fontGroup, {i18n("Lâmina"), i18n("Explosão"), i18n("Marcador")}, 0));
+
+    controls->addWidget(nqLabel(i18n("Estilo"), "nqSmall", d));
+    QButtonGroup *styleGroup = new QButtonGroup(d);
+    controls->addLayout(chipRow(d, styleGroup, {i18n("Corte"), i18n("Impacto"), i18n("Inclinada"), i18n("Quebrada")}, 0));
+
+    controls->addWidget(nqLabel(i18n("Cores"), "nqSmall", d));
+    QButtonGroup *colorGroup = new QButtonGroup(d);
+    controls->addLayout(chipRow(d, colorGroup, {i18n("Branco / Preto"), i18n("Preto / Branco")}, 0));
+
+    auto addSlider = [&](const QString &title, int minV, int maxV, int defV, const QString &suffix, QLabel **outVal) -> QSlider* {
+        QHBoxLayout *hdr = new QHBoxLayout();
+        hdr->addWidget(nqLabel(title, "nqSmall", d));
+        hdr->addStretch(1);
+        QLabel *val = nqLabel(QStringLiteral("%1%2").arg(defV).arg(suffix), "nqSmall", d);
+        hdr->addWidget(val);
+        controls->addLayout(hdr);
+        QSlider *sl = new QSlider(Qt::Horizontal, d);
+        sl->setRange(minV, maxV);
+        sl->setValue(defV);
+        controls->addWidget(sl);
+        *outVal = val;
+        return sl;
+    };
+
+    QLabel *sizeVal = nullptr, *skewVal = nullptr, *perspVal = nullptr, *strokeVal = nullptr;
+    QSlider *sizeSl   = addSlider(i18n("Tamanho na página"), 20, 85, 48, QStringLiteral("%"), &sizeVal);
+    QSlider *skewSl   = addSlider(i18n("Inclinação"), -35, 15, -18, QStringLiteral("°"), &skewVal);
+    QSlider *perspSl  = addSlider(i18n("Perspectiva"), -50, 60, 32, QStringLiteral("%"), &perspVal);
+    QSlider *strokeSl = addSlider(i18n("Contorno"), 3, 18, 9, QStringLiteral(" px"), &strokeVal);
+
+    body->addLayout(controls, 1);
+    root->addLayout(body);
+    root->addWidget(nqDivider(d));
+
+    QHBoxLayout *foot = new QHBoxLayout();
+    foot->setSpacing(10);
+    foot->addStretch(1);
+    QPushButton *cancelBtn = nqButton(i18n("Cancelar"), d, "nqGhost");
+    QPushButton *applyBtn  = nqButton(i18n("Inserir onomatopeia"), d, "nqPrimary");
+    QObject::connect(cancelBtn, &QPushButton::clicked, d, &QDialog::reject);
+    foot->addWidget(cancelBtn);
+    foot->addWidget(applyBtn);
+    root->addLayout(foot);
+
+    auto refreshPreview = [=]() {
+        sizeVal->setText(QStringLiteral("%1%").arg(sizeSl->value()));
+        skewVal->setText(QStringLiteral("%1°").arg(skewSl->value()));
+        perspVal->setText(QStringLiteral("%1%2%").arg(perspSl->value() >= 0 ? QStringLiteral("+") : QString()).arg(perspSl->value()));
+        strokeVal->setText(QStringLiteral("%1 px").arg(strokeSl->value()));
+
+        QImage bg(preview->size(), QImage::Format_ARGB32_Premultiplied);
+        bg.fill(QColor(0xd2, 0xd5, 0xdb));
+        QPainter gp(&bg);
+        gp.setPen(Qt::NoPen);
+        gp.setBrush(QColor(0x16, 0x16, 0x1a, 58));
+        for (int y = 3; y < bg.height(); y += 7) {
+            for (int x = ((y / 7) % 2 ? 6 : 3); x < bg.width(); x += 7) {
+                gp.drawEllipse(QPointF(x, y), 1.3, 1.3);
+            }
+        }
+        const QImage sfx = renderOnomatopoeiaImage(
+            preview->size(), wordEdit->text(),
+            fontGroup->checkedId(), styleGroup->checkedId(),
+            skewSl->value(), perspSl->value(), strokeSl->value(),
+            colorGroup->checkedId() == 1, haloCheck->isChecked());
+        gp.drawImage(0, 0, sfx);
+        gp.end();
+        preview->setPixmap(QPixmap::fromImage(bg));
+    };
+
+    for (QPushButton *b : presetBtns) {
+        QObject::connect(b, &QPushButton::clicked, d, [wordEdit, b, fontGroup, styleGroup, refreshPreview]() {
+            const QString w = b->text();
+            wordEdit->setText(w);
+            if (w.contains(QLatin1String("BOOM")) || w.contains(QLatin1String("BLAA"))) {
+                if (QAbstractButton *fb = fontGroup->button(1)) fb->setChecked(true);
+                if (QAbstractButton *sb = styleGroup->button(1)) sb->setChecked(true);
+            } else if (w.contains(QLatin1String("CRACK")) || w.contains(QLatin1String("THWAK"))) {
+                if (QAbstractButton *fb = fontGroup->button(2)) fb->setChecked(true);
+                if (QAbstractButton *sb = styleGroup->button(3)) sb->setChecked(true);
+            } else {
+                if (QAbstractButton *fb = fontGroup->button(0)) fb->setChecked(true);
+                if (QAbstractButton *sb = styleGroup->button(0)) sb->setChecked(true);
+            }
+            refreshPreview();
+        });
+    }
+    QObject::connect(wordEdit, &QLineEdit::textChanged, d, [refreshPreview](const QString &) { refreshPreview(); });
+    QObject::connect(fontGroup, &QButtonGroup::idClicked, d, [refreshPreview](int) { refreshPreview(); });
+    QObject::connect(styleGroup, &QButtonGroup::idClicked, d, [refreshPreview](int) { refreshPreview(); });
+    QObject::connect(colorGroup, &QButtonGroup::idClicked, d, [refreshPreview](int) { refreshPreview(); });
+    QObject::connect(haloCheck, &QCheckBox::toggled, d, [refreshPreview](bool) { refreshPreview(); });
+    for (QSlider *sl : {sizeSl, skewSl, perspSl, strokeSl}) {
+        QObject::connect(sl, &QSlider::valueChanged, d, [refreshPreview](int) { refreshPreview(); });
+    }
+    refreshPreview();
+
+    QPointer<KisMainWindow> mwGuard(mw);
+    QObject::connect(applyBtn, &QPushButton::clicked, d, [=]() {
+        const QString word = wordEdit->text().trimmed().isEmpty() ? QStringLiteral("ZASH!") : wordEdit->text().trimmed().toUpper();
+        const int fIdx = fontGroup->checkedId();
+        const int stIdx = styleGroup->checkedId();
+        const int sk = skewSl->value();
+        const int ps = perspSl->value();
+        const int sw = strokeSl->value();
+        const int szPct = sizeSl->value();
+        const bool inv = colorGroup->checkedId() == 1;
+        const bool halo = haloCheck->isChecked();
+        const bool openTransform = transformCheck->isChecked();
+        d->accept();
+
+        if (!mwGuard) return;
+        KisView *v = mwGuard->activeView();
+        KisViewManager *m = mwGuard->viewManager();
+        if (!v || !v->image() || !m) return;
+        KisImageSP imgSp = v->image();
+        const QRect bounds = imgSp->bounds();
+        KisSelectionSP sel = m->selection();
+        const QRect anchor = (sel && !sel->selectedRect().isEmpty()) ? sel->selectedRect().intersected(bounds) : bounds;
+
+        const int boxW = qBound(240, qRound(anchor.width() * (szPct / 100.0)), qMin(bounds.width(), 2400));
+        const int boxH = qBound(140, qRound(boxW * 0.48), qMin(bounds.height(), 1400));
+        const QImage sfxImg = renderOnomatopoeiaImage(QSize(boxW, boxH), word, fIdx, stIdx, sk, ps, sw, inv, halo);
+        if (sfxImg.isNull()) return;
+
+        const int posX = anchor.center().x() - boxW / 2;
+        const int posY = anchor.center().y() - boxH / 2;
+
+        KisPaintLayerSP layer = new KisPaintLayer(imgSp, i18n("SFX · %1", word), OPACITY_OPAQUE_U8);
+        layer->paintDevice()->convertFromQImage(sfxImg, nullptr, posX, posY);
+
+        KisNodeSP active = m->activeNode();
+        KisNodeSP parent = (active && active->parent()) ? active->parent() : KisNodeSP(imgSp->root());
+        KisNodeSP above = (active && active->parent()) ? active : parent->lastChild();
+        KisNodeCommandsAdapter adapter(m);
+        adapter.addNode(layer, parent, above);
+
+        if (openTransform) {
+            if (QAction *trAct = act(mwGuard, "KisToolTransform")) trAct->trigger();
+        }
+        showToast(mwGuard, i18n("Onomatopeia %1 inserida", word));
     });
     d->open();
 }
