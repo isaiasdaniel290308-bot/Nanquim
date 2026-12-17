@@ -423,10 +423,11 @@ void placeStudio(KisMainWindow *mw)
     }
 }
 
-// entrada das peças ao chegar na tela de desenho: cada uma desliza alguns
-// pixels da própria borda e aparece, uma depois da outra (40/30/30 ms)
+// entrada das peças ao chegar na tela de desenho: foto leve (NanquimOverlay)
+// em vez de QGraphicsOpacityEffect sobre a tela OpenGL (docs/AUDITORIA-interface.md)
 void animateStudioIn(KisMainWindow *mw)
 {
+    if (!mw || reducedMotionEnabled()) return;
     struct Piece { QString id; QPoint offset; int delay; };
     const int railDx = railOnRight() ? 12 : -12;
     const QList<Piece> pieces = {
@@ -438,36 +439,43 @@ void animateStudioIn(KisMainWindow *mw)
     };
     for (const Piece &pc : pieces) {
         QWidget *w = mw->findChild<QWidget*>(pc.id);
-        if (!w || !w->isVisible()) continue;
-        const QPoint target = w->pos();
-        QGraphicsOpacityEffect *fx = new QGraphicsOpacityEffect(w);
-        fx->setOpacity(0.0);
-        w->setGraphicsEffect(fx);
-        w->move(target + pc.offset);
+        if (!w || !w->isVisible() || w->width() <= 0 || w->height() <= 0) continue;
+        const QPixmap shot = lightShot(w->grab());
+        if (shot.isNull()) continue;
+        const QRect targetRect = w->geometry();
+        const QRect startRect = targetRect.translated(pc.offset);
+        const QRect bounds = targetRect.united(startRect);
+        const QPoint targetLocal = targetRect.topLeft() - bounds.topLeft();
+        const QPoint startLocal = startRect.topLeft() - bounds.topLeft();
+        w->hide();
         QPointer<QWidget> wg(w);
-        QPointer<QGraphicsOpacityEffect> fg(fx);
-        const QPoint offset = pc.offset;
-        QTimer::singleShot(pc.delay, w, [wg, fg, target, offset]() {
-            if (!wg || !fg) return;
-            QVariantAnimation *a = new QVariantAnimation(wg.data());
-            nqTrackAnimation(a, QStringLiteral("Entrada do modo Estúdio"));
+        QPointer<KisMainWindow> mwg(mw);
+        QTimer::singleShot(pc.delay, mw, [mwg, wg, shot, bounds, startLocal, targetLocal]() {
+            if (!mwg || !wg) return;
+            NanquimOverlay *ov = new NanquimOverlay(mwg, bounds,
+                [shot, startLocal, targetLocal](QPainter &g, const QRect &, qreal p) {
+                    const QPoint pos(qRound(startLocal.x() + (targetLocal.x() - startLocal.x()) * p),
+                                     qRound(startLocal.y() + (targetLocal.y() - startLocal.y()) * p));
+                    g.setOpacity(p);
+                    g.drawPixmap(pos, shot);
+                });
+            QVariantAnimation *a = new QVariantAnimation(ov);
             a->setStartValue(0.0);
             a->setEndValue(1.0);
-            a->setDuration(200);
-            a->setEasingCurve(QEasingCurve::OutQuint);
-            QObject::connect(a, &QVariantAnimation::valueChanged, wg.data(), [wg, fg, target, offset](const QVariant &v) {
-                const qreal t = v.toReal();
-                if (fg) fg->setOpacity(t);
-                if (wg) wg->move(target + QPoint(qRound(offset.x() * (1 - t)), qRound(offset.y() * (1 - t))));
+            a->setDuration(NanquimTheme::Ui::MotionMedium);
+            a->setEasingCurve(uiEaseOut());
+            QObject::connect(a, &QVariantAnimation::valueChanged, ov, [ov](const QVariant &v) {
+                ov->setProgress(v.toReal());
             });
-            QObject::connect(a, &QVariantAnimation::finished, wg.data(), [wg, fg, target]() {
-                QTimer::singleShot(0, wg.data(), [wg, fg, target]() {
-                    if (!wg) return;
-                    wg->move(target);
-                    if (fg && wg->graphicsEffect() == fg.data()) wg->setGraphicsEffect(nullptr);
-                });
+            QObject::connect(a, &QVariantAnimation::finished, ov, [ov, wg]() {
+                if (wg) {
+                    wg->show();
+                    wg->raise();
+                }
+                ov->deleteLater();
             });
-            a->start(QAbstractAnimation::DeleteWhenStopped);
+            nqTrackAnimation(a, QStringLiteral("Entrada do modo Estúdio"));
+            a->start();
         });
     }
 }

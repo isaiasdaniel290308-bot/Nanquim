@@ -34,6 +34,17 @@ void applyNanquimTheme(KisMainWindow *mw)
         tip.setColor(QPalette::Window, tp.surface);
         tip.setColor(QPalette::WindowText, tp.text);
         QToolTip::setPalette(tip);
+
+        // QToolTip fosco (remove a borda branca dura de 1 px sem apagar outras regras do qApp)
+        const QString startTag = QStringLiteral("/*NQ_TIP_START*/");
+        const QString endTag   = QStringLiteral("/*NQ_TIP_END*/");
+        QString appQss = qApp->styleSheet();
+        const int i0 = appQss.indexOf(startTag);
+        const int i1 = (i0 >= 0) ? appQss.indexOf(endTag, i0) : -1;
+        if (i0 >= 0 && i1 > i0) {
+            appQss.remove(i0, (i1 + endTag.size()) - i0);
+        }
+        qApp->setStyleSheet(appQss + startTag + NanquimTheme::tooltipStyle() + endTag);
     }
     {
         QPalette winPal = mw->palette();

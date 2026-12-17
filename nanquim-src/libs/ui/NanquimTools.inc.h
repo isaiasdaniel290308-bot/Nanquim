@@ -390,6 +390,27 @@ protected:
             return false;
         }
         if (!w->inherits("QMenu")) return false;
+        if (QMenu *menu = qobject_cast<QMenu*>(w)) {
+            const int gen = NanquimTheme::state().generation;
+            if (menu->property("nanquimMenuGen").toInt() != gen || menu->styleSheet().isEmpty()) {
+                menu->setProperty("nanquimMenuGen", gen);
+                menu->setStyleSheet(NanquimTheme::unifiedMenuStyle());
+                menu->setFont(NanquimTheme::uiFont());
+            }
+#if NANQUIM_HAS_KACCEL
+            KAcceleratorManager::setNoAccel(menu);
+#endif
+            for (QAction *a : menu->actions()) {
+                if (!a) continue;
+                QString txt = a->text();
+                if (txt.contains(QLatin1Char('&'))) {
+                    txt.replace(QStringLiteral("&&"), QStringLiteral("\x01"));
+                    txt.remove(QLatin1Char('&'));
+                    txt.replace(QStringLiteral("\x01"), QStringLiteral("&&"));
+                    a->setText(txt);
+                }
+            }
+        }
         if (reducedMotionEnabled()) return false;
         const QPoint end = w->pos();
         QPropertyAnimation *anim = new QPropertyAnimation(w, "pos", w);

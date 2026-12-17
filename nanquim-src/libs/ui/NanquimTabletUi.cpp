@@ -66,6 +66,12 @@
 #endif
 #include <ksharedconfig.h>
 #include <kconfiggroup.h>
+#if __has_include(<kacceleratormanager.h>)
+#include <kacceleratormanager.h>
+#define NANQUIM_HAS_KACCEL 1
+#else
+#define NANQUIM_HAS_KACCEL 0
+#endif
 #include <kis_paint_device.h>
 #include <kis_painter.h>
 #include <kis_selection.h>

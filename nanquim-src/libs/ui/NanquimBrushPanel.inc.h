@@ -460,8 +460,8 @@ const char *BRUSH_PANEL_STYLE =
     "QPushButton.nanquimBrushAction { color: #eeeae0; background: #34332e; border: 1px solid #4a4842; border-radius: 10px;"
     "  font-size: 14px; font-weight: 600; padding: 12px 10px; }"
     "QPushButton.nanquimBrushAction:pressed { background: #4a4842; border-color: #3e8e7e; }"
-    "QPushButton#nanquimBrushCommunity { background: #253d37; border: 1px solid #3e8e7e; color: #d8f2eb; font-weight: 600; }"
-    "QPushButton#nanquimBrushCommunity:pressed { background: #2f7568; color: #ffffff; }"
+    "QPushButton#nanquimBrushCommunity { background: #34332e; border: 1px solid #5a574f; color: #eeeae0; font-weight: 600; }"
+    "QPushButton#nanquimBrushCommunity:pressed { background: #4a4842; color: #eeeae0; }"
     "QLineEdit#nanquimBrushSearch { background: #24231f; color: #eeeae0; border: 1px solid #4a4842;"
     "  border-radius: 10px; padding: 0 12px; min-height: 44px; font-size: 14px; }"
     "QLineEdit#nanquimBrushSearch:focus { border: 1.5px solid #3e8e7e; }";
@@ -838,7 +838,14 @@ void setBrushPanelVisible(KisMainWindow *mw, bool visible)
 {
     QFrame *panel = mw->findChild<QFrame*>(BRUSH_PANEL_ID);
     if (!panel) return;
-    // o botão do pincel na barra marca a ferramenta ativa, não o painel aberto
+    // a pílula do pincel no topo só fica clara enquanto o painel de Pincéis estiver aberto
+    if (QToolButton *bb = mw->findChild<QToolButton*>(QStringLiteral("nanquimBrushButton"))) {
+        if (bb->property("nanquimPanelOpen").toBool() != visible) {
+            bb->setProperty("nanquimPanelOpen", visible);
+            bb->style()->unpolish(bb);
+            bb->style()->polish(bb);
+        }
+    }
     if (QToolButton *fb = mw->findChild<QToolButton*>(QStringLiteral("nanquimFocusBrushesToggle"))) {
         QSignalBlocker block(fb);
         fb->setChecked(visible);

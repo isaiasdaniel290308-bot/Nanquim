@@ -700,6 +700,36 @@ inline QString layerBackgroundRule()
     return QString();
 }
 
+// Estilo único para todos os QMenu do app: alvos confortáveis para toque (~40 px),
+// cantos de 10 px, borda de 1 px e destaque elevado discreto (sem bloco branco).
+inline QString unifiedMenuStyle()
+{
+    ensureLoaded();
+    const Palette &p = state().pal;
+    return QStringLiteral(
+        "QMenu { background: %1; color: %2; border: 1px solid %3; border-radius: 10px; padding: 6px; }"
+        "QMenu::item { background: transparent; color: %2; padding: 10px 18px; min-height: 20px;"
+        "  border-radius: 8px; font-size: 14px; font-weight: 500; }"
+        "QMenu::item:selected { background: %4; color: %2; }"
+        "QMenu::item:disabled { color: %5; background: transparent; }"
+        "QMenu::icon { padding-left: 8px; }"
+        "QMenu::separator { height: 1px; background: %6; margin: 6px 10px; }"
+        "QMenu::right-arrow { width: 12px; height: 12px; padding-right: 8px; }")
+        .arg(p.surface.name(), p.text.name(), p.border3.name(),
+             p.elevated.name(), p.textFaint.name(), p.line.name());
+}
+
+// Dicas (QToolTip) alinhadas ao estilo fosco dos painéis, sem borda branca dura.
+inline QString tooltipStyle()
+{
+    ensureLoaded();
+    const Palette &p = state().pal;
+    return QStringLiteral(
+        "QToolTip { background: %1; color: %2; border: 1px solid %3;"
+        "  border-radius: 8px; padding: 6px 10px; font-size: 12px; }")
+        .arg(p.surface.name(), p.text.name(), p.border2.name());
+}
+
 } // namespace NanquimTheme
 
 #endif

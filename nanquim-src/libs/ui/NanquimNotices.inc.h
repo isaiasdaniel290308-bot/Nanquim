@@ -287,6 +287,13 @@ private:
 void showSaveState(KisMainWindow *mw, int state, const QString &title, const QString &sub)
 {
     if (!mw || s_classic) return;
+    // Quando a barra do topo está visível, ela já mostra o estado de salvamento;
+    // a pílula fica reservada ao Modo Foco e a avisos de erro (state == 2).
+    if (state != 2) {
+        if (QToolBar *top = mw->findChild<QToolBar*>(TOP_ID)) {
+            if (top->isVisible() && !canvasOnlyActive(mw)) return;
+        }
+    }
     SavePill *pill = mw->findChild<SavePill*>(QStringLiteral("nanquimSavePill"));
     if (!pill) pill = new SavePill(mw);
     pill->showState(SavePill::State(state), title, sub);
@@ -524,6 +531,9 @@ QString rewriteKritaDialogText(QString s)
 void dressKritaDialog(QDialog *dlg, KisMainWindow *mw)
 {
     if (!dlg) return;
+#if NANQUIM_HAS_KACCEL
+    KAcceleratorManager::setNoAccel(dlg);
+#endif
     const NanquimTheme::Palette &tp = NanquimTheme::palette();
     const QString selItemRule = QStringLiteral(
         " QDialog QAbstractItemView { selection-background-color: %1; selection-color: %2; color: %2; }"
@@ -561,6 +571,20 @@ void dressKritaDialog(QDialog *dlg, KisMainWindow *mw)
         txt.remove(QLatin1Char('&'));
         if (txt != btn->text()) btn->setText(txt);
     }
+    // garante que nenhum acelerador (&) volte depois do Show (KDE/KXmlGui)
+    QPointer<QDialog> dlgGuard(dlg);
+    QTimer::singleShot(0, dlg, [dlgGuard]() {
+        if (!dlgGuard) return;
+#if NANQUIM_HAS_KACCEL
+        KAcceleratorManager::setNoAccel(dlgGuard);
+#endif
+        for (QAbstractButton *btn : dlgGuard->findChildren<QAbstractButton*>()) {
+            if (!btn) continue;
+            if (btn->text().contains(QLatin1Char('&'))) {
+                btn->setText(btn->text().remove(QLatin1Char('&')));
+            }
+        }
+    });
     for (QDialogButtonBox *box : dlg->findChildren<QDialogButtonBox*>()) {
         if (!box) continue;
         for (QAbstractButton *btn : box->buttons()) {
@@ -615,9 +639,12 @@ protected:
         if (e->type() == QEvent::Polish) {
             if (w->property("nanquimStyled").toBool()) return false;
             w->setProperty("nanquimStyled", true);
+#if NANQUIM_HAS_KACCEL
+            KAcceleratorManager::setNoAccel(w);
+#endif
             // sem a moldura branca do sistema em volta (mesmo se o Krita já criou o winId antes do Polish)
             if (!w->isVisible() && !(w->windowFlags() & Qt::FramelessWindowHint)) {
-                w->setWindowFlags(w->windowFlags() | Qt::FramelessWindowHint);
+                w->setWindowFlags((w->windowFlags() | Qt::FramelessWindowHint) & ~Qt::WindowTitleHint);
             }
             w->setAttribute(Qt::WA_StyledBackground);
             w->setFont(NanquimTheme::uiFont());

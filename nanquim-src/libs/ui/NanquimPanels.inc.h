@@ -37,11 +37,11 @@ const char *PANEL_HOST_STYLE =
     "QWidget#nanquimPanelHeader QToolButton#nanquimLayerChip:pressed { background: #4a4842; }"
     "QWidget#nanquimPanelHeader QToolButton#nanquimLayerChip::menu-indicator { image: none; width: 0px; }"
     "QWidget#nanquimPanelHeader QToolButton#nanquimLayerChipAccent {"
-    "  background: #2a3d38; color: #eeeae0; border: 1px solid #3e8e7e; border-radius: 9px;"
+    "  background: #34332e; color: #eeeae0; border: 1px solid #5a574f; border-radius: 9px;"
     "  font-size: 12px; font-weight: 700; padding: 0 8px;"
     "  min-width: 0px; max-width: 16777215px; min-height: 34px; max-height: 34px; }"
-    "QWidget#nanquimPanelHeader QToolButton#nanquimLayerChipAccent:hover { background: #2f4a43; }"
-    "QWidget#nanquimPanelHeader QToolButton#nanquimLayerChipAccent:pressed { background: #3e8e7e; }"
+    "QWidget#nanquimPanelHeader QToolButton#nanquimLayerChipAccent:hover { background: #3a3934; border-color: #5a574f; }"
+    "QWidget#nanquimPanelHeader QToolButton#nanquimLayerChipAccent:pressed { background: #4a4842; }"
     "QWidget#nanquimPanelHeader QToolButton#nanquimLayerChipAccent::menu-indicator { image: none; width: 0px; }";
 
 QPointer<NanquimOverlay> s_hostOverlay;
@@ -747,20 +747,31 @@ QWidget *buildLayerQuickBar(KisMainWindow *mw, QWidget *parent)
         });
     });
     QPointer<QToolButton> colorizeGuard(colorizeBtn);
-    QTimer *colorizeWatch = new QTimer(bar);
-    colorizeWatch->setInterval(400);
-    QObject::connect(colorizeWatch, &QTimer::timeout, bar, [mw, colorizeGuard, bar]() {
-        if (!colorizeGuard || !bar->isVisible()) return;
-        bool on = false;
-        if (KisViewManager *vm = mw->viewManager()) {
-            if (KisNodeManager *nm = vm->nodeManager()) {
-                KisNodeSP n = nm->activeNode();
-                on = n && n->inherits("KisColorizeMask");
+    auto watchedNm = std::make_shared<QPointer<KisNodeManager>>();
+    auto syncColorizeBtn = [mw, colorizeGuard](KisNodeSP node = KisNodeSP()) {
+        if (!colorizeGuard) return;
+        if (!node) {
+            if (KisViewManager *vm = mw->viewManager()) {
+                if (KisNodeManager *nm = vm->nodeManager()) node = nm->activeNode();
             }
         }
+        const bool on = node && node->inherits("KisColorizeMask");
         if (colorizeGuard->isVisible() != on) colorizeGuard->setVisible(on);
-    });
-    colorizeWatch->start();
+    };
+    auto attachColorizeNodeSignal = [mw, bar, watchedNm, syncColorizeBtn]() {
+        if (KisViewManager *vm = mw->viewManager()) {
+            if (KisNodeManager *nm = vm->nodeManager()) {
+                if (watchedNm->data() != nm) {
+                    *watchedNm = nm;
+                    QObject::connect(nm, &KisNodeManager::sigNodeActivated, bar,
+                                     [syncColorizeBtn](KisNodeSP n) { syncColorizeBtn(n); });
+                }
+            }
+        }
+        syncColorizeBtn();
+    };
+    QObject::connect(mw, &KisMainWindow::activeViewChanged, bar, attachColorizeNodeSignal);
+    QTimer::singleShot(0, bar, attachColorizeNodeSignal);
 
     // quatro colunas: a máscara de corte e o travar alfa ocupam duas, para o nome caber inteiro
     g->addWidget(addLayer, 0, 0);
@@ -771,9 +782,6 @@ QWidget *buildLayerQuickBar(KisMainWindow *mw, QWidget *parent)
     g->addWidget(alphaBtn, 1, 2, 1, 2);
     g->addWidget(colorizeBtn, 2, 0, 1, 4);
     for (int c = 0; c < 4; ++c) g->setColumnStretch(c, 1);
-    g->setColumnStretch(0, 1);
-    g->setColumnStretch(1, 1);
-    g->setColumnStretch(2, 1);
     return bar;
 }
 

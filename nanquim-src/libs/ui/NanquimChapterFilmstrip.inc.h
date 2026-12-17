@@ -276,9 +276,8 @@ void buildTopBar(KisMainWindow *mw)
     QTime *savedAt = new QTime();
     QObject::connect(top, &QObject::destroyed, [watchedDoc, savedAt]() { delete watchedDoc; delete savedAt; });
 
-    QTimer *titleTimer = new QTimer(top);
-    titleTimer->setInterval(800);
-    QObject::connect(titleTimer, &QTimer::timeout, top, [mw, top, title, info, saveDot, watchedDoc, savedAt]() {
+    auto refreshTitle = [mw, top, title, info, saveDot, watchedDoc, savedAt]() {
+        if (!top->isVisible()) return;
         KisView *view = mw->activeView();
         if (!view || !view->document() || !view->image() || mw->centralWidget() == nullptr) {
             return;
@@ -287,8 +286,12 @@ void buildTopBar(KisMainWindow *mw)
         if (watchedDoc->data() != doc) {
             *watchedDoc = doc;
             *savedAt = QTime();
-            QObject::connect(doc, &KisDocument::sigSavingFinished, saveDot, [savedAt](const QString &) {
+            QObject::connect(doc, &KisDocument::sigSavingFinished, saveDot, [savedAt, info, saveDot](const QString &) {
                 *savedAt = QTime::currentTime();
+                info->setText(i18n("Salvo às %1", QLocale().toString(*savedAt, QLocale::ShortFormat)));
+                saveDot->setProperty("estado", QStringLiteral("salvo"));
+                saveDot->style()->unpolish(saveDot);
+                saveDot->style()->polish(saveDot);
             });
         }
         // "he's coming.kra (10)" vira "he's coming (10)": a extensão some
@@ -330,7 +333,11 @@ void buildTopBar(KisMainWindow *mw)
             saveDot->style()->unpolish(saveDot);
             saveDot->style()->polish(saveDot);
         }
-    });
+    };
+    QObject::connect(mw, &KisMainWindow::activeViewChanged, top, refreshTitle);
+    QTimer *titleTimer = new QTimer(top);
+    titleTimer->setInterval(2000);
+    QObject::connect(titleTimer, &QTimer::timeout, top, refreshTitle);
     titleTimer->start();
 
     // ajuda: o guia rápido (o mesmo da primeira abertura)
@@ -544,8 +551,9 @@ void buildTopBar(KisMainWindow *mw)
             });
             moreMenu->addSeparator();
         }
+        QMenu *kritaMenus = moreMenu->addMenu(i18n("Menus do Krita"));
         Q_FOREACH (QAction *a, mw->menuBar()->actions()) {
-            moreMenu->addAction(a);
+            kritaMenus->addAction(a);
         }
     });
     more->setMenu(moreMenu);
