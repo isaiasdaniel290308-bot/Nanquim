@@ -244,8 +244,12 @@ void showScene3dSheet(KisMainWindow *mw)
             {"Esquina Chanfro", 5,  7, 1, 5.8, 5.8},
             {"Galpão Shed",     6,  2, 0, 6.2, 7.2},
             {"Torre Curva",     7, 14, 3, 5.8, 5.8},
+            {"Cortiço NY",      8,  6, 1, 6.4, 12.0},
+            {"Casa",            9,  2, 4, 6.0, 8.0},
+            {"Pilastras Déco", 10, 11, 3, 7.0, 7.0},
+            {"Garagem",        11,  4, 0, 12.0, 16.0},
         };
-        const int idxR = (*variedIdx)++ % 8;
+        const int idxR = (*variedIdx)++ % 12;
         const BldRecipe &rc = recipes[idxR];
         vp->pushUndo();
         NanquimScene3d::SceneObject obj;
@@ -352,7 +356,8 @@ void showScene3dSheet(KisMainWindow *mw)
     bldStyleGrid->setSpacing(5);
     const QStringList bldStyleLabels = {
         i18n("Sacada"),   i18n("Vidro"),    i18n("Marquise"), i18n("Brownst."),
-        i18n("Escalado"), i18n("Esquina"),  i18n("Galpão"),   i18n("Curva")
+        i18n("Escalado"), i18n("Esquina"),  i18n("Galpão"),   i18n("Curva"),
+        i18n("Cortiço"),  i18n("Casa"),     i18n("Pilastras"), i18n("Garagem")
     };
     for (int i = 0; i < bldStyleLabels.size(); ++i) {
         QPushButton *sb = nqChip(bldStyleLabels[i], buildingBox, bldStyleGroup, i);
@@ -530,6 +535,27 @@ void showScene3dSheet(KisMainWindow *mw)
         {3, i18n("Escada")},     {4, i18n("Treino Base")},{5, i18n("Sala aula")},
         {6, i18n("Terraço")},    {7, i18n("Cruzamento")}, {8, i18n("Café")}
     });
+
+    // Nível de detalhe da cidade: Normal (rápido) ou Detalhado (molduras, cornijas, escadas
+    // de incêndio, ar-condicionado e tralha de telhado, para usar direto como line art)
+    scnLay->addWidget(nqDivider(scnHost));
+    scnLay->addWidget(nqLabel(i18n("Detalhe dos prédios"), "nqItem", scnHost));
+    {
+        const int savedLevel = qBound(0, KSharedConfig::openConfig()->group(QStringLiteral("Nanquim"))
+                                             .readEntry("cena3dDetalhe", 0), 1);
+        NanquimScene3d::sceneDetailLevel() = savedLevel;
+        QButtonGroup *detailGroup = new QButtonGroup(scnHost);
+        scnLay->addLayout(chipRow(scnHost, detailGroup, {i18n("Normal"), i18n("Detalhado")}, savedLevel));
+        scnLay->addWidget(nqLabel(i18n("Detalhado deixa a cena mais pesada de mexer. Bom para a hora de passar para a página."),
+                                  "nqSmall", scnHost));
+        QObject::connect(detailGroup, &QButtonGroup::idClicked, d, [vp](int id) {
+            NanquimScene3d::sceneDetailLevel() = qBound(0, id, 1);
+            KConfigGroup cfg = KSharedConfig::openConfig()->group(QStringLiteral("Nanquim"));
+            cfg.writeEntry("cena3dDetalhe", NanquimScene3d::sceneDetailLevel());
+            cfg.sync();
+            vp->update();
+        });
+    }
 
     scnLay->addWidget(nqDivider(scnHost));
     scnLay->addWidget(nqLabel(i18n("Imã na grade ao arrastar"), "nqItem", scnHost));
@@ -801,7 +827,7 @@ void showScene3dSheet(KisMainWindow *mw)
             QSignalBlocker bf(slFloors), bs(bldStyleGroup), brf(bldRoofGroup);
             slFloors->setValue(fl);
             vlFloors->setText(QStringLiteral("%1 and.").arg(fl));
-            if (QAbstractButton *b = bldStyleGroup->button(qBound(0, o.variant, 7))) b->setChecked(true);
+            if (QAbstractButton *b = bldStyleGroup->button(qBound(0, o.variant, 11))) b->setChecked(true);
             if (QAbstractButton *b = bldRoofGroup->button(qBound(0, o.extraFlag, 5))) b->setChecked(true);
         } else if (o.kind == NanquimScene3d::KindHuman) {
             QSignalBlocker bp(poseGroup), bb(buildGroup), bhy(slHeadYaw), bhp(slHeadPitch), bar(slArmRaise);
@@ -948,7 +974,7 @@ void showScene3dSheet(KisMainWindow *mw)
     QObject::connect(bldStyleGroup, &QButtonGroup::idClicked, d, [vp](int id) {
         if (vp->selectedIndex < 0 || vp->selectedIndex >= vp->objects.size()) return;
         vp->pushUndo();
-        vp->objects[vp->selectedIndex].variant = qBound(0, id, 7);
+        vp->objects[vp->selectedIndex].variant = qBound(0, id, 11);
         vp->update();
     });
     QObject::connect(bldRoofGroup, &QButtonGroup::idClicked, d, [vp](int id) {
