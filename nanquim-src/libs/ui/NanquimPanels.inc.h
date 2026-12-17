@@ -584,14 +584,30 @@ QWidget *buildLayerQuickBar(KisMainWindow *mw, QWidget *parent)
     QToolButton *clipBtn = makeChip(i18n("Máscara de corte"),
                                     i18n("Máscara de corte: a camada só aparece onde a de baixo tem tinta (liga e desliga)"));
     QObject::connect(clipBtn, &QToolButton::clicked, mw, [mw]() {
-        QAction *a = act(mw, "toggle_layer_inherit_alpha");
-        if (!a) {
-            a = act(mw, "create_quick_clipping_group");
+        QAction *tog = act(mw, "toggle_layer_inherit_alpha");
+        if (!tog) return;
+        KisViewManager *vm = mw->viewManager();
+        KisNodeManager *nm = vm ? vm->nodeManager() : nullptr;
+        KisNodeSP node = nm ? nm->activeNode() : KisNodeSP();
+        KisLayer *layer = node ? qobject_cast<KisLayer*>(node.data()) : nullptr;
+        // Como no Photoshop: recorta só na camada logo abaixo. O "Herdar alfa" do Krita sozinho usa
+        // tudo o que há abaixo no mesmo grupo (um fundo opaco anula o recorte), então a camada
+        // de baixo e esta vão juntas para um grupo e o recorte vale só dentro dele.
+        KisNodeSP base = node ? node->prevSibling() : KisNodeSP();
+        KisLayer *baseLayer = base ? qobject_cast<KisLayer*>(base.data()) : nullptr;
+        const bool alreadyOn = layer && layer->alphaChannelDisabled();
+        const bool baseClipped = baseLayer && baseLayer->alphaChannelDisabled();
+        QAction *group = act(mw, "create_quick_group");
+        if (layer && baseLayer && !alreadyOn && !baseClipped && group) {
+            nm->slotImageRequestNodeReselection(node, KisNodeList({node, base}));
+            group->trigger();
+            if (KisImageSP img = vm->image()) img->waitForDone();
+            nm->slotImageRequestNodeReselection(node, KisNodeList({node}));
         }
-        if (!a) return;
-        a->trigger();
-        if (a->isCheckable()) {
-            showToast(mw, a->isChecked() ? i18n("Máscara de corte ligada") : i18n("Máscara de corte desligada"));
+        tog->trigger();
+        if (tog->isCheckable()) {
+            showToast(mw, tog->isChecked() ? i18n("Máscara de corte ligada na camada de baixo")
+                                           : i18n("Máscara de corte desligada"));
         }
     });
 

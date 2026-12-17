@@ -165,6 +165,7 @@
 #include <KoColor.h>
 #include <KoToolManager.h>
 #include <kis_image.h>
+#include <kis_layer.h>
 
 #include "KisDocument.h"
 #include "KisImportExportErrorCode.h"
