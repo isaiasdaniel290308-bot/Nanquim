@@ -583,6 +583,9 @@ QWidget *buildLayerQuickBar(KisMainWindow *mw, QWidget *parent)
     // máscara de corte (Photoshop) = "Herdar alfa" do Krita: a camada só aparece onde a de baixo tem tinta
     QToolButton *clipBtn = makeChip(i18n("Máscara de corte"),
                                     i18n("Máscara de corte: a camada só aparece onde a de baixo tem tinta (liga e desliga)"));
+    clipBtn->setIcon(designIcon(Svg::MASK_CLIP, 18));
+    clipBtn->setIconSize(QSize(18, 18));
+    clipBtn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     QObject::connect(clipBtn, &QToolButton::clicked, mw, [mw]() {
         QAction *tog = act(mw, "toggle_layer_inherit_alpha");
         if (!tog) return;
@@ -635,11 +638,12 @@ QWidget *buildLayerQuickBar(KisMainWindow *mw, QWidget *parent)
             });
         }
     };
-    maskMenu->addAction(i18n("Máscara de camada"), mw, [addMask]() { addMask("add_new_transparency_mask", false); });
-    maskMenu->addAction(i18n("Máscara de degradê"), mw, [addMask]() { addMask("add_new_transparency_mask", true); });
-    maskMenu->addAction(i18n("Máscara de colorização"), mw, [addMask]() { addMask("add_new_colorize_mask", false); });
-    maskMenu->addAction(i18n("Máscara de filtro"), mw, [addMask]() { addMask("add_new_filter_mask", false); });
-    maskMenu->addAction(i18n("Máscara de seleção"), mw, [addMask]() { addMask("add_new_selection_mask", false); });
+    maskMenu->setIconSize(QSize(22, 22));
+    maskMenu->addAction(designIcon(Svg::MASK_LAYER), i18n("Máscara de camada (pintar para esconder)"), mw, [addMask]() { addMask("add_new_transparency_mask", false); });
+    maskMenu->addAction(designIcon(Svg::MASK_GRADIENT), i18n("Máscara de degradê (some suave)"), mw, [addMask]() { addMask("add_new_transparency_mask", true); });
+    maskMenu->addAction(designIcon(Svg::MASK_COLORIZE), i18n("Máscara de colorização (cor automática)"), mw, [addMask]() { addMask("add_new_colorize_mask", false); });
+    maskMenu->addAction(designIcon(Svg::MASK_FILTER), i18n("Máscara de filtro (efeito só numa parte)"), mw, [addMask]() { addMask("add_new_filter_mask", false); });
+    maskMenu->addAction(designIcon(Svg::MASK_SELECTION), i18n("Máscara de seleção"), mw, [addMask]() { addMask("add_new_selection_mask", false); });
     maskBtn->setMenu(maskMenu);
 
     // Linha 2: ajustes não destrutivos (Mapa de degradê em destaque), travar alfa e mais ações
