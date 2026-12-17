@@ -850,12 +850,6 @@ void setBrushPanelVisible(KisMainWindow *mw, bool visible)
         QSignalBlocker block(fb);
         fb->setChecked(visible);
     }
-    static QPointer<QVariantAnimation> s_brushSlideAnim;
-    if (s_brushSlideAnim) {
-        s_brushSlideAnim->stop();
-        s_brushSlideAnim->deleteLater();
-        s_brushSlideAnim.clear();
-    }
     if (s_brushOverlay) {
         s_brushOverlay->deleteLater();
         s_brushOverlay.clear();
@@ -870,57 +864,54 @@ void setBrushPanelVisible(KisMainWindow *mw, bool visible)
                                                         : mw->findChild<QToolButton*>(QStringLiteral("nanquimBrushButton"));
         }
         placeBrushPanel(mw, panel);
-        const QPoint targetPos = panel->pos();
-        panel->show();
-        panel->raise();
-        if (instant) return;
-        const QPoint startPos = targetPos + QPoint(0, -14);
-        panel->move(startPos);
+        if (instant) {
+            panel->show();
+            panel->raise();
+            return;
+        }
+        panel->ensurePolished();
+        if (panel->layout()) panel->layout()->activate();
+        const QRect geom = panel->geometry();
+        const QPixmap shot = lightShot(panel->grab());
+        if (shot.isNull() || geom.isEmpty()) {
+            panel->show();
+            panel->raise();
+            return;
+        }
+        const QRect bounds = geom.united(geom.translated(0, -14));
+        const QPoint targetLocal = geom.topLeft() - bounds.topLeft();
+        const QPoint startLocal = targetLocal + QPoint(0, -14);
         QPointer<QFrame> guard(panel);
-        QVariantAnimation *anim = new QVariantAnimation(panel);
-        nqTrackAnimation(anim, QStringLiteral("Painel de pincéis entrando"));
-        s_brushSlideAnim = anim;
-        anim->setDuration(130);
-        anim->setStartValue(0.0);
-        anim->setEndValue(1.0);
-        anim->setEasingCurve(uiEaseOut());
-        QObject::connect(anim, &QVariantAnimation::valueChanged, panel, [guard, startPos, targetPos](const QVariant &val) {
-            if (!guard) return;
-            const qreal p = val.toReal();
-            guard->move(qRound(startPos.x() + (targetPos.x() - startPos.x()) * p),
-                        qRound(startPos.y() + (targetPos.y() - startPos.y()) * p));
+        NanquimOverlay *o = new NanquimOverlay(mw, bounds, [shot, startLocal, targetLocal](QPainter &g, const QRect &, qreal p) {
+            g.setOpacity(qBound(0.0, p * 1.4, 1.0));
+            const QPoint pos(startLocal.x(), qRound(startLocal.y() + (targetLocal.y() - startLocal.y()) * p));
+            g.drawPixmap(pos, shot);
         });
-        QObject::connect(anim, &QVariantAnimation::finished, anim, &QObject::deleteLater);
-        anim->start();
+        runOverlay(s_brushOverlay, o, NanquimTheme::Ui::MotionFast, uiEaseOut(), [guard]() {
+            if (guard) {
+                guard->show();
+                guard->raise();
+            }
+        }, QStringLiteral("Painel de pincéis entrando"));
     } else {
         if (instant) {
             panel->hide();
             return;
         }
-        const QPoint startPos = panel->pos();
-        const QPoint endPos = startPos + QPoint(0, -10);
-        QPointer<QFrame> guard(panel);
-        QVariantAnimation *anim = new QVariantAnimation(panel);
-        nqTrackAnimation(anim, QStringLiteral("Painel de pincéis saindo"));
-        s_brushSlideAnim = anim;
-        anim->setDuration(90);
-        anim->setStartValue(0.0);
-        anim->setEndValue(1.0);
-        anim->setEasingCurve(uiEaseOut());
-        QObject::connect(anim, &QVariantAnimation::valueChanged, panel, [guard, startPos, endPos](const QVariant &val) {
-            if (!guard) return;
-            const qreal p = val.toReal();
-            guard->move(qRound(startPos.x() + (endPos.x() - startPos.x()) * p),
-                        qRound(startPos.y() + (endPos.y() - startPos.y()) * p));
+        const QRect geom = panel->geometry();
+        const QPixmap shot = panel->isVisible() ? lightShot(panel->grab()) : QPixmap();
+        panel->hide();
+        if (shot.isNull() || geom.isEmpty()) return;
+        const QRect bounds = geom.united(geom.translated(0, -10));
+        const QPoint startLocal = geom.topLeft() - bounds.topLeft();
+        const QPoint endLocal = startLocal + QPoint(0, -10);
+        NanquimOverlay *o = new NanquimOverlay(mw, bounds, [shot, startLocal, endLocal](QPainter &g, const QRect &, qreal p) {
+            g.setOpacity(qBound(0.0, 1.0 - p, 1.0));
+            const QPoint pos(startLocal.x(), qRound(startLocal.y() + (endLocal.y() - startLocal.y()) * p));
+            g.drawPixmap(pos, shot);
         });
-        QObject::connect(anim, &QVariantAnimation::finished, panel, [guard, startPos, anim]() {
-            if (guard) {
-                guard->hide();
-                guard->move(startPos);
-            }
-            anim->deleteLater();
-        });
-        anim->start();
+        runOverlay(s_brushOverlay, o, NanquimTheme::Ui::MotionFast, uiEaseExit(), {},
+                   QStringLiteral("Painel de pincéis saindo"));
     }
 }
 

@@ -327,11 +327,6 @@ void showHosted(KisMainWindow *mw, QDockWidget *dw, bool animate)
         host->layout()->addWidget(dw);
     }
     dw->show();
-    if (QPropertyAnimation *oldAnim = host->findChild<QPropertyAnimation*>(QStringLiteral("nanquimDrawerAnim"), Qt::FindDirectChildrenOnly)) {
-        oldAnim->stop();
-    }
-    const bool wasClosing = host->property("nanquimDrawerClosing").toBool();
-    const QPoint prevPos = host->pos();
     host->setProperty("nanquimDrawerClosing", false);
     placePanelHost(mw);
     const bool rightDrawer = isRightEdgeDock(dw);
@@ -341,27 +336,31 @@ void showHosted(KisMainWindow *mw, QDockWidget *dw, bool animate)
         host->raise();
         return;
     }
-    if (rightDrawer && !reduced) {
-        // Gaveta de Camadas na direita: anima o próprio host (interrompível, sem grab() síncrono)
-        const QPoint targetPos = host->pos();
-        const int slideDist = qMin(host->width(), 240);
-        const QPoint startPos = (wasClosing && host->isVisible()) ? prevPos : (targetPos + QPoint(slideDist, 0));
-        host->move(startPos);
+    if (rightDrawer) {
+        // Gaveta de Camadas na direita: foto leve (NanquimOverlay) para não redesenhar
+        // a lista de camadas na CPU a cada quadro por cima do OpenGL (AUDITORIA-interface.md).
+        host->ensurePolished();
+        if (host->layout()) host->layout()->activate();
+        const QRect geom = host->geometry();
+        const QPixmap shot = lightShot(host->grab());
+        if (!shot.isNull() && !geom.isEmpty()) {
+            const qreal slideDist = qMin<qreal>(geom.width(), 240.0);
+            QPointer<QFrame> guard(host);
+            NanquimOverlay *o = new NanquimOverlay(mw, geom, [shot, slideDist, reduced](QPainter &g, const QRect &, qreal p) {
+                g.setOpacity(qBound(0.0, p * 1.4, 1.0));
+                g.drawPixmap(reduced ? QPointF(0, 0) : QPointF((1.0 - p) * slideDist, 0), shot);
+            });
+            runOverlay(s_hostOverlay, o, reduced ? 105 : NanquimTheme::Ui::MotionMedium,
+                       drawerEase(), [guard]() {
+                if (guard) {
+                    guard->show();
+                    guard->raise();
+                }
+            }, QStringLiteral("Gaveta abrindo"));
+            return;
+        }
         host->show();
         host->raise();
-        QPropertyAnimation *anim = host->findChild<QPropertyAnimation*>(QStringLiteral("nanquimDrawerAnim"), Qt::FindDirectChildrenOnly);
-        if (!anim) {
-            anim = new QPropertyAnimation(host, "pos", host);
-            nqTrackAnimation(anim, QStringLiteral("Gaveta de Camadas (painel real)"));
-            anim->setObjectName(QStringLiteral("nanquimDrawerAnim"));
-        }
-        anim->stop();
-        QObject::disconnect(anim, &QPropertyAnimation::finished, nullptr, nullptr);
-        anim->setDuration(200);
-        anim->setStartValue(startPos);
-        anim->setEndValue(targetPos);
-        anim->setEasingCurve(drawerEase());
-        anim->start();
         return;
     }
     // a "foto" do painel desliza para dentro; o painel de verdade aparece no fim
@@ -425,38 +424,6 @@ void closePanel(KisMainWindow *mw, QDockWidget *dw, bool animate)
     const bool hosted = host && dw->parentWidget() == host;
     const bool rightDrawer = isRightEdgeDock(dw);
     const bool reduced = reducedMotionEnabled();
-    if (hosted && rightDrawer && animate && !reduced && host->isVisible()) {
-        // Fechamento interrompível da gaveta de Camadas com drawerEase()
-        host->setProperty("nanquimDrawerClosing", true);
-        syncFocusPanelButtons(mw);
-        QPropertyAnimation *anim = host->findChild<QPropertyAnimation*>(QStringLiteral("nanquimDrawerAnim"), Qt::FindDirectChildrenOnly);
-        if (!anim) {
-            anim = new QPropertyAnimation(host, "pos", host);
-            nqTrackAnimation(anim, QStringLiteral("Gaveta de Camadas (painel real)"));
-            anim->setObjectName(QStringLiteral("nanquimDrawerAnim"));
-        }
-        anim->stop();
-        QObject::disconnect(anim, &QPropertyAnimation::finished, nullptr, nullptr);
-        const QPoint startPos = host->pos();
-        const QPoint endPos(mw->width() + 8, startPos.y());
-        anim->setDuration(150);
-        anim->setStartValue(startPos);
-        anim->setEndValue(endPos);
-        anim->setEasingCurve(drawerEase());
-        QPointer<KisMainWindow> mwGuard(mw);
-        QPointer<QDockWidget> dwGuard(dw);
-        QPointer<QFrame> hostGuard(host);
-        QObject::connect(anim, &QPropertyAnimation::finished, host, [mwGuard, dwGuard, hostGuard]() {
-            if (!hostGuard || !hostGuard->property("nanquimDrawerClosing").toBool()) return;
-            hostGuard->setProperty("nanquimDrawerClosing", false);
-            if (mwGuard && dwGuard && dwGuard->parentWidget() == hostGuard.data()) {
-                returnToMainWindow(mwGuard, dwGuard);
-            }
-            if (mwGuard) syncFocusPanelButtons(mwGuard);
-        });
-        anim->start();
-        return;
-    }
     if (host) {
         host->setProperty("nanquimDrawerClosing", false);
         if (QPropertyAnimation *anim = host->findChild<QPropertyAnimation*>(QStringLiteral("nanquimDrawerAnim"), Qt::FindDirectChildrenOnly)) {
@@ -479,7 +446,7 @@ void closePanel(KisMainWindow *mw, QDockWidget *dw, bool animate)
                 g.setOpacity(qBound(0.0, 1.0 - p, 1.0));
                 g.drawPixmap(reduced ? QPointF(0, 0) : QPointF(p * slideDist, 0), shot);
             });
-            runOverlay(s_hostOverlay, o, reduced ? 105 : 150, drawerEase(), {}, QStringLiteral("Gaveta fechando"));
+            runOverlay(s_hostOverlay, o, reduced ? 105 : NanquimTheme::Ui::MotionFast, uiEaseExit(), {}, QStringLiteral("Gaveta fechando"));
             return;
         }
         const int direction = hosted ? 0 : (railOnRight() ? -1 : +1);

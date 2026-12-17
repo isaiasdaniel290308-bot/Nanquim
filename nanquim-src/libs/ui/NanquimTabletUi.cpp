@@ -150,7 +150,6 @@
 #include <QSlider>
 #include <QTimer>
 #include <QSettings>
-#include <QGraphicsOpacityEffect>
 #include <QToolBar>
 #include <QToolButton>
 #include <QStatusBar>

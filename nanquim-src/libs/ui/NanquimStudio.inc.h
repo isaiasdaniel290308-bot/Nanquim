@@ -646,9 +646,14 @@ void buildStudio(KisMainWindow *mw)
         tl->addWidget(sub);
         QObject::connect(box, &QToolButton::clicked, mw, [guard]() { if (guard) toggleFilmstripDrawer(guard); });
         l->addWidget(box);
+        QObject::connect(mw, &KisMainWindow::activeViewChanged, title, [guard, title]() {
+            if (guard && title->isVisible()) refreshStudioTitle(guard);
+        });
         QTimer *timer = new QTimer(title);
-        timer->setInterval(800);
-        QObject::connect(timer, &QTimer::timeout, title, [guard]() { if (guard) refreshStudioTitle(guard); });
+        timer->setInterval(2000);
+        QObject::connect(timer, &QTimer::timeout, title, [guard, title]() {
+            if (guard && title->isVisible()) refreshStudioTitle(guard);
+        });
         timer->start();
     }
 
