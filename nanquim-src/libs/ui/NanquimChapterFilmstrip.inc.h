@@ -509,8 +509,13 @@ void buildTopBar(KisMainWindow *mw)
     QMenu *moreMenu = new QMenu(more);
     QObject::connect(moreMenu, &QMenu::aboutToShow, mw, [mw, moreMenu, more]() {
         moreMenu->clear();
+        QMenu *kritaMenus = moreMenu->addMenu(i18n("Menus do Krita"));
+        Q_FOREACH (QAction *a, mw->menuBar()->actions()) {
+            kritaMenus->addAction(a);
+        }
         const bool canvas = mw->property("nanquimOnCanvas").toBool();
         if (canvas) {
+            moreMenu->addSeparator();
             if (QDockWidget *options = findDock(mw, {QStringLiteral("sharedtooldocker")})) {
                 moreMenu->addAction(designIcon(Svg::OPTIONS, 18), i18n("Opções da ferramenta"), mw, [mw, options, more]() {
                     togglePanelFrom(mw, options, more);
@@ -549,11 +554,6 @@ void buildTopBar(KisMainWindow *mw)
             moreMenu->addAction(designIcon(SVG_FOCUS, 18), i18n("Só a página (como quatro dedos)"), mw, [mw]() {
                 if (QAction *a = act(mw, "view_show_canvas_only")) a->trigger();
             });
-            moreMenu->addSeparator();
-        }
-        QMenu *kritaMenus = moreMenu->addMenu(i18n("Menus do Krita"));
-        Q_FOREACH (QAction *a, mw->menuBar()->actions()) {
-            kritaMenus->addAction(a);
         }
     });
     more->setMenu(moreMenu);

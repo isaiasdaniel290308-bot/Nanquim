@@ -690,11 +690,12 @@ void showScreentoneSheet(KisMainWindow *mw)
     root->addLayout(body);
     root->addWidget(nqDivider(d));
 
+    root->addWidget(nqLabel(hasSel
+                            ? i18n("Cria uma nova camada recortada pela seleção.")
+                            : i18n("Sem seleção ativa: aplica na página inteira."), "nqSmall", d, true));
     QHBoxLayout *foot = new QHBoxLayout();
     foot->setSpacing(10);
-    foot->addWidget(nqLabel(hasSel
-                            ? i18n("Cria uma nova camada recortada pela seleção.")
-                            : i18n("Sem seleção ativa: aplica na página inteira."), "nqSmall", d, true), 1);
+    foot->addStretch(1);
     QPushButton *cancelBtn = nqButton(i18n("Cancelar"), d, "nqGhost");
     QPushButton *applyBtn = nqButton(i18n("Aplicar retícula"), d, "nqPrimary");
     QObject::connect(cancelBtn, &QPushButton::clicked, d, &QDialog::reject);

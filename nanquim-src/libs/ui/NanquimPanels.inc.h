@@ -541,8 +541,8 @@ QWidget *buildLayerQuickBar(KisMainWindow *mw, QWidget *parent)
         return b;
     };
 
-    // Linha 1: criação e máscaras do dia a dia
-    QToolButton *addLayer = makeChip(i18n("+ Camada"), i18n("Nova camada de pintura"));
+    // Linha 1: criação e máscaras do dia a dia (rótulo curto para nunca cortar em 4 colunas)
+    QToolButton *addLayer = makeChip(i18n("+ Nova"), i18n("Nova camada de pintura"));
     QObject::connect(addLayer, &QToolButton::clicked, mw, [mw]() {
         if (QAction *a = act(mw, "add_new_paint_layer")) a->trigger();
     });

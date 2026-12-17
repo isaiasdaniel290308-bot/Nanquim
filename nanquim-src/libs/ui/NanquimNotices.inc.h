@@ -626,7 +626,20 @@ protected:
     {
         if (e->type() != QEvent::Polish && e->type() != QEvent::Show) return false;
         QWidget *w = qobject_cast<QWidget*>(obj);
-        if (!w || !w->isWindow()) return false;
+        if (!w) return false;
+        // Esconde o banner cru do Krita com caminho /storage/emulated/0/... durante autosave
+        // (a barra do topo do Nanquim já mostra "Salvando, pode continuar desenhando").
+        if (e->type() == QEvent::Show && !isClassicMode() && w->inherits("KisFloatingMessage")) {
+            KisMainWindow *mw = qobject_cast<KisMainWindow*>(parent());
+            KisView *v = mw ? mw->activeView() : nullptr;
+            KisDocument *doc = v ? v->document() : nullptr;
+            if (doc && (doc->isAutosaving() || doc->isSaving())) {
+                QPointer<QWidget> wg(w);
+                QTimer::singleShot(0, w, [wg]() { if (wg) wg->hide(); });
+                return false;
+            }
+        }
+        if (!w->isWindow()) return false;
         // folhas próprias do Nanquim e seletores nativos não entram aqui
         if (w->objectName() == QLatin1String("nanquimSheet")) return false;
         if (w->inherits("QFileDialog") || w->inherits("QColorDialog") || w->inherits("QFontDialog")) return false;

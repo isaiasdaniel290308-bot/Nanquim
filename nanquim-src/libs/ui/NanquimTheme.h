@@ -706,6 +706,7 @@ inline QString unifiedMenuStyle()
 {
     ensureLoaded();
     const Palette &p = state().pal;
+    const QColor border = mixColor(p.border3, p.text, 0.22);
     return QStringLiteral(
         "QMenu { background: %1; color: %2; border: 1px solid %3; border-radius: 10px; padding: 6px; }"
         "QMenu::item { background: transparent; color: %2; padding: 10px 18px; min-height: 20px;"
@@ -715,8 +716,8 @@ inline QString unifiedMenuStyle()
         "QMenu::icon { padding-left: 8px; }"
         "QMenu::separator { height: 1px; background: %6; margin: 6px 10px; }"
         "QMenu::right-arrow { width: 12px; height: 12px; padding-right: 8px; }")
-        .arg(p.surface.name(), p.text.name(), p.border3.name(),
-             p.elevated.name(), p.textFaint.name(), p.line.name());
+        .arg(p.elevated.name(), p.text.name(), border.name(),
+             p.surface2.name(), p.textFaint.name(), p.border2.name());
 }
 
 // Dicas (QToolTip) alinhadas ao estilo fosco dos painéis, sem borda branca dura.

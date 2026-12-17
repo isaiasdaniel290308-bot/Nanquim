@@ -863,9 +863,19 @@ void buildToolNav(KisMainWindow *mw)
     sl->addWidget(sliderBlock(sliders, opacity, opacityLabel, 112, i18n("Opac.")), 1);
     nav->addWidget(sliders);
 
-    QObject::connect(size, &QSlider::valueChanged, mw, [mw, sizeLabel](int v) {
+    auto formatRailSize = [](qreal px) -> QString {
+        const int r = qRound(px);
+        if (r >= 1000) {
+            QString s = QString::number(r / 1000.0, 'f', r >= 10000 ? 0 : 1);
+            if (s.endsWith(QLatin1String(".0"))) s.chop(2);
+            return s + QLatin1Char('k');
+        }
+        return QString::number(r);
+    };
+
+    QObject::connect(size, &QSlider::valueChanged, mw, [mw, sizeLabel, formatRailSize](int v) {
         const qreal px = sliderToSize(v);
-        sizeLabel->setText(QString::number(qRound(px)));
+        sizeLabel->setText(formatRailSize(px));
         setBrushResourceThrottled(mw, KoCanvasResource::Size, px);
         showBrushHud(mw);
     });
@@ -875,7 +885,7 @@ void buildToolNav(KisMainWindow *mw)
         showBrushHud(mw);
     });
 
-    auto pull = [mw, size, sizeLabel, opacity, opacityLabel]() {
+    auto pull = [mw, size, sizeLabel, opacity, opacityLabel, formatRailSize]() {
         KoCanvasResourceProvider *r = resources(mw);
         if (!r) {
             return;
@@ -884,7 +894,7 @@ void buildToolNav(KisMainWindow *mw)
         if (s.isValid()) {
             QSignalBlocker block(size);
             size->setValue(sizeToSlider(s.toReal()));
-            sizeLabel->setText(QString::number(qRound(s.toReal())));
+            sizeLabel->setText(formatRailSize(s.toReal()));
         }
         const QVariant o = r->resource(KoCanvasResource::Opacity);
         if (o.isValid()) {
