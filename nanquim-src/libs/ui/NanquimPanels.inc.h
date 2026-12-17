@@ -638,7 +638,6 @@ QWidget *buildLayerQuickBar(KisMainWindow *mw, QWidget *parent)
             });
         }
     };
-    maskMenu->setIconSize(QSize(22, 22));
     maskMenu->addAction(designIcon(Svg::MASK_LAYER), i18n("Máscara de camada (pintar para esconder)"), mw, [addMask]() { addMask("add_new_transparency_mask", false); });
     maskMenu->addAction(designIcon(Svg::MASK_GRADIENT), i18n("Máscara de degradê (some suave)"), mw, [addMask]() { addMask("add_new_transparency_mask", true); });
     maskMenu->addAction(designIcon(Svg::MASK_COLORIZE), i18n("Máscara de colorização (cor automática)"), mw, [addMask]() { addMask("add_new_colorize_mask", false); });
