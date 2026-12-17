@@ -91,7 +91,7 @@ enum ObjectKind {
     KindCylinder = 3,   // Coluna / poste / cilindro (decágono 3D)
     KindRoof = 4,       // Telhado de duas águas (prisma triangular)
     KindHuman = 5,      // Manequim articulado (poses, silhueta, cabeça e braços)
-    KindBuilding = 6,   // Prédio configurável (andares 1..35, 8 arquiteturas 0..7, 6 coberturas 0..5)
+    KindBuilding = 6,   // Prédio configurável (andares 1..35, 12 arquiteturas 0..11, 6 coberturas 0..5)
     KindRamp = 7,       // Rampa / declive / telhado 1 água
     KindArch = 8,       // Arco / portal / ponte
     KindDome = 9,       // Esfera / cúpula guia de volume e luz
@@ -122,7 +122,8 @@ struct SceneObject {
     // Personalização contextual conforme o tipo:
     int variant = 0;      // WallOpen:  0=Porta+Janela, 1=Só porta, 2=Só janela, 3=Vitrine
                           // Building:  0=Resid.Sacada, 1=Escrit.Vidro, 2=Loja+Marquise, 3=Brownstone,
-                          //            4=Escalado(Setback), 5=Chanfrado(Esquina), 6=Galpão/Ind., 7=Torre Curva
+                          //            4=Escalado(Setback), 5=Chanfrado(Esquina), 6=Galpão/Ind., 7=Torre Curva,
+                          //            8=Cortiço NY, 9=Casa/Sobrado, 10=Pilastras Déco, 11=Garagem
                           // Human:     0=Em pé, 1=Caminhando, 2=Correndo, 3=Sentado, 4=Agachado, 5=Apontando
                           // Vehicle:   0=Carro, 1=Van/Ônibus, 2=Moto, 3=Táxi NY
                           // Furniture: 0=Mesa, 1=Cadeira, 2=Cama, 3=Estante, 4=Balcão
@@ -553,6 +554,91 @@ inline void addDetailLine(const SceneObject &obj, int idx, Face3D &face,
     edges.push_back({a, b, idx, subtle});
 }
 
+// Nível de detalhe da cidade: 0 = Normal, 1 = Detalhado (molduras de janela, cornijas com
+// mísulas, escadas de incêndio nas fachadas, ar-condicionado, tralha de telhado, letreiros).
+// Vale para a cena inteira e entra na assinatura do cache de geometria.
+inline int &sceneDetailLevel()
+{
+    static int level = 0;
+    return level;
+}
+inline bool sceneDetailed() { return sceneDetailLevel() > 0; }
+
+// Escada de incêndio metálica de NY: plataformas, grades, lances alternados e escada
+// retrátil no primeiro nível. Usada pelo objeto avulso e pelas fachadas dos prédios.
+inline void appendFireEscapeGeometry(const SceneObject &obj, int idx, int levels, double stepH,
+                                     QVector<Face3D> &faces, QVector<Edge3D> &edges)
+{
+    auto addDetIdx = [&](int faceIdx, const Vec3 &a, const Vec3 &b, bool subtle) {
+        if (faceIdx >= 0 && faceIdx < faces.size()) faces[faceIdx].details.push_back({a, b, subtle, false});
+        edges.push_back({a, b, idx, subtle});
+    };
+
+        const double hx = obj.w * 0.5;
+        const double hz = obj.d * 0.5;
+        for (int lv = 0; lv < levels; ++lv) {
+            const double yPlat = lv * stepH + 0.15;
+            const int pf = appendBoxGeometry(obj, idx, 0.0, yPlat, 0.0, obj.w, 0.09, obj.d, faces, edges, ToneSteelDark);
+            const double yTopPlat = yPlat + 0.09;
+            const double yRail = yPlat + 0.96;
+            auto addRail = [&](const Vec3 &a, const Vec3 &b, bool sub) { addDetIdx(pf, a, b, sub); };
+
+            for (double bx : {-hx * 0.88, hx * 0.88}) {
+                addRail(localToWorld(obj, bx, yPlat, hz * 0.85), localToWorld(obj, bx, yPlat - 0.62, -hz), false);
+            }
+            const Vec3 fl0 = localToWorld(obj, -hx, yTopPlat,  hz);
+            const Vec3 fr0 = localToWorld(obj,  hx, yTopPlat,  hz);
+            const Vec3 fl1 = localToWorld(obj, -hx, yRail,     hz);
+            const Vec3 fr1 = localToWorld(obj,  hx, yRail,     hz);
+            const Vec3 bl0 = localToWorld(obj, -hx, yTopPlat, -hz);
+            const Vec3 br0 = localToWorld(obj,  hx, yTopPlat, -hz);
+            const Vec3 bl1 = localToWorld(obj, -hx, yRail,    -hz);
+            const Vec3 br1 = localToWorld(obj,  hx, yRail,    -hz);
+            addRail(fl0, fl1, false); addRail(fr0, fr1, false); addRail(fl1, fr1, false);
+            addRail(localToWorld(obj, -hx, yRail - 0.14, hz), localToWorld(obj, hx, yRail - 0.14, hz), true);
+            addRail(fl1, bl1, false); addRail(fr1, br1, false);
+            addRail(bl0, bl1, true);  addRail(br0, br1, true);
+
+            const int nPickets = qBound(4, qRound(obj.w / 0.34), 10);
+            for (int p = 1; p < nPickets; ++p) {
+                const double px = -hx + (obj.w * p) / nPickets;
+                addRail(localToWorld(obj, px, yTopPlat, hz), localToWorld(obj, px, yRail - 0.14, hz), true);
+            }
+            for (double sz : {-hz * 0.33, hz * 0.33}) {
+                addRail(localToWorld(obj, -hx, yTopPlat, sz), localToWorld(obj, -hx, yRail, sz), true);
+                addRail(localToWorld(obj,  hx, yTopPlat, sz), localToWorld(obj,  hx, yRail, sz), true);
+            }
+
+            if (lv + 1 < levels) {
+                const double xBot = (lv % 2 == 0) ? -hx * 0.68 :  hx * 0.68;
+                const double xTop = (lv % 2 == 0) ?  hx * 0.68 : -hx * 0.68;
+                const double yNext = (lv + 1) * stepH + 0.15;
+                const Vec3 sA = localToWorld(obj, xBot, yTopPlat, hz * 0.50);
+                const Vec3 sB = localToWorld(obj, xTop, yNext,    hz * 0.50);
+                const Vec3 sC = localToWorld(obj, xBot, yTopPlat,-hz * 0.12);
+                const Vec3 sD = localToWorld(obj, xTop, yNext,   -hz * 0.12);
+                addRail(sA, sB, false); addRail(sC, sD, false);
+                const Vec3 hA = localToWorld(obj, xBot, yTopPlat + 0.78, hz * 0.50);
+                const Vec3 hB = localToWorld(obj, xTop, yNext + 0.78,    hz * 0.50);
+                addRail(hA, hB, true);  addRail(sA, hA, true);
+                for (int r = 1; r <= 7; ++r) {
+                    const double t = double(r) / 8.0;
+                    addRail(sA + (sB - sA) * t, sC + (sD - sC) * t, true);
+                }
+            }
+            if (lv == 0) {
+                const double lx0 = hx * 0.52, lx1 = hx * 0.80, lz = hz + 0.06;
+                const double lyBot = -1.15, lyTop = yRail + 0.55;
+                addRail(localToWorld(obj, lx0, lyBot, lz), localToWorld(obj, lx0, lyTop, lz), false);
+                addRail(localToWorld(obj, lx1, lyBot, lz), localToWorld(obj, lx1, lyTop, lz), false);
+                for (int r = 0; r <= 7; ++r) {
+                    const double ry = lyBot + (lyTop - lyBot) * (double(r) / 7.0);
+                    addRail(localToWorld(obj, lx0, ry, lz), localToWorld(obj, lx1, ry, lz), true);
+                }
+            }
+        }
+}
+
 inline void buildObjectGeometry(const SceneObject &obj, int idx,
                                 QVector<Face3D> &faces, QVector<Edge3D> &edges)
 {
@@ -763,11 +849,13 @@ inline void buildObjectGeometry(const SceneObject &obj, int idx,
     }
 
     if (obj.kind == KindBuilding) {
-        // Prédio configurável: 1..35 andares, 8 arquiteturas/silhuetas (0..7) e 6 coberturas (0..5)
-        const int style = qBound(0, obj.variant, 7);
+        // Prédio configurável: 1..35 andares, 12 arquiteturas/silhuetas (0..11) e 6 coberturas (0..5)
+        const int style = qBound(0, obj.variant, 11);
         const int roofFlag = qBound(0, obj.extraFlag, 5);
+        const bool det = sceneDetailed();
         const FaceTone wallTone = (style == 1 || style == 7) ? ToneGlassTower
-            : (style == 0 || style == 3 || style == 5 || style == 6) ? ToneBrickWarm
+            : (style == 0 || style == 3 || style == 5 || style == 6 || style == 8) ? ToneBrickWarm
+            : (style == 9 || style == 11) ? ToneNeutral
             : ToneLimestone;
 
         auto pushSolidFace = [&](const QVector<Vec3> &v, const Vec3 &insidePt, FaceTone tn) -> int {
@@ -783,14 +871,39 @@ inline void buildObjectGeometry(const SceneObject &obj, int idx,
             return out;
         };
 
+        // Caixa fechada no mundo: base no centro c, eixo u ao longo da fachada, n para fora.
+        // Retorna o índice da face de frente (+n).
+        auto worldBox = [&](const Vec3 &c, const Vec3 &u, const Vec3 &n, double hu, double hn, double h, FaceTone tn) -> int {
+            const Vec3 up(0.0, 1.0, 0.0);
+            Vec3 p[8];
+            for (int k = 0; k < 8; ++k) {
+                const double su = (k & 1) ? hu : -hu;
+                const double sn = (k & 2) ? hn : -hn;
+                const double sy = (k & 4) ? h : 0.0;
+                p[k] = c + u * su + n * sn + up * sy;
+            }
+            const Vec3 in = c + up * (h * 0.5);
+            const int front = pushSolidFace({p[2], p[3], p[7], p[6]}, in, tn); // +n
+            pushSolidFace({p[0], p[1], p[5], p[4]}, in, tn);                    // -n
+            pushSolidFace({p[0], p[2], p[6], p[4]}, in, tn);                    // -u
+            pushSolidFace({p[1], p[3], p[7], p[5]}, in, tn);                    // +u
+            pushSolidFace({p[4], p[5], p[7], p[6]}, in, tn);                    // topo
+            pushSolidFace({p[0], p[1], p[3], p[2]}, in, tn);                    // base
+            const int e[12][2] = {{0,1},{2,3},{4,5},{6,7},{0,2},{1,3},{4,6},{5,7},{0,4},{1,5},{2,6},{3,7}};
+            for (const auto &ed : e) edges.push_back({p[ed[0]], p[ed[1]], idx, false});
+            return front;
+        };
+
         const int totalFloors = (obj.subParam > 0)
             ? qBound(1, obj.subParam, 35)
             : qBound(1, qRound(obj.h / 3.2), 35);
 
         // Decorador parametrizado para qualquer face retangular plana (suporta pilastras, vitrines, vidros e janelas)
         auto decoratePlanarFace = [&](int faceIndex, const Vec3 &originCenter, const Vec3 &uAxis, const Vec3 &outNorm,
-                                      double spanW, double yBase, int nFl, double flH, bool allowStorefront, int facadeStyle) {
+                                      double spanW, double yBase, int nFl, double flH, bool allowStorefront, int facadeStyle,
+                                      int sideSeed = 0) {
             if (nFl <= 0 || spanW < 0.8) return;
+            const bool brickWin = (facadeStyle == 0 || facadeStyle == 3 || facadeStyle == 8 || facadeStyle == 9);
             // yVal é altura local (como yBase); originCenter já está na altura do mundo de yBase.
             // (Antes subtraía originCenter.y: com o prédio fora do chão, como o skyline do Rooftop
             // com base a -10 m, janelas e andares flutuavam 10 m acima do telhado.)
@@ -809,13 +922,22 @@ inline void buildObjectGeometry(const SceneObject &obj, int idx,
             }
 
             const double innerSpan = qMax(0.6, spanW - 2.0 * margin);
-            const int cols = qBound(1, int(innerSpan / (facadeStyle == 6 ? 2.1 : 1.45)), 9);
+            const int cols = qBound(1, int(innerSpan / (facadeStyle == 6 ? 2.1 : facadeStyle == 9 ? 1.9 : 1.45)), 9);
             const double cellW = innerSpan / cols;
-            const bool drawSashes = (nFl <= 12);
+            const bool drawSashes = (nFl <= (det ? 20 : 12));
+
+            // Pilastras Déco: faixas verticais entre as colunas de janela, do chão ao topo
+            if (facadeStyle == 10) {
+                for (int c = 0; c <= cols; ++c) {
+                    const double u = -innerSpan * 0.5 + c * cellW;
+                    addDetIdx(faceIndex, pt(u - 0.11, yBase), pt(u - 0.11, yBase + nFl * flH), false);
+                    addDetIdx(faceIndex, pt(u + 0.11, yBase), pt(u + 0.11, yBase + nFl * flH), false);
+                }
+            }
 
             for (int f = 0; f < nFl; ++f) {
                 const double fy = yBase + f * flH;
-                if (allowStorefront && (facadeStyle == 2 || facadeStyle == 6) && f == 0) {
+                if (allowStorefront && (facadeStyle == 2 || facadeStyle == 6 || facadeStyle == 8) && f == 0) {
                     const double vw = innerSpan * (facadeStyle == 6 ? 0.62 : 0.90);
                     const double vh = qMin(flH * 0.80, 2.85);
                     const double vy = yBase + (facadeStyle == 6 ? 0.02 : 0.10);
@@ -854,12 +976,14 @@ inline void buildObjectGeometry(const SceneObject &obj, int idx,
                     continue;
                 }
 
-                const double wy0 = fy + flH * (facadeStyle == 6 ? 0.30 : 0.25);
-                const double wy1 = fy + flH * (facadeStyle == 6 ? 0.80 : 0.76);
-                const double ww = cellW * (facadeStyle == 6 ? 0.72 : 0.56);
+                const double wy0 = fy + flH * (facadeStyle == 6 ? 0.30 : facadeStyle == 10 ? 0.16 : 0.25);
+                const double wy1 = fy + flH * (facadeStyle == 6 ? 0.80 : facadeStyle == 10 ? 0.86 : 0.76);
+                const double ww = cellW * (facadeStyle == 6 ? 0.72 : facadeStyle == 10 ? 0.46 : facadeStyle == 9 ? 0.44 : 0.56);
                 for (int c = 0; c < cols; ++c) {
                     const double cx = -innerSpan * 0.5 + (c + 0.5) * cellW;
-                    if (allowStorefront && facadeStyle == 3 && f == 0 && c == cols / 2) {
+                    const bool doorHere = allowStorefront && f == 0 && c == cols / 2
+                        && (facadeStyle == 3 || facadeStyle == 9 || (det && facadeStyle == 0));
+                    if (doorHere) {
                         const double dy0 = yBase + qMin(0.62, flH * 0.22);
                         const double dy1 = yBase + flH * 0.86;
                         const double dw = qMin(cellW * 0.70, 1.15);
@@ -867,6 +991,24 @@ inline void buildObjectGeometry(const SceneObject &obj, int idx,
                         addDetIdx(faceIndex, pt(cx + dw * 0.5, dy0), pt(cx + dw * 0.5, dy1), false);
                         addDetIdx(faceIndex, pt(cx + dw * 0.5, dy1), pt(cx - dw * 0.5, dy1), false);
                         addDetIdx(faceIndex, pt(cx - dw * 0.5, dy1), pt(cx - dw * 0.5, dy0), false);
+                        if (det) {
+                            // folha da porta, almofadas e bandeira de vidro em cima
+                            const double fan = dy1 - qMin(0.42, (dy1 - dy0) * 0.18);
+                            addDetIdx(faceIndex, pt(cx - dw * 0.5, fan), pt(cx + dw * 0.5, fan), true);
+                            addDetIdx(faceIndex, pt(cx, dy0), pt(cx, fan), true);
+                            const double pa = dy0 + (fan - dy0) * 0.12, pb = dy0 + (fan - dy0) * 0.45;
+                            for (double sx : {-1.0, 1.0}) {
+                                const double x0 = cx + sx * dw * 0.10, x1 = cx + sx * dw * 0.40;
+                                addDetIdx(faceIndex, pt(x0, pa), pt(x1, pa), true);
+                                addDetIdx(faceIndex, pt(x0, pb), pt(x1, pb), true);
+                                addDetIdx(faceIndex, pt(x0, pa), pt(x0, pb), true);
+                                addDetIdx(faceIndex, pt(x1, pa), pt(x1, pb), true);
+                            }
+                            // moldura em volta da porta
+                            addDetIdx(faceIndex, pt(cx - dw * 0.62, dy0), pt(cx - dw * 0.62, dy1 + 0.12), false);
+                            addDetIdx(faceIndex, pt(cx + dw * 0.62, dy0), pt(cx + dw * 0.62, dy1 + 0.12), false);
+                            addDetIdx(faceIndex, pt(cx - dw * 0.70, dy1 + 0.12), pt(cx + dw * 0.70, dy1 + 0.12), false);
+                        }
                         continue;
                     }
                     const Vec3 p0 = pt(cx - ww * 0.5, wy0);
@@ -880,9 +1022,60 @@ inline void buildObjectGeometry(const SceneObject &obj, int idx,
                     if (drawSashes) {
                         addDetIdx(faceIndex, pt(cx - ww * 0.58, wy0 - 0.04), pt(cx + ww * 0.58, wy0 - 0.04), false);
                         addDetIdx(faceIndex, pt(cx - ww * 0.5, (wy0 + wy1) * 0.5), pt(cx + ww * 0.5, (wy0 + wy1) * 0.5), true);
-                        if (facadeStyle == 3) {
-                            // Verga superior clássica de Brownstone
+                        if (facadeStyle == 3 || facadeStyle == 8) {
+                            // Verga superior clássica de Brownstone / cortiço
                             addDetIdx(faceIndex, pt(cx - ww * 0.60, wy1 + 0.05), pt(cx + ww * 0.60, wy1 + 0.05), false);
+                        }
+                    }
+                    if (det && drawSashes) {
+                        // Moldura interna, peitoril com espessura e verga com altura
+                        const double in = qMin(0.07, ww * 0.08);
+                        addDetIdx(faceIndex, pt(cx - ww * 0.5 + in, wy0 + in), pt(cx + ww * 0.5 - in, wy0 + in), true);
+                        addDetIdx(faceIndex, pt(cx - ww * 0.5 + in, wy1 - in), pt(cx + ww * 0.5 - in, wy1 - in), true);
+                        addDetIdx(faceIndex, pt(cx - ww * 0.5 + in, wy0 + in), pt(cx - ww * 0.5 + in, wy1 - in), true);
+                        addDetIdx(faceIndex, pt(cx + ww * 0.5 - in, wy0 + in), pt(cx + ww * 0.5 - in, wy1 - in), true);
+                        addDetIdx(faceIndex, pt(cx, (wy0 + wy1) * 0.5), pt(cx, wy1 - in), true);
+                        addDetIdx(faceIndex, pt(cx - ww * 0.58, wy0 - 0.13), pt(cx + ww * 0.58, wy0 - 0.13), false);
+                        addDetIdx(faceIndex, pt(cx - ww * 0.58, wy0 - 0.13), pt(cx - ww * 0.58, wy0 - 0.04), false);
+                        addDetIdx(faceIndex, pt(cx + ww * 0.58, wy0 - 0.13), pt(cx + ww * 0.58, wy0 - 0.04), false);
+                        if (brickWin || facadeStyle == 10) {
+                            const double hy = wy1 + 0.05, hy2 = wy1 + 0.20;
+                            addDetIdx(faceIndex, pt(cx - ww * 0.60, hy2), pt(cx + ww * 0.60, hy2), false);
+                            addDetIdx(faceIndex, pt(cx - ww * 0.60, hy), pt(cx - ww * 0.60, hy2), false);
+                            addDetIdx(faceIndex, pt(cx + ww * 0.60, hy), pt(cx + ww * 0.60, hy2), false);
+                            if (facadeStyle != 10) {
+                                // pedra-chave no meio da verga
+                                addDetIdx(faceIndex, pt(cx - 0.08, hy), pt(cx - 0.11, hy2 + 0.05), false);
+                                addDetIdx(faceIndex, pt(cx + 0.08, hy), pt(cx + 0.11, hy2 + 0.05), false);
+                            }
+                        }
+                        if (facadeStyle == 9) {
+                            // venezianas dos dois lados da janela da casa
+                            for (double sx : {-1.0, 1.0}) {
+                                const double x0 = cx + sx * ww * 0.56, x1 = cx + sx * ww * 0.98;
+                                addDetIdx(faceIndex, pt(x0, wy0), pt(x0, wy1), false);
+                                addDetIdx(faceIndex, pt(x1, wy0), pt(x1, wy1), false);
+                                addDetIdx(faceIndex, pt(x0, wy1), pt(x1, wy1), false);
+                                addDetIdx(faceIndex, pt(x0, wy0), pt(x1, wy0), false);
+                                for (int sl = 1; sl < 7; ++sl) {
+                                    const double sy = wy0 + (wy1 - wy0) * sl / 7.0;
+                                    addDetIdx(faceIndex, pt(x0, sy), pt(x1, sy), true);
+                                }
+                            }
+                        }
+                        // Ar-condicionado de janela em algumas janelas (sempre as mesmas)
+                        const quint32 hsh = quint32(f * 73856093u) ^ quint32(c * 19349663u) ^ quint32((sideSeed + 7) * 83492791u);
+                        if ((facadeStyle == 0 || facadeStyle == 3 || facadeStyle == 8) && f >= 1 && nFl <= 14
+                            && ww >= 0.55 && (hsh % 6u) == 0u) {
+                            const Vec3 base = originCenter + uAxis * cx + Vec3(0.0, wy0 + 0.01 - yBase, 0.0) + outNorm * 0.20;
+                            const double hu = qMin(0.33, ww * 0.42);
+                            const int ac = worldBox(base, uAxis, outNorm, hu, 0.20, 0.36, ToneNeutral);
+                            const Vec3 fo = outNorm * 0.205;
+                            for (int gl = 1; gl <= 3; ++gl) {
+                                const double gy = wy0 + 0.01 + 0.36 * gl / 4.0 - yBase;
+                                addDetIdx(ac, originCenter + uAxis * (cx - hu * 0.8) + Vec3(0.0, gy, 0.0) + outNorm * 0.20 + fo,
+                                              originCenter + uAxis * (cx + hu * 0.8) + Vec3(0.0, gy, 0.0) + outNorm * 0.20 + fo, true);
+                            }
                         }
                     }
                 }
@@ -892,10 +1085,10 @@ inline void buildObjectGeometry(const SceneObject &obj, int idx,
         auto decorateBoxTier = [&](int boxFace, double bxW, double bxD, double yBase, int nFl, double flH, bool allowGround, int fStyle) {
             const Vec3 uX = norm3(localToWorld(obj, 1.0, 0.0, 0.0) - localToWorld(obj, 0.0, 0.0, 0.0));
             const Vec3 uZ = norm3(localToWorld(obj, 0.0, 0.0, 1.0) - localToWorld(obj, 0.0, 0.0, 0.0));
-            decoratePlanarFace(boxFace + 0, localToWorld(obj, 0.0, yBase,  bxD * 0.5), uX,      uZ,       bxW, yBase, nFl, flH, allowGround, fStyle);
-            decoratePlanarFace(boxFace + 1, localToWorld(obj, 0.0, yBase, -bxD * 0.5), uX * -1, uZ * -1,  bxW, yBase, nFl, flH, allowGround, fStyle);
-            decoratePlanarFace(boxFace + 2, localToWorld(obj, -bxW * 0.5, yBase, 0.0), uZ,      uX * -1,  bxD, yBase, nFl, flH, allowGround, fStyle);
-            decoratePlanarFace(boxFace + 3, localToWorld(obj,  bxW * 0.5, yBase, 0.0), uZ * -1, uX,       bxD, yBase, nFl, flH, allowGround, fStyle);
+            decoratePlanarFace(boxFace + 0, localToWorld(obj, 0.0, yBase,  bxD * 0.5), uX,      uZ,       bxW, yBase, nFl, flH, allowGround, fStyle, idx * 4 + 0);
+            decoratePlanarFace(boxFace + 1, localToWorld(obj, 0.0, yBase, -bxD * 0.5), uX * -1, uZ * -1,  bxW, yBase, nFl, flH, allowGround, fStyle, idx * 4 + 1);
+            decoratePlanarFace(boxFace + 2, localToWorld(obj, -bxW * 0.5, yBase, 0.0), uZ,      uX * -1,  bxD, yBase, nFl, flH, allowGround, fStyle, idx * 4 + 2);
+            decoratePlanarFace(boxFace + 3, localToWorld(obj,  bxW * 0.5, yBase, 0.0), uZ * -1, uX,       bxD, yBase, nFl, flH, allowGround, fStyle, idx * 4 + 3);
         };
 
         // Cobertura parametrizada aplicável ao topo (topW × topD na altura topBaseY)
@@ -1100,10 +1293,179 @@ inline void buildObjectGeometry(const SceneObject &obj, int idx,
             return;
         }
 
-        // --- ESTILOS 0, 1, 2, 3 e 6 (Base retangular com volumes 3D arquitetônicos específicos) ---
+        // --- ESTILO 11: GARAGEM / ESTACIONAMENTO (andares abertos, lajes, pilares e muretas) ---
+        if (style == 11) {
+            const double flH = obj.h / totalFloors;
+            const double slab = qMin(0.28, flH * 0.10);
+            const double wallT = 0.18;
+            const double parH = qMin(1.05, flH * 0.36);
+            const int colsX = qBound(2, qRound(obj.w / 5.5) + 1, 6);
+            const int colsZ = qBound(2, qRound(obj.d / 5.5) + 1, 6);
+            appendBoxGeometry(obj, idx, 0.0, 0.0, 0.0, obj.w, 0.10, obj.d, faces, edges, ToneSidewalk);
+            for (int f = 1; f <= totalFloors; ++f) {
+                const double top = f * flH;
+                // pilares do andar de baixo (só os de borda quando o prédio é alto)
+                for (int ix = 0; ix < colsX; ++ix) {
+                    for (int iz = 0; iz < colsZ; ++iz) {
+                        const bool edge = (ix == 0 || iz == 0 || ix == colsX - 1 || iz == colsZ - 1);
+                        if (!edge && totalFloors > 8) continue;
+                        const double cx = -obj.w * 0.5 + 0.25 + (obj.w - 0.5) * ix / (colsX - 1);
+                        const double cz = -obj.d * 0.5 + 0.25 + (obj.d - 0.5) * iz / (colsZ - 1);
+                        const double y0 = (f == 1) ? 0.10 : (f - 1) * flH + parH;
+                        const double hC = top - slab - y0;
+                        if (hC > 0.05) appendBoxGeometry(obj, idx, cx, y0, cz, 0.40, hC, 0.40, faces, edges, ToneNeutral);
+                    }
+                }
+                const int sf = appendBoxGeometry(obj, idx, 0.0, top - slab, 0.0, obj.w, slab, obj.d, faces, edges, ToneNeutral);
+                Q_UNUSED(sf);
+                // muretas em volta do piso (com uma faixa no meio)
+                const int m0 = appendBoxGeometry(obj, idx, 0.0, top,  obj.d * 0.5 - wallT * 0.5, obj.w, parH, wallT, faces, edges, wallTone);
+                appendBoxGeometry(obj, idx, 0.0, top, -obj.d * 0.5 + wallT * 0.5, obj.w, parH, wallT, faces, edges, wallTone);
+                appendBoxGeometry(obj, idx, -obj.w * 0.5 + wallT * 0.5, top, 0.0, wallT, parH, obj.d - 2.0 * wallT, faces, edges, wallTone);
+                appendBoxGeometry(obj, idx,  obj.w * 0.5 - wallT * 0.5, top, 0.0, wallT, parH, obj.d - 2.0 * wallT, faces, edges, wallTone);
+                if (det) {
+                    const double my = top + parH * 0.5;
+                    const double fz = obj.d * 0.5 + 0.014;
+                    addDetIdx(m0, localToWorld(obj, -obj.w * 0.5, my, fz), localToWorld(obj, obj.w * 0.5, my, fz), true);
+                    for (int ix = 0; ix < colsX; ++ix) {
+                        const double cx = -obj.w * 0.5 + 0.25 + (obj.w - 0.5) * ix / (colsX - 1);
+                        addDetIdx(m0, localToWorld(obj, cx, top, fz), localToWorld(obj, cx, top + parH, fz), true);
+                    }
+                }
+            }
+            if (det) {
+                // postes de luz no terraço e a guarita da escada
+                for (double sx : {-0.32, 0.32}) {
+                    appendBoxGeometry(obj, idx, obj.w * sx, obj.h, 0.0, 0.12, 3.2, 0.12, faces, edges, ToneSteelDark);
+                    appendBoxGeometry(obj, idx, obj.w * sx, obj.h + 3.2, 0.0, 0.70, 0.12, 0.26, faces, edges, ToneSteelDark);
+                }
+                const int st = appendBoxGeometry(obj, idx, obj.w * 0.5 - 1.6, obj.h, -obj.d * 0.5 + 1.5, 2.6, 2.5, 2.4, faces, edges, ToneNeutral);
+                const double dz = -obj.d * 0.5 + 1.5 + 1.2 + 0.014;
+                const double dx = obj.w * 0.5 - 1.6;
+                addDetIdx(st, localToWorld(obj, dx - 0.45, obj.h, dz), localToWorld(obj, dx - 0.45, obj.h + 2.05, dz), false);
+                addDetIdx(st, localToWorld(obj, dx + 0.45, obj.h, dz), localToWorld(obj, dx + 0.45, obj.h + 2.05, dz), false);
+                addDetIdx(st, localToWorld(obj, dx - 0.45, obj.h + 2.05, dz), localToWorld(obj, dx + 0.45, obj.h + 2.05, dz), false);
+            }
+            return;
+        }
+
+        // --- ESTILOS 0, 1, 2, 3, 6, 8, 9 e 10 (Base retangular com volumes 3D arquitetônicos específicos) ---
         const double flH = obj.h / totalFloors;
         const int baseFace = appendBoxGeometry(obj, idx, 0.0, 0.0, 0.0, obj.w, obj.h, obj.d, faces, edges, wallTone);
         decorateBoxTier(baseFace, obj.w, obj.d, 0.0, totalFloors, flH, true, style);
+        const bool flatRoof = (roofFlag == 0 || roofFlag == 1 || roofFlag == 2 || roofFlag == 5);
+
+        // Cornija com mísulas no topo (sempre no cortiço; no Detalhado também nos de alvenaria)
+        if (flatRoof && (style == 8 || (det && (style == 0 || style == 2 || style == 3 || style == 10)))) {
+            const double cH = 0.34;
+            const double cY = obj.h - cH - 0.04;
+            const int cf = appendBoxGeometry(obj, idx, 0.0, cY, 0.0, obj.w + 0.40, cH, obj.d + 0.40, faces, edges, ToneLimestone);
+            Q_UNUSED(cf);
+            // friso logo abaixo
+            appendBoxGeometry(obj, idx, 0.0, cY - 0.55, 0.0, obj.w + 0.10, 0.14, obj.d + 0.10, faces, edges, ToneLimestone);
+            if (det) {
+                const int nb = qBound(3, int(obj.w / 0.85), 14);
+                for (int b = 0; b < nb; ++b) {
+                    const double bx = -obj.w * 0.5 + 0.30 + (obj.w - 0.60) * b / (nb - 1);
+                    appendBoxGeometry(obj, idx, bx, cY - 0.40, obj.d * 0.5 + 0.10, 0.13, 0.40, 0.20, faces, edges, ToneLimestone);
+                }
+            }
+        }
+        // Faixa (cinta) de pedra acima do térreo
+        if (totalFloors >= 2 && (style == 8 || style == 10 || (det && style == 0))) {
+            appendBoxGeometry(obj, idx, 0.0, flH - 0.10, 0.0, obj.w + 0.14, 0.20, obj.d + 0.14, faces, edges, ToneLimestone);
+        }
+
+        // Escada de incêndio presa na fachada (cortiço sempre; no Detalhado também nos residenciais)
+        if (totalFloors >= 3 && (style == 8 || (det && (style == 0 || style == 3)))) {
+            const int levels = qMin(totalFloors - 1, 12);
+            SceneObject fe;
+            fe.kind = KindFireEscape;
+            fe.d = 1.15;
+            double lx = 0.0, lz = 0.0, rot = 0.0;
+            if (style == 0) {
+                fe.w = qBound(2.2, obj.d * 0.50, 4.0);
+                lx = obj.w * 0.5 + fe.d * 0.5;
+                rot = 90.0;
+            } else if (style == 3) {
+                fe.w = qBound(1.8, obj.w * 0.36, 3.0);
+                lx = -obj.w * 0.5 + fe.w * 0.5 + 0.35;
+                lz = obj.d * 0.5 + fe.d * 0.5;
+            } else {
+                fe.w = qBound(2.4, obj.w * 0.55, 4.6);
+                lz = obj.d * 0.5 + fe.d * 0.5;
+            }
+            const Vec3 wp = localToWorld(obj, lx, flH - 0.08, lz);
+            fe.x = wp.x;
+            fe.y = wp.y;
+            fe.z = wp.z;
+            fe.rotY = obj.rotY + rot;
+            fe.h = levels * flH;
+            appendFireEscapeGeometry(fe, idx, levels, flH, faces, edges);
+        }
+
+        // Letreiro do cortiço sobre as lojas; letreiro vertical na loja (Detalhado)
+        if (style == 8) {
+            appendBoxGeometry(obj, idx, 0.0, flH * 0.80, obj.d * 0.5 + 0.07, obj.w * 0.90, 0.50, 0.14, faces, edges, ToneBillboard);
+        }
+        if (det && style == 2 && totalFloors >= 3) {
+            const double sh = qMin(3.4, (totalFloors - 1) * flH * 0.7);
+            appendBoxGeometry(obj, idx, obj.w * 0.5 - 0.45, flH + 0.6, obj.d * 0.5 + 0.55, 0.14, sh, 0.90, faces, edges, ToneBillboard);
+            appendBoxGeometry(obj, idx, obj.w * 0.5 - 0.45, flH + 0.6 + sh * 0.3, obj.d * 0.5 + 0.06, 0.08, 0.08, 0.12, faces, edges, ToneSteelDark);
+        }
+
+        // Casa: varandinha coberta na porta (e chaminé no Detalhado)
+        if (style == 9) {
+            const double py = qMin(flH * 0.82, 2.6);
+            appendBoxGeometry(obj, idx, 0.0, py, obj.d * 0.5 + 0.55, 2.0, 0.12, 1.10, faces, edges, ToneLimestone);
+            for (double sx : {-0.88, 0.88}) {
+                appendBoxGeometry(obj, idx, sx, 0.12, obj.d * 0.5 + 1.0, 0.12, py - 0.12, 0.12, faces, edges, ToneNeutral);
+            }
+            appendBoxGeometry(obj, idx, 0.0, 0.0, obj.d * 0.5 + 0.55, 2.0, 0.12, 1.10, faces, edges, ToneSidewalk);
+            if (det && roofFlag == 4) {
+                const double rh = qBound(1.2, qMin(obj.w, obj.d) * 0.34, 3.6);
+                appendBoxGeometry(obj, idx, obj.w * 0.28, obj.h, -obj.d * 0.18, 0.60, rh + 0.7, 0.60, faces, edges, ToneBrickWarm);
+            }
+        }
+
+        // Tralha de telhado: guarita da escada, condensadoras e respiros (Detalhado)
+        if (det && flatRoof && style != 6 && obj.w >= 3.4 && obj.d >= 3.4) {
+            const double ry = (roofFlag == 0) ? obj.h : obj.h + 0.20;
+            if (roofFlag != 2) {
+                const double bw = qMin(2.2, obj.w * 0.32), bd = qMin(2.0, obj.d * 0.30);
+                const double bx = obj.w * 0.5 - bw * 0.5 - 0.45, bz = -obj.d * 0.5 + bd * 0.5 + 0.45;
+                const int bh = appendBoxGeometry(obj, idx, bx, ry, bz, bw, 2.3, bd, faces, edges, ToneNeutral);
+                const double fz = bz + bd * 0.5 + 0.014;
+                addDetIdx(bh, localToWorld(obj, bx - 0.40, ry, fz), localToWorld(obj, bx - 0.40, ry + 1.95, fz), false);
+                addDetIdx(bh, localToWorld(obj, bx + 0.40, ry, fz), localToWorld(obj, bx + 0.40, ry + 1.95, fz), false);
+                addDetIdx(bh, localToWorld(obj, bx - 0.40, ry + 1.95, fz), localToWorld(obj, bx + 0.40, ry + 1.95, fz), false);
+            }
+            const double aw = qMin(1.0, obj.w * 0.16);
+            const int nAc = (obj.w >= 6.0) ? 2 : 1;
+            for (int a = 0; a < nAc; ++a) {
+                const double ax = -obj.w * 0.5 + 0.6 + aw * 0.5 + a * (aw + 0.35);
+                const double az = obj.d * 0.5 - 0.95;
+                const int ac = appendBoxGeometry(obj, idx, ax, ry, az, aw, 0.85, 0.80, faces, edges, ToneNeutral);
+                const double ty = ry + 0.85 + 0.014;
+                const double rr = aw * 0.32;
+                // grade do ventilador em cima
+                for (int k = 0; k < 6; ++k) {
+                    const double a0 = 2.0 * M_PI * k / 6.0, a1 = 2.0 * M_PI * (k + 1) / 6.0;
+                    addDetIdx(ac + 4, localToWorld(obj, ax + std::cos(a0) * rr, ty, az + std::sin(a0) * rr),
+                                      localToWorld(obj, ax + std::cos(a1) * rr, ty, az + std::sin(a1) * rr), false);
+                }
+                addDetIdx(ac + 4, localToWorld(obj, ax - rr, ty, az), localToWorld(obj, ax + rr, ty, az), true);
+                addDetIdx(ac + 4, localToWorld(obj, ax, ty, az - rr), localToWorld(obj, ax, ty, az + rr), true);
+            }
+            const double vents[3][2] = {{0.30, 0.12}, {0.05, -0.34}, {-0.30, -0.05}};
+            for (const auto &v : vents) {
+                appendBoxGeometry(obj, idx, obj.w * v[0], ry, obj.d * v[1], 0.16, 0.95, 0.16, faces, edges, ToneSteelDark);
+                appendBoxGeometry(obj, idx, obj.w * v[0], ry + 0.95, obj.d * v[1], 0.30, 0.10, 0.30, faces, edges, ToneSteelDark);
+            }
+            if (style == 1 || style == 10) {
+                appendBoxGeometry(obj, idx, -obj.w * 0.20, ry, obj.d * 0.20, 0.10, qBound(3.0, obj.h * 0.12, 7.0), 0.10, faces, edges, ToneSteelDark);
+            }
+        }
 
         if (style == 0 && totalFloors >= 2 && obj.w >= 2.8) {
             // Estilo 0 (Residencial c/ Sacadas): varandas projetadas em relevo 3D na fachada frontal (+Z)
@@ -1513,72 +1875,8 @@ inline void buildObjectGeometry(const SceneObject &obj, int idx,
     }
 
     if (obj.kind == KindFireEscape) {
-        // Escada de incêndio metálica clássica de Nova York
         const int levels = qBound(2, qRound(obj.h / 2.85), 7);
-        const double stepH = obj.h / levels;
-        const double hx = obj.w * 0.5;
-        const double hz = obj.d * 0.5;
-        for (int lv = 0; lv < levels; ++lv) {
-            const double yPlat = lv * stepH + 0.15;
-            const int pf = appendBoxGeometry(obj, idx, 0.0, yPlat, 0.0, obj.w, 0.09, obj.d, faces, edges, ToneSteelDark);
-            const double yTopPlat = yPlat + 0.09;
-            const double yRail = yPlat + 0.96;
-            auto addRail = [&](const Vec3 &a, const Vec3 &b, bool sub) { addDetIdx(pf, a, b, sub); };
-
-            for (double bx : {-hx * 0.88, hx * 0.88}) {
-                addRail(localToWorld(obj, bx, yPlat, hz * 0.85), localToWorld(obj, bx, yPlat - 0.62, -hz), false);
-            }
-            const Vec3 fl0 = localToWorld(obj, -hx, yTopPlat,  hz);
-            const Vec3 fr0 = localToWorld(obj,  hx, yTopPlat,  hz);
-            const Vec3 fl1 = localToWorld(obj, -hx, yRail,     hz);
-            const Vec3 fr1 = localToWorld(obj,  hx, yRail,     hz);
-            const Vec3 bl0 = localToWorld(obj, -hx, yTopPlat, -hz);
-            const Vec3 br0 = localToWorld(obj,  hx, yTopPlat, -hz);
-            const Vec3 bl1 = localToWorld(obj, -hx, yRail,    -hz);
-            const Vec3 br1 = localToWorld(obj,  hx, yRail,    -hz);
-            addRail(fl0, fl1, false); addRail(fr0, fr1, false); addRail(fl1, fr1, false);
-            addRail(localToWorld(obj, -hx, yRail - 0.14, hz), localToWorld(obj, hx, yRail - 0.14, hz), true);
-            addRail(fl1, bl1, false); addRail(fr1, br1, false);
-            addRail(bl0, bl1, true);  addRail(br0, br1, true);
-
-            const int nPickets = qBound(4, qRound(obj.w / 0.34), 10);
-            for (int p = 1; p < nPickets; ++p) {
-                const double px = -hx + (obj.w * p) / nPickets;
-                addRail(localToWorld(obj, px, yTopPlat, hz), localToWorld(obj, px, yRail - 0.14, hz), true);
-            }
-            for (double sz : {-hz * 0.33, hz * 0.33}) {
-                addRail(localToWorld(obj, -hx, yTopPlat, sz), localToWorld(obj, -hx, yRail, sz), true);
-                addRail(localToWorld(obj,  hx, yTopPlat, sz), localToWorld(obj,  hx, yRail, sz), true);
-            }
-
-            if (lv + 1 < levels) {
-                const double xBot = (lv % 2 == 0) ? -hx * 0.68 :  hx * 0.68;
-                const double xTop = (lv % 2 == 0) ?  hx * 0.68 : -hx * 0.68;
-                const double yNext = (lv + 1) * stepH + 0.15;
-                const Vec3 sA = localToWorld(obj, xBot, yTopPlat, hz * 0.50);
-                const Vec3 sB = localToWorld(obj, xTop, yNext,    hz * 0.50);
-                const Vec3 sC = localToWorld(obj, xBot, yTopPlat,-hz * 0.12);
-                const Vec3 sD = localToWorld(obj, xTop, yNext,   -hz * 0.12);
-                addRail(sA, sB, false); addRail(sC, sD, false);
-                const Vec3 hA = localToWorld(obj, xBot, yTopPlat + 0.78, hz * 0.50);
-                const Vec3 hB = localToWorld(obj, xTop, yNext + 0.78,    hz * 0.50);
-                addRail(hA, hB, true);  addRail(sA, hA, true);
-                for (int r = 1; r <= 7; ++r) {
-                    const double t = double(r) / 8.0;
-                    addRail(sA + (sB - sA) * t, sC + (sD - sC) * t, true);
-                }
-            }
-            if (lv == 0) {
-                const double lx0 = hx * 0.52, lx1 = hx * 0.80, lz = hz + 0.06;
-                const double lyBot = -1.15, lyTop = yRail + 0.55;
-                addRail(localToWorld(obj, lx0, lyBot, lz), localToWorld(obj, lx0, lyTop, lz), false);
-                addRail(localToWorld(obj, lx1, lyBot, lz), localToWorld(obj, lx1, lyTop, lz), false);
-                for (int r = 0; r <= 7; ++r) {
-                    const double ry = lyBot + (lyTop - lyBot) * (double(r) / 7.0);
-                    addRail(localToWorld(obj, lx0, ry, lz), localToWorld(obj, lx1, ry, lz), true);
-                }
-            }
-        }
+        appendFireEscapeGeometry(obj, idx, levels, obj.h / levels, faces, edges);
         return;
     }
 
@@ -2045,6 +2343,7 @@ struct SceneGeometryCache {
             mix(static_cast<quint64>(qRound64(d * 10000.0)));
         };
         mix(static_cast<quint64>(objs.size()));
+        mix(static_cast<quint64>(sceneDetailLevel()) + 0x5eedULL);
         for (const SceneObject &o : objs) {
             mix(static_cast<quint64>(o.kind));
             mixD(o.x); mixD(o.y); mixD(o.z);

@@ -107,8 +107,12 @@ int main(int argc, char **argv)
 
     // ---- 1. Objetos isolados
     std::printf("== 1. Faces que somem, por objeto (limite 0,1%%) ==\n");
+    for (int lvl = 0; lvl < 2; ++lvl) {
+    sceneDetailLevel() = lvl;
+    std::printf("-- detalhe %s\n", lvl ? "Detalhado" : "Normal");
     for (int k = 0; k <= 19; ++k) {
-        const int nv = (k == KindBuilding) ? 8 : (k == KindWallOpen || k == KindVehicle) ? 4 : (k == KindHuman) ? 6
+        if (lvl == 1 && k != KindBuilding) continue;
+        const int nv = (k == KindBuilding) ? 12 : (k == KindWallOpen || k == KindVehicle) ? 4 : (k == KindHuman) ? 6
                      : (k == KindFurniture) ? 5 : (k == KindTree) ? 3 : 1;
         for (int var = 0; var < nv; ++var) {
             const int roofs = (k == KindBuilding) ? 6 : 1;
@@ -146,6 +150,9 @@ int main(int argc, char **argv)
             }
         }
     }
+
+    }
+    sceneDetailLevel() = 0;
 
     // ---- 2. Presets
     std::printf("\n== 2. Faces que somem, por preset (limite 0,05%%) ==\n");
@@ -194,8 +201,10 @@ int main(int argc, char **argv)
     std::printf("\n== 2b. Geometria acompanha a altura do objeto (base a -10 m) ==\n");
     {
         int wrong = 0;
+        for (int lvl = 0; lvl < 2; ++lvl) {
+        sceneDetailLevel() = lvl;
         for (int kind = 0; kind <= 19; ++kind) {
-            for (int var = 0; var < 8; ++var) {
+            for (int var = 0; var < (kind == KindBuilding ? 12 : 8); ++var) {
                 for (int extra = 0; extra < 6; ++extra) {
                     const SceneObject o = makeObj(ObjectKind(kind), QStringLiteral("t"), 1.0, 0.0, 2.0, 4.0, 12.0, 5.0, 25.0, var, 4, extra);
                     SceneObject o2 = o;
@@ -227,6 +236,8 @@ int main(int argc, char **argv)
                 }
             }
         }
+        }
+        sceneDetailLevel() = 0;
         std::printf("  %d combinações de tipo/variante fora do lugar\n", wrong);
         if (wrong) ++failures;
     }
@@ -234,6 +245,8 @@ int main(int argc, char **argv)
     // ---- 3. Fumaça do paintScene
     std::printf("\n== 3. paintScene em todos os presets (prévia e rascunho) ==\n");
     QImage img(1000, 750, QImage::Format_ARGB32_Premultiplied);
+    for (int lvl = 0; lvl < 2; ++lvl) {
+    sceneDetailLevel() = lvl;
     double total = 0.0;
     int frames = 0;
     for (int p : presets) {
@@ -260,7 +273,9 @@ int main(int argc, char **argv)
             }
         }
     }
-    std::printf("  %d quadros, média %.1f ms (máquina do CI, só referência)\n", frames, total / qMax(1, frames));
+    std::printf("  %s: %d quadros, média %.1f ms (máquina do CI, só referência)\n", lvl ? "Detalhado" : "Normal", frames, total / qMax(1, frames));
+    }
+    sceneDetailLevel() = 0;
 
     std::printf("\n%s\n", failures ? "FALHOU" : "OK");
     return failures ? 1 : 0;
