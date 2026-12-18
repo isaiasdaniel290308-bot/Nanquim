@@ -168,13 +168,10 @@ jobs:
             curl -fsSL --retry 2 -o "$ASSETS_FONTS/BricolageGrotesque-$w.ttf" \
               "https://raw.githubusercontent.com/ateliertriay/bricolage/main/fonts/ttf/BricolageGrotesque-$w.ttf" || true
           done
-          # fontes afiadas para o Gerador de Onomatopeias (SFX)
-          curl -fsSL --retry 2 -o "$ASSETS_FONTS/Bangers-Regular.ttf" \
-            "https://raw.githubusercontent.com/google/fonts/main/ofl/bangers/Bangers-Regular.ttf" || true
-          curl -fsSL --retry 2 -o "$ASSETS_FONTS/PermanentMarker-Regular.ttf" \
-            "https://raw.githubusercontent.com/google/fonts/main/apache/permanentmarker/PermanentMarker-Regular.ttf" || true
-          curl -fsSL --retry 2 -o "$ASSETS_FONTS/Anton-Regular.ttf" \
-            "https://raw.githubusercontent.com/google/fonts/main/ofl/anton/Anton-Regular.ttf" || true
+          # fontes afiadas para o Gerador de Onomatopeias (SFX): ficam no próprio repo
+          # (fontes/, licenças OFL e Apache juntas) para o build nunca sair sem elas
+          cp -v nanquim/fontes/Bangers-Regular.ttf nanquim/fontes/PermanentMarker-Regular.ttf \
+                nanquim/fontes/Anton-Regular.ttf "$ASSETS_FONTS/"
           ls -la "$FONTS" "$RES" "$ASSETS_FONTS"
 
 
