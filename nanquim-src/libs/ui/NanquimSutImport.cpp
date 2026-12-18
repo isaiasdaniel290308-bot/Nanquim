@@ -942,29 +942,60 @@ bool NanquimSutImport::importZipArchive(QWidget *parent, const QString &zipPath,
     const QString zipName = QFileInfo(zipPath).fileName();
     const QStringList entries = listZipEntries(zipPath);
     if (entries.isEmpty()) {
-        *message = QStringLiteral("Não consegui ler o conteúdo de %1 (arquivo .zip inválido ou vazio).").arg(zipName);
+        if (message) {
+            *message = QStringLiteral("Não consegui ler o conteúdo de %1 (arquivo compactado inválido ou vazio).").arg(zipName);
+        }
         return false;
     }
 
-    QStringList supported;
+    QStringList brushTips;
+    QStringList patternFiles;
+    QStringList presetFiles;
+    QStringList sutFiles;
+    QStringList nestedBundles;
+
     for (const QString &entry : entries) {
         if (entry.endsWith(QLatin1Char('/')) || entry.startsWith(QLatin1String("__MACOSX/"))) continue;
         const QString base = QFileInfo(entry).fileName();
         if (base.isEmpty() || base.startsWith(QLatin1String("._"))) continue;
+        const QString lowerEntry = entry.toLower();
         const QString ext = QFileInfo(base).suffix().toLower();
-        if (ext == QLatin1String("sut") || ext == QLatin1String("kpp") || ext == QLatin1String("bundle")) {
-            supported << entry;
+
+        if (ext == QLatin1String("kpp")) {
+            presetFiles << entry;
+        } else if (ext == QLatin1String("sut")) {
+            sutFiles << entry;
+        } else if (ext == QLatin1String("bundle")) {
+            nestedBundles << entry;
+        } else if (lowerEntry.startsWith(QLatin1String("brushes/"))
+                   || lowerEntry.contains(QLatin1String("/brushes/"))) {
+            if (ext == QLatin1String("png") || ext == QLatin1String("gbr")
+                || ext == QLatin1String("gih") || ext == QLatin1String("svg")
+                || ext == QLatin1String("abr")) {
+                brushTips << entry;
+            }
+        } else if (lowerEntry.startsWith(QLatin1String("patterns/"))
+                   || lowerEntry.contains(QLatin1String("/patterns/"))) {
+            if (ext == QLatin1String("png") || ext == QLatin1String("pat")
+                || ext == QLatin1String("jpg") || ext == QLatin1String("jpeg")) {
+                patternFiles << entry;
+            }
         }
     }
 
-    if (supported.isEmpty()) {
-        *message = QStringLiteral("Nenhum pincel (.sut, .kpp ou .bundle) foi encontrado dentro de %1.").arg(zipName);
+    const int supportedCount = presetFiles.size() + sutFiles.size() + nestedBundles.size();
+    if (supportedCount == 0) {
+        if (message) {
+            *message = QStringLiteral("Nenhum pincel (.sut, .kpp ou .bundle) foi encontrado dentro de %1.").arg(zipName);
+        }
         return false;
     }
 
     QScopedPointer<KoStore> store(KoStore::createStore(zipPath, KoStore::Read, QByteArray(), KoStore::Zip));
     if (!store || store->bad()) {
-        *message = QStringLiteral("Não consegui abrir o arquivo compactado %1.").arg(zipName);
+        if (message) {
+            *message = QStringLiteral("Não consegui abrir o arquivo compactado %1.").arg(zipName);
+        }
         return false;
     }
 
@@ -972,55 +1003,102 @@ bool NanquimSutImport::importZipArchive(QWidget *parent, const QString &zipPath,
             + QStringLiteral("/nanquim-zip-") + QUuid::createUuid().toString(QUuid::Id128);
     QDir().mkpath(tmpDirPath);
 
+    auto extractEntry = [&](const QString &entry, const QString &subdir) -> QString {
+        if (!store->open(entry)) return QString();
+        const QByteArray payload = store->device() ? store->device()->readAll() : QByteArray();
+        store->close();
+        if (payload.isEmpty()) return QString();
+        const QString dirPath = subdir.isEmpty() ? tmpDirPath : (tmpDirPath + QLatin1Char('/') + subdir);
+        QDir().mkpath(dirPath);
+        const QString outFile = dirPath + QLatin1Char('/') + QFileInfo(entry).fileName();
+        QFile out(outFile);
+        if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate)) return QString();
+        out.write(payload);
+        out.close();
+        return outFile;
+    };
+
+    // 1) Primeiro importa pontas (brushes/) e texturas (patterns/) para que os .kpp
+    //    encontrem seus recursos vinculados imediatamente.
+    int okTips = 0;
+    for (const QString &entry : brushTips) {
+        const QString baseName = QFileInfo(entry).fileName();
+        if (findExistingResourceByFilename(ResourceType::Brushes, baseName)) continue;
+        const QString outFile = extractEntry(entry, QStringLiteral("brushes"));
+        if (outFile.isEmpty()) continue;
+        if (KisResourceUserOperations::importResourceFileWithUserInput(
+                    parent, QString(), ResourceType::Brushes, outFile)) {
+            ++okTips;
+        }
+    }
+    for (const QString &entry : patternFiles) {
+        const QString baseName = QFileInfo(entry).fileName();
+        if (findExistingResourceByFilename(ResourceType::Patterns, baseName)) continue;
+        const QString outFile = extractEntry(entry, QStringLiteral("patterns"));
+        if (outFile.isEmpty()) continue;
+        KisResourceUserOperations::importResourceFileWithUserInput(
+                    parent, QString(), ResourceType::Patterns, outFile);
+    }
+
     int okSut = 0;
     int okKpp = 0;
     int okBundle = 0;
     int failed = 0;
     QStringList namesImported;
 
-    for (const QString &entry : supported) {
-        if (!store->open(entry)) {
+    // 2) Importa presets .kpp
+    for (const QString &entry : presetFiles) {
+        const QString outFile = extractEntry(entry, QStringLiteral("presets"));
+        if (outFile.isEmpty()) {
             ++failed;
             continue;
         }
-        const QByteArray payload = store->device() ? store->device()->readAll() : QByteArray();
-        store->close();
-        if (payload.isEmpty()) {
-            ++failed;
-            continue;
-        }
-
         const QString baseName = QFileInfo(entry).fileName();
-        const QString ext = QFileInfo(baseName).suffix().toLower();
-        const QString outFile = tmpDirPath + QLatin1Char('/') + baseName;
-        QFile out(outFile);
-        if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        KoResourceSP res = KisResourceUserOperations::importResourceFileWithUserInput(
+                    parent, QString(), ResourceType::PaintOpPresets, outFile);
+        if (!res) {
+            // Se o .kpp já existia no banco de recursos, garante a tag "Nanquim" para aparecer em Importados
+            res = findExistingResourceByFilename(ResourceType::PaintOpPresets, baseName);
+        }
+        if (res) {
+            tagPresetAsNanquim(res, baseName);
+            ++okKpp;
+            namesImported << res->name();
+        } else {
+            ++failed;
+        }
+    }
+
+    // 3) Importa pincéis .sut do Clip Studio
+    for (const QString &entry : sutFiles) {
+        const QString outFile = extractEntry(entry, QStringLiteral("sut"));
+        if (outFile.isEmpty()) {
             ++failed;
             continue;
         }
-        out.write(payload);
-        out.close();
+        QString singleMsg;
+        if (importFile(parent, outFile, &singleMsg)) {
+            ++okSut;
+            namesImported << QFileInfo(entry).completeBaseName();
+        } else {
+            ++failed;
+        }
+    }
 
-        if (ext == QLatin1String("sut")) {
-            QString singleMsg;
-            if (importFile(parent, outFile, &singleMsg)) {
-                ++okSut;
-                namesImported << QFileInfo(baseName).completeBaseName();
-            } else {
-                ++failed;
-            }
-        } else if (ext == QLatin1String("kpp")) {
-            KoResourceSP res = KisResourceUserOperations::importResourceFileWithUserInput(
-                        parent, QString(), ResourceType::PaintOpPresets, outFile);
-            if (res) {
-                tagPresetAsNanquim(res);
-                ++okKpp;
-                namesImported << res->name();
-            } else {
-                ++failed;
-            }
-        } else if (ext == QLatin1String("bundle")) {
-            if (KisStorageModel::instance()->importStorage(outFile, KisStorageModel::None)) {
+    // 4) Importa .bundle aninhados (se importStorage falhar, extrai diretamente como ZIP)
+    for (const QString &entry : nestedBundles) {
+        const QString outFile = extractEntry(entry, QStringLiteral("bundles"));
+        if (outFile.isEmpty()) {
+            ++failed;
+            continue;
+        }
+        const QString baseName = QFileInfo(entry).fileName();
+        if (KisStorageModel::instance()->importStorage(outFile, KisStorageModel::None)) {
+            ++okBundle;
+            namesImported << baseName;
+        } else {
+            QString nestedMsg;
+            if (importZipArchive(parent, outFile, &nestedMsg)) {
                 ++okBundle;
                 namesImported << baseName;
             } else {
@@ -1033,14 +1111,16 @@ bool NanquimSutImport::importZipArchive(QWidget *parent, const QString &zipPath,
 
     const int totalOk = okSut + okKpp + okBundle;
     if (totalOk == 0) {
-        *message = QStringLiteral("Encontrei %1 arquivo(s) em %2, mas nenhum pôde ser importado.")
-                .arg(supported.size()).arg(zipName);
+        if (message) {
+            *message = QStringLiteral("Encontrei %1 arquivo(s) em %2, mas nenhum pôde ser importado.")
+                    .arg(supportedCount).arg(zipName);
+        }
         return false;
     }
 
     QStringList counts;
     if (okSut > 0) counts << QStringLiteral("%1 .sut").arg(okSut);
-    if (okKpp > 0) counts << QStringLiteral("%1 .kpp").arg(okKpp);
+    if (okKpp > 0) counts << QStringLiteral("%1 pincéis").arg(okKpp);
     if (okBundle > 0) counts << QStringLiteral("%1 .bundle").arg(okBundle);
 
     QString previewNames;
@@ -1055,9 +1135,11 @@ bool NanquimSutImport::importZipArchive(QWidget *parent, const QString &zipPath,
             ? QStringLiteral("\n(%1 arquivo(s) ignorado(s) ou já instalados.)").arg(failed)
             : QString();
 
-    *message = QStringLiteral("Pacote .zip importado (%1): %2.%3%4\nOs pincéis já estão na janela de Pincéis.")
-            .arg(zipName, counts.join(QStringLiteral(" · ")), previewNames, failNote);
-    KisUsageLogger::log(QStringLiteral("[Nanquim] .zip importado: %1 (ok=%2, falhas=%3)")
-                        .arg(zipName).arg(totalOk).arg(failed));
+    if (message) {
+        *message = QStringLiteral("Pacote importado (%1): %2.%3%4\nOs pincéis já estão em Pincéis → Importados.")
+                .arg(zipName, counts.join(QStringLiteral(" · ")), previewNames, failNote);
+    }
+    KisUsageLogger::log(QStringLiteral("[Nanquim] pacote importado: %1 (ok=%2, pontas=%3, falhas=%4)")
+                        .arg(zipName).arg(totalOk).arg(okTips).arg(failed));
     return true;
 }

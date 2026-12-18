@@ -368,7 +368,15 @@ QString localCopyOf(const QString &file)
     QFile::remove(dst);
     QFile out(dst);
     if (!out.open(QIODevice::WriteOnly)) return file;
-    out.write(src.readAll());
+    const QByteArray payload = src.readAll();
+    out.write(payload);
+    out.close();
+    // No Android (content://), o nome pode vir sem extensão (ex.: msf:1000048219).
+    // Se faltar extensão conhecida, renomeia usando o conteúdo real do arquivo.
+    const QString detected = detectBrushFormatByContent(dst);
+    if (!detected.isEmpty()) {
+        return ensureExtensionForImport(dst, detected);
+    }
     return dst;
 }
 
@@ -381,16 +389,27 @@ void importBrushFiles(KisMainWindow *mw)
 #endif
     const QStringList files = dialog.filenames();
     QStringList rejected;
+    QString lastOkMsg;
     int okCount = 0;
     Q_FOREACH (const QString &f, files) {
         const QString local = localCopyOf(f);
-        if (importBrushFileQuietly(mw, local, nullptr)) ++okCount;
-        else rejected << QFileInfo(local).fileName();
+        QString msg;
+        if (importBrushFileQuietly(mw, local, &msg)) {
+            ++okCount;
+            lastOkMsg = msg;
+        } else {
+            rejected << QFileInfo(local).fileName();
+        }
     }
     if (files.isEmpty()) return;
     markBrushPanelDirty(mw);
     if (rejected.isEmpty()) {
-        showToast(mw, i18n("%1 importado(s) · Pincéis → Importados", okCount));
+        if (okCount == 1 && !lastOkMsg.isEmpty()) {
+            const QString firstLine = lastOkMsg.section(QLatin1Char('\n'), 0, 0);
+            showToast(mw, firstLine);
+        } else {
+            showToast(mw, i18n("%1 importado(s) · Pincéis → Importados", okCount));
+        }
     } else {
         showToast(mw, i18n("Não deu para importar: %1", rejected.join(QStringLiteral(", "))));
     }

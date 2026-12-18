@@ -211,45 +211,118 @@ int syncImportedBundleBrushes()
     return toTag.size();
 }
 
+// Detecta o formato real pelo conteúdo (magic bytes), mesmo quando o Android entrega
+// o arquivo sem extensão ou com extensão genérica (.bin/.zip).
+QString detectBrushFormatByContent(const QString &path)
+{
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly)) return QString();
+    const QByteArray head = f.read(512);
+    if (head.size() >= 8 && head.startsWith(QByteArray("\x89PNG\r\n\x1a\n", 8))) {
+        return QStringLiteral("kpp");
+    }
+    if (head.startsWith("SQLite format 3")) {
+        return QStringLiteral("sut");
+    }
+    if (head.size() >= 4 && head[0] == 'P' && head[1] == 'K'
+        && (head[2] == 3 || head[2] == 5 || head[2] == 7)) {
+        if (head.contains("x-krita-resourcebundle")) {
+            return QStringLiteral("bundle");
+        }
+        return QStringLiteral("zip");
+    }
+    return QString();
+}
+
+// Garante que o arquivo no cache tenha a extensão coerente com seu formato real,
+// pois o Krita (KisStorageModel / importResourceFile) valida a extensão do caminho.
+QString ensureExtensionForImport(const QString &path, const QString &expectedExt)
+{
+    const QFileInfo info(path);
+    if (expectedExt.isEmpty() || info.suffix().compare(expectedExt, Qt::CaseInsensitive) == 0) {
+        return path;
+    }
+    QDir dir(QStandardPaths::writableLocation(QStandardPaths::CacheLocation));
+    dir.mkpath(QStringLiteral("imports"));
+    const QString base = info.completeBaseName().isEmpty() ? QStringLiteral("pincel") : info.completeBaseName();
+    const QString dst = dir.filePath(QStringLiteral("imports/") + base + QLatin1Char('.') + expectedExt);
+    if (QFileInfo(dst).absoluteFilePath() != info.absoluteFilePath()) {
+        QFile::remove(dst);
+        if (QFile::copy(path, dst)) return dst;
+    }
+    return path;
+}
+
 // Instala um pincel ou pacote sem abrir caixa de mensagem nenhuma (as caixas nativas
 // saem quebradas no Android). Quem chama mostra o resultado no próprio botão ou num aviso.
 bool importBrushFileQuietly(QWidget *parent, const QString &path, QString *message)
 {
-    const QFileInfo info(path);
-    const QString ext = info.suffix().toLower();
+    const QFileInfo origInfo(path);
+    QString ext = detectBrushFormatByContent(path);
+    if (ext.isEmpty()) ext = origInfo.suffix().toLower();
+    const QString workPath = ensureExtensionForImport(path, ext);
+    const QFileInfo info(workPath);
+
     QString msg;
     bool ok = false;
     if (ext == QLatin1String("zip")) {
-        ok = NanquimSutImport::importZipArchive(parent, path, &msg);
+        ok = NanquimSutImport::importZipArchive(parent, workPath, &msg);
     } else if (ext == QLatin1String("sut")) {
-        ok = NanquimSutImport::importFile(parent, path, &msg);
+        ok = NanquimSutImport::importFile(parent, workPath, &msg);
     } else if (ext == QLatin1String("kpp")) {
         KoResourceSP res = KisResourceUserOperations::importResourceFileWithUserInput(
-                    parent, QString(), ResourceType::PaintOpPresets, path);
+                    parent, QString(), ResourceType::PaintOpPresets, workPath);
         ok = !res.isNull();
         if (ok && res->resourceId() >= 0) {
             KisTagModel tagModel(ResourceType::PaintOpPresets);
-            if (KisTagSP tag = tagModel.tagForUrl(QStringLiteral("Nanquim"))) {
+            KisTagSP tag = tagModel.tagForUrl(QStringLiteral("Nanquim"));
+            if (!tag) tag = tagModel.addTag(QStringLiteral("Nanquim"), false, QVector<KoResourceSP>());
+            if (tag) {
                 KisTagResourceModel tagged(ResourceType::PaintOpPresets);
                 tagged.tagResources(tag, QVector<int>() << res->resourceId());
             }
         }
         msg = ok ? i18n("Pincel importado: %1", res->name()) : i18n("Não consegui importar %1.", info.fileName());
     } else if (ext == QLatin1String("bundle")) {
-        // reinstalar um pacote que já está aí não é erro
+        // 1) Tenta importar nativamente como storage .bundle do Krita (se ainda não instalado)
+        bool alreadyStored = false;
         KisStorageModel *storages = KisStorageModel::instance();
-        for (int r = 0; r < storages->rowCount() && !ok; ++r) {
+        for (int r = 0; r < storages->rowCount(); ++r) {
             const QString location = storages->index(r, KisStorageModel::Location).data().toString();
-            if (QFileInfo(location).fileName().compare(info.fileName(), Qt::CaseInsensitive) == 0) ok = true;
+            if (QFileInfo(location).fileName().compare(info.fileName(), Qt::CaseInsensitive) == 0) {
+                alreadyStored = true;
+                break;
+            }
         }
-        if (!ok) ok = KisStorageModel::instance()->importStorage(path, KisStorageModel::None);
-        msg = ok ? i18n("Pacote importado: %1", info.completeBaseName())
-                 : i18n("Não consegui importar o pacote %1.", info.fileName());
+        bool nativeOk = false;
+        if (!alreadyStored) {
+            nativeOk = storages->importStorage(workPath, KisStorageModel::None);
+        }
+        const int syncedNow = syncImportedBundleBrushes();
+
+        // 2) Se o storage nativo falhou, já existia (reinstalação), ou não expôs nenhum pincel novo
+        //    no banco do Krita, extrai diretamente as pontas (brushes/), texturas (patterns/) e
+        //    presets (.kpp) do .bundle — funciona com qualquer .bundle de Krita 4/5 ou da comunidade!
+        if (!nativeOk || syncedNow == 0) {
+            QString zipMsg;
+            if (NanquimSutImport::importZipArchive(parent, workPath, &zipMsg)) {
+                ok = true;
+                msg = zipMsg;
+            } else {
+                ok = nativeOk || alreadyStored;
+                msg = ok ? i18n("Pacote importado: %1", info.completeBaseName())
+                         : i18n("Não consegui importar o pacote %1.", info.fileName());
+            }
+        } else {
+            ok = true;
+            msg = i18n("Pacote importado: %1 (%2 pincéis)", info.completeBaseName(), syncedNow);
+        }
     } else {
-        msg = i18n("%1 não é um pincel que o Nanquim abre (.kpp, .bundle, .sut ou .zip).", info.fileName());
+        msg = i18n("%1 não é um pincel que o Nanquim abre (.kpp, .bundle, .sut ou .zip).", origInfo.fileName());
     }
     syncImportedBundleBrushes();
-    KisUsageLogger::log(QStringLiteral("[Nanquim] importação silenciosa %1: %2").arg(info.fileName()).arg(ok ? "ok" : "falhou"));
+    KisUsageLogger::log(QStringLiteral("[Nanquim] importação silenciosa %1 (tipo=%2): %3")
+                        .arg(origInfo.fileName(), ext, ok ? QStringLiteral("ok") : QStringLiteral("falhou")));
     if (message) *message = msg;
     return ok;
 }
