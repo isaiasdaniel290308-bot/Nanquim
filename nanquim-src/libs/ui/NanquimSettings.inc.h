@@ -747,16 +747,56 @@ void showSettingsAt(KisMainWindow *mw, int initialTab)
         memBox->setFixedWidth(300);
         QVBoxLayout *mb = new QVBoxLayout(memBox);
         mb->setContentsMargins(0, 0, 0, 0);
-        QLabel *memValue = nqLabel(i18n("%1% da memória do tablet", percent), "nqSmall", memBox);
+        QLabel *memValue = nqLabel(
+#ifdef Q_OS_WIN
+            i18n("%1% da memória do PC", percent),
+#else
+            i18n("%1% da memória do tablet", percent),
+#endif
+            "nqSmall", memBox);
         QSlider *mem = new QSlider(Qt::Horizontal, memBox);
+#ifdef Q_OS_WIN
+        mem->setRange(30, 80);
+        mem->setValue(qBound(30, percent, 80));
+#else
         mem->setRange(30, 60);
         mem->setValue(qBound(30, percent, 60));
+#endif
         mb->addWidget(memValue);
         mb->addWidget(mem);
         l->addWidget(settingRow(p, i18n("Memória para o desenho"),
+#ifdef Q_OS_WIN
+                                i18n("Mais memória deixa páginas grandes em 300–600 DPI mais rápidas. "
+                                     "Vale na próxima vez que abrir o Nanquim."),
+#else
                                 i18n("Mais memória deixa páginas grandes mais rápidas, mas o Android pode fechar o app. "
-                                     "Vale na próxima vez que abrir o Nanquim."), memBox));
+                                     "Vale na próxima vez que abrir o Nanquim."),
+#endif
+                                memBox));
         l->addWidget(nqDivider(p));
+#ifdef Q_OS_WIN
+        {
+            KConfigGroup general = KSharedConfig::openConfig()->group("");
+            const bool winInk = general.readEntry("useWin8PointerInput", true);
+            QWidget *penBox = new QWidget(p);
+            QHBoxLayout *pb = new QHBoxLayout(penBox);
+            pb->setContentsMargins(0, 0, 0, 0);
+            QButtonGroup *penGroup = new QButtonGroup(penBox);
+            pb->addLayout(chipRow(penBox, penGroup, {i18n("Windows Ink"), i18n("WinTab")}, winInk ? 0 : 1));
+            l->addWidget(settingRow(p, i18n("Mesa digitalizadora"),
+                                    i18n("Windows Ink funciona direto na maioria das mesas modernas. "
+                                         "Troque para WinTab se notar falha de pressão. Vale ao reabrir."), penBox));
+            l->addWidget(nqDivider(p));
+            QObject::connect(penGroup, &QButtonGroup::idClicked, d, [mw](int id) {
+                KConfigGroup g = KSharedConfig::openConfig()->group("");
+                g.writeEntry("useWin8PointerInput", id == 0);
+                KSharedConfig::openConfig()->sync();
+                showToast(mw, id == 0
+                    ? i18n("Windows Ink ativado · reabra o Nanquim para aplicar")
+                    : i18n("WinTab ativado · reabra o Nanquim para aplicar"));
+            });
+        }
+#endif
         // escala da página na tela: 3 = alta qualidade (Krita), 2 = trilinear, 1 = bilinear (mais leve)
         const int filterModes[] = {3, 2, 1};
         const int curFilter = KisConfig(true).openGLFilteringMode();
@@ -824,7 +864,11 @@ void showSettingsAt(KisMainWindow *mw, int initialTab)
         });
         l->addStretch(1);
         QObject::connect(mem, &QSlider::valueChanged, d, [memValue](int v) {
+#ifdef Q_OS_WIN
+            memValue->setText(i18n("%1% da memória do PC", v));
+#else
             memValue->setText(i18n("%1% da memória do tablet", v));
+#endif
             KisImageConfig cfg(false);
             cfg.setMemoryHardLimitPercent(v);
         });

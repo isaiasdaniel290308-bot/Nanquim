@@ -53,11 +53,15 @@ public:
 private:
     static bool timingOn()
     {
+#if defined(Q_OS_ANDROID)
 #ifdef NANQUIM_TIMING
         return true;
 #else
         static const bool s_on = KConfigGroup(KSharedConfig::openConfig(), QStringLiteral("Nanquim")).readEntry("tempos", false);
         return s_on;
+#endif
+#else
+        return false;
 #endif
     }
 

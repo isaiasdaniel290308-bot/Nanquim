@@ -170,6 +170,14 @@ jobs:
           python -u krita-deps-management/tools/replace-branch-in-seed-file.py krita-deps-management/latest/krita-deps.yml -p -o branch-corrected-deps.yml -d master
           python -u krita-deps-management/tools/generate-deps-file.py -s branch-corrected-deps.yml -o .kde-ci.yml
 
+      - name: Restaurar cache de compilação (ccache)
+        uses: actions/cache/restore@v4
+        with:
+          path: C:\cache\ccache
+          key: ccache-windows-x64-535-v2-${{ github.run_id }}
+          restore-keys: |
+            ccache-windows-x64-535-v2-
+
       - name: Compilar Nanquim para Windows x64 (Qt5)
         id: compile
         shell: pwsh
@@ -183,6 +191,13 @@ jobs:
             --platform Windows/Qt5/Shared `
             --skip-publishing 2>&1 | Tee-Object -FilePath "build-krita.log"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Salvar cache de compilação (ccache)
+        if: always() && steps.compile.outcome != 'skipped' && steps.compile.outcome != ''
+        uses: actions/cache/save@v4
+        with:
+          path: C:\cache\ccache
+          key: ccache-windows-x64-535-v2-${{ github.run_id }}
 
       - name: Empacotar versão portátil (.zip) com fontes, modelos 3D e ícone Nanquim
         shell: pwsh
@@ -198,6 +213,12 @@ jobs:
             throw "Pasta do pacote portátil krita-x64-* não encontrada em C:\k"
           }
           Write-Host "## Personalizando pacote portátil: $($pkgDir.FullName)"
+
+          # Enxugar idiomas não usados (mantém português e inglês) para reduzir o .zip
+          $localeDir = Join-Path $pkgDir.FullName "share\locale"
+          if (Test-Path $localeDir) {
+            Get-ChildItem -Directory $localeDir | Where-Object { $_.Name -notmatch '^(pt|pt_BR|en|en_US|en_GB)$' } | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+          }
 
           $nanquimShare = Join-Path $pkgDir.FullName "share\nanquim"
           New-Item -ItemType Directory -Force -Path "$nanquimShare\fonts", "$nanquimShare\modelos-3d" | Out-Null
