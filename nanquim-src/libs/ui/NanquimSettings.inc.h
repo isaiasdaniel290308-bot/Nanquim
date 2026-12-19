@@ -834,7 +834,9 @@ void showSettingsAt(KisMainWindow *mw, int initialTab)
         });
         QCheckBox *lod = new QCheckBox(p);
         lod->setChecked(KisConfig(true).levelOfDetailEnabled());
-        l->addWidget(settingRow(p, i18n("Prévia rápida ao dar zoom"), i18n("Desenha numa versão reduzida enquanto o zoom está longe."), lod));
+        l->addWidget(settingRow(p, i18n("Pré-visualização instantânea"),
+                                i18n("Com o zoom abaixo de 100%, pincéis grandes e vários filtros aparecem primeiro numa "
+                                     "versão reduzida e terminam logo depois. Deixa páginas grandes mais leves."), lod));
         l->addWidget(nqDivider(p));
         // diagnóstico da fase de otimização: marca os tempos de cada tela no
         // log do Krita (medir antes de mudar). Pode deixar desligado.
@@ -872,10 +874,16 @@ void showSettingsAt(KisMainWindow *mw, int initialTab)
             KisImageConfig cfg(false);
             cfg.setMemoryHardLimitPercent(v);
         });
-        QObject::connect(lod, &QCheckBox::toggled, d, [](bool on) {
+        QObject::connect(lod, &QCheckBox::toggled, d, [mw](bool on) {
             KisConfig cfg(false);
             cfg.setLevelOfDetailEnabled(on);
             KisConfigNotifier::instance()->notifyConfigChanged();
+            // vale na página aberta também (Exibir › Modo de pré-visualização instantânea do Krita)
+            if (QAction *a = act(mw, "level_of_detail_mode")) {
+                if (a->isCheckable() && a->isChecked() != on) a->trigger();
+            }
+            showToast(mw, on ? i18n("Pré-visualização instantânea ligada")
+                             : i18n("Pré-visualização instantânea desligada"));
         });
         QObject::connect(timing, &QCheckBox::toggled, d, [](bool on) {
             KSharedConfig::openConfig()->group(QStringLiteral("Nanquim")).writeEntry("tempos", on);
