@@ -270,15 +270,15 @@ index 34ea9fa737..1bfd264952 100644
 -  </path>
 +    android:width="108dp" android:height="108dp"
 +    android:viewportWidth="108" android:viewportHeight="108">
-+  <path android:pathData="M0,0h108v108h-108z" android:fillColor="#FF24231F"/>
++  <path android:pathData="M0,0h108v108h-108z" android:fillColor="#FF111214"/>
  </vector>
 diff --git a/packaging/android/apk/res/drawable/ic_launcher_next_foreground.xml b/packaging/android/apk/res/drawable/ic_launcher_next_foreground.xml
 index 4fb6368a85..f462e0a002 100644
 --- a/packaging/android/apk/res/drawable/ic_launcher_next_foreground.xml
 +++ b/packaging/android/apk/res/drawable/ic_launcher_next_foreground.xml
-@@ -1,78 +1,19 @@
+@@ -1,78 +1,15 @@
 +<?xml version="1.0" encoding="utf-8"?>
-+<!-- Nanquim: gota-pena no centro da área segura do ícone adaptativo -->
++<!-- Nanquim: bico G-Pen em papel creme com respiro vermelho hanko -->
  <vector xmlns:android="http://schemas.android.com/apk/res/android"
      xmlns:aapt="http://schemas.android.com/aapt"
 -    android:width="108dp"
@@ -358,17 +358,12 @@ index 4fb6368a85..f462e0a002 100644
 -      android:fillType="nonZero"/>
 +    android:width="108dp" android:height="108dp"
 +    android:viewportWidth="108" android:viewportHeight="108">
-+  <group android:translateX="20.4" android:translateY="19.9" android:scaleX="1.05" android:scaleY="1.05">
-+    <path android:pathData="M22,5h20c4,8 11,16 11,25 0,12 -13,22 -21,30 -8,-8 -21,-18 -21,-30 0,-9 7,-17 11,-25z">
-+      <aapt:attr name="android:fillColor">
-+        <gradient android:type="linear" android:startX="0" android:startY="0" android:endX="64" android:endY="64">
-+          <item android:offset="0" android:color="#FF2F7568"/>
-+          <item android:offset="1" android:color="#FF6FBFAD"/>
-+        </gradient>
-+      </aapt:attr>
-+    </path>
-+    <path android:pathData="M32,36L32,58" android:strokeColor="#FF24231F" android:strokeWidth="3.4" android:strokeLineCap="round"/>
-+    <path android:pathData="M32,28m-4.6,0a4.6,4.6 0,1 1,9.2 0a4.6,4.6 0,1 1,-9.2 0" android:fillColor="#FF24231F"/>
++  <group android:translateX="18.8" android:translateY="18.8" android:scaleX="1.1" android:scaleY="1.1">
++    <path android:pathData="M32,7C29.5,16 24.5,25.5 19.5,31.5L22.2,38.5C24.2,43.2 25.2,48.2 24.2,55H39.8C38.8,48.2 39.8,43.2 41.8,38.5L44.5,31.5C39.5,25.5 34.5,16 32,7Z" android:fillColor="#FFF2EDE2"/>
++    <path android:pathData="M22.2,28.4C24.5,30.8 25.2,34.2 23.6,37.8" android:strokeColor="#FF111214" android:strokeWidth="2.1" android:strokeLineCap="round"/>
++    <path android:pathData="M41.8,28.4C39.5,30.8 38.8,34.2 40.4,37.8" android:strokeColor="#FF111214" android:strokeWidth="2.1" android:strokeLineCap="round"/>
++    <path android:pathData="M32,7.5V31.5" android:strokeColor="#FF111214" android:strokeWidth="1.9" android:strokeLineCap="round"/>
++    <path android:pathData="M32,33.5m-3.4,0a3.4,3.4 0,1 1,6.8 0a3.4,3.4 0,1 1,-6.8 0" android:fillColor="#FFC93B2B"/>
 +  </group>
  </vector>
 diff --git a/packaging/android/apk/src/org/krita/android/MainActivity.java b/packaging/android/apk/src/org/krita/android/MainActivity.java

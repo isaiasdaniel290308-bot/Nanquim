@@ -2,13 +2,13 @@
 <!-- SPDX-FileCopyrightText: 2026 Nanquim -->
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 <svg width="64" height="64" viewBox="0 0 64 64" version="1.1" xmlns="http://www.w3.org/2000/svg">
- <defs>
-  <linearGradient id="g" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
-   <stop offset="0" stop-color="#2f7568"/>
-   <stop offset="1" stop-color="#6fbfad"/>
-  </linearGradient>
- </defs>
- <path d="M22 5h20c4 8 11 16 11 25 0 12-13 22-21 30-8-8-21-18-21-30 0-9 7-17 11-25z" fill="url(#g)"/>
- <path d="M32 36v22" stroke="#24231f" stroke-width="3.4" stroke-linecap="round"/>
- <circle cx="32" cy="28" r="4.6" fill="#24231f"/>
+ <rect width="64" height="64" rx="14" fill="#111214"/>
+ <!-- Bico G-Pen em papel creme -->
+ <path d="M32 7C29.5 16 24.5 25.5 19.5 31.5L22.2 38.5C24.2 43.2 25.2 48.2 24.2 55H39.8C38.8 48.2 39.8 43.2 41.8 38.5L44.5 31.5C39.5 25.5 34.5 16 32 7Z" fill="#f2ede2"/>
+ <!-- Recortes laterais do bico G-Pen -->
+ <path d="M22.2 28.4C24.5 30.8 25.2 34.2 23.6 37.8" fill="none" stroke="#111214" stroke-width="2.1" stroke-linecap="round"/>
+ <path d="M41.8 28.4C39.5 30.8 38.8 34.2 40.4 37.8" fill="none" stroke="#111214" stroke-width="2.1" stroke-linecap="round"/>
+ <!-- Fenda central e respiro em vermelho hanko -->
+ <path d="M32 7.5V31.5" stroke="#111214" stroke-width="1.9" stroke-linecap="round"/>
+ <circle cx="32" cy="33.5" r="3.4" fill="#c93b2b"/>
 </svg>
