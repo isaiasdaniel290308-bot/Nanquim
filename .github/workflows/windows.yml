@@ -116,9 +116,13 @@ jobs:
           if [ -d "$GITHUB_WORKSPACE/nanquim/nanquim-src" ]; then
             echo "## Copiando arquivos próprios do Nanquim (nanquim-src/)"
             cp -a "$GITHUB_WORKSPACE/nanquim/nanquim-src/." .
-            git add -A
-            git commit -q -m "Nanquim: arquivos próprios (nanquim-src)"
           fi
+          if [ -d "$GITHUB_WORKSPACE/nanquim/assets/icone-windows" ]; then
+            echo "## Aplicando ícone G-Pen do Nanquim para o executável Windows"
+            cp -f "$GITHUB_WORKSPACE/nanquim/assets/icone-windows/"*.png krita/pics/branding/default/
+          fi
+          git add -A
+          git commit -q -m "Nanquim: arquivos próprios e ícone Windows"
 
           # Preparar assets extras (modelos 3D e fontes) para embutir no pacote portátil
           mkdir -p /c/k/nanquim-extra/fonts /c/k/nanquim-extra/modelos-3d
