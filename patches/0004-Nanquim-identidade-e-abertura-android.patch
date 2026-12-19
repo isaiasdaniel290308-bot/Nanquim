@@ -276,7 +276,7 @@ diff --git a/packaging/android/apk/res/drawable/ic_launcher_next_foreground.xml 
 index 4fb6368a85..f462e0a002 100644
 --- a/packaging/android/apk/res/drawable/ic_launcher_next_foreground.xml
 +++ b/packaging/android/apk/res/drawable/ic_launcher_next_foreground.xml
-@@ -1,78 +1,15 @@
+@@ -1,78 +1,14 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<!-- Nanquim: bico G-Pen em papel creme com respiro vermelho hanko -->
  <vector xmlns:android="http://schemas.android.com/apk/res/android"
