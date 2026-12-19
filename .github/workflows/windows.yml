@@ -4,6 +4,13 @@ name: Windows x64
 
 on:
   workflow_dispatch:
+  push:
+    branches: [windows-v1]
+    paths:
+      - ".github/workflows/windows.yml"
+      - "nanquim-src/**"
+      - "patches/**"
+      - "KRITA_REF"
 
 concurrency:
   group: windows-build-${{ github.ref }}
