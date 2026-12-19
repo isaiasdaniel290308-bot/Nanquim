@@ -56,15 +56,12 @@ jobs:
             choco install ninja -y --no-progress
           }
 
-          # llvm-mingw UCRT x86_64 (mesma família de compilador usada pelos artefatos pré-compilados do Krita Windows)
-          $release = Invoke-RestMethod -Uri "https://api.github.com/repos/mstorsjo/llvm-mingw/releases/latest" -Headers @{ "User-Agent" = "Nanquim-CI" }
-          $asset = $release.assets | Where-Object { $_.name -match '^llvm-mingw-.*-ucrt-x86_64\.zip$' } | Select-Object -First 1
-          if (-not $asset) {
-            throw "Não encontrei o pacote llvm-mingw ucrt-x86_64 na última release."
-          }
-          Write-Host "## Baixando $($asset.name)"
+          # llvm-mingw 20251216 (LLVM/Clang 21.1.8 UCRT x86_64) — mesma versão principal usada pelo CI oficial do Krita 5.3.5.
+          # O Clang 23 mais novo quebra em leapfrog.h (std::malloc/std::free) e sofre crash interno em kritaimage.
+          $zipUrl = "https://github.com/mstorsjo/llvm-mingw/releases/download/20251216/llvm-mingw-20251216-ucrt-x86_64.zip"
+          Write-Host "## Baixando llvm-mingw-20251216-ucrt-x86_64.zip (LLVM 21.1.8)"
           $zipPath = "C:\llvm-mingw.zip"
-          Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $zipPath
+          Invoke-WebRequest -Uri $zipUrl -OutFile $zipPath
           & "C:\Program Files\7-Zip\7z.exe" x -y -oC:\ $zipPath | Out-Null
           Remove-Item $zipPath -Force
           $extracted = Get-ChildItem -Directory C:\llvm-mingw-* | Select-Object -First 1
@@ -174,9 +171,9 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: C:\cache\ccache
-          key: ccache-windows-x64-535-v2-${{ github.run_id }}
+          key: ccache-windows-x64-535-clang21-${{ github.run_id }}
           restore-keys: |
-            ccache-windows-x64-535-v2-
+            ccache-windows-x64-535-clang21-
 
       - name: Compilar Nanquim para Windows x64 (Qt5)
         id: compile
@@ -197,7 +194,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: C:\cache\ccache
-          key: ccache-windows-x64-535-v2-${{ github.run_id }}
+          key: ccache-windows-x64-535-clang21-${{ github.run_id }}
 
       - name: Empacotar versão portátil (.zip) com fontes, modelos 3D e ícone Nanquim
         shell: pwsh
