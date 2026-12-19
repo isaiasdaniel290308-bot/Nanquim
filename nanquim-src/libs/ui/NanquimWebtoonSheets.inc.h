@@ -327,8 +327,38 @@ void applyBlueDraftLayer(KisMainWindow *mw)
     showToast(mw, i18n("Rascunho azul criado (ignorado ao exportar)"));
 }
 
+// Aplica os ajustes da Lata de Tinta ao vivo nos controles já criados pelo KisToolFill
+// (evita ter que reabrir o documento para a mudança fazer efeito).
+static void syncLiveFillToolOptions(KisMainWindow *mw, bool comicMode)
+{
+    if (!mw) return;
+    const QString fgTip = i18n("Foreground color");
+    const QString refTip = comicMode
+            ? i18n("Fill regions found from the merging of all layers")
+            : i18n("Fill regions found from the active layer");
+    for (QAbstractButton *btn : mw->findChildren<QAbstractButton *>()) {
+        if (!btn) continue;
+        const QString tip = btn->toolTip();
+        if (tip == fgTip && !btn->isChecked()) {
+            btn->click();
+        } else if (tip == refTip && !btn->isChecked()) {
+            btn->click();
+        }
+    }
+    const QString threshPrefix = i18nc("The 'threshold' spinbox prefix in fill tool options", "Threshold: ");
+    const QString gapPrefix = i18nc("The 'close gap' spinbox prefix in fill tool options", "Close Gap: ");
+    const QString growPrefix = i18nc("The 'grow/shrink' spinbox prefix in fill tool options", "Grow: ");
+    for (QSpinBox *sb : mw->findChildren<QSpinBox *>()) {
+        if (!sb) continue;
+        const QString pre = sb->prefix();
+        if (pre == threshPrefix) sb->setValue(comicMode ? 18 : 8);
+        else if (pre == gapPrefix) sb->setValue(comicMode ? 2 : 0);
+        else if (pre == growPrefix) sb->setValue(comicMode ? 2 : 0);
+    }
+}
+
 // Alterna a Lata de Tinta entre "Modo Quadrinho" (expande 2 px, fecha lacunas,
-// usa todas as camadas como referência) e o padrão do Krita.
+// usa todas as camadas como referência) e o padrão do Krita, sempre usando Cor de frente.
 void toggleComicBucketPreset(KisMainWindow *mw)
 {
     if (!mw) return;
@@ -337,33 +367,41 @@ void toggleComicBucketPreset(KisMainWindow *mw)
     nq.writeEntry("comicBucketMode", enable);
 
     KConfigGroup fill = KSharedConfig::openConfig()->group("KritaFill/KisToolFill");
+    // Garante sempre Cor de frente (evita ficar travado em Cor de fundo preta ou Padrão)
+    fill.writeEntry("fillWith", QStringLiteral("foregroundColor"));
+    fill.writeEntry("usePattern", false);
+    fill.writeEntry("whatToFill", QStringLiteral("fillContiguousRegion"));
+    fill.writeEntry("fillSelection", false);
+    fill.writeEntry("useCustomBlendingOptions", false);
+
     if (enable) {
-        fill.writeEntry("fillSelection", false);
-        fill.writeEntry("useFastMode", false);
+        fill.writeEntry("sampleLayersMode", QStringLiteral("allLayers"));
         fill.writeEntry("sampleMerged", true);
-        fill.writeEntry("reference", QStringLiteral("allLayers"));
-        fill.writeEntry("threshold", 18);
+        fill.writeEntry("thresholdAmount", 18);
         fill.writeEntry("growSelection", 2);
-        fill.writeEntry("feather", 0);
+        fill.writeEntry("featherAmount", 0);
         fill.writeEntry("antiAlias", true);
-        fill.writeEntry("closeGapEnabled", true);
-        fill.writeEntry("closeGap", 2);
+        fill.writeEntry("closeGapAmount", 2);
         fill.writeEntry("useSelectionAsBoundary", true);
     } else {
-        fill.writeEntry("growSelection", 0);
-        fill.writeEntry("threshold", 8);
-        fill.writeEntry("closeGapEnabled", false);
-        fill.writeEntry("reference", QStringLiteral("currentLayer"));
+        fill.writeEntry("sampleLayersMode", QStringLiteral("currentLayer"));
         fill.writeEntry("sampleMerged", false);
+        fill.writeEntry("thresholdAmount", 8);
+        fill.writeEntry("growSelection", 0);
+        fill.writeEntry("featherAmount", 0);
+        fill.writeEntry("antiAlias", false);
+        fill.writeEntry("closeGapAmount", 0);
     }
     KSharedConfig::openConfig()->sync();
     KisConfigNotifier::instance()->notifyConfigChanged();
 
+    if (QAction *bucket = act(mw, "KritaFill/KisToolFill")) bucket->trigger();
+    syncLiveFillToolOptions(mw, enable);
+
     if (enable) {
-        if (QAction *bucket = act(mw, "KritaFill/KisToolFill")) bucket->trigger();
-        showToast(mw, i18n("Lata de tinta: Modo Quadrinho (expande 2 px, todas as camadas)"));
+        showToast(mw, i18n("Lata de tinta: Modo Quadrinho (cor atual, expande 2 px, todas as camadas)"));
     } else {
-        showToast(mw, i18n("Lata de tinta: padrão do Krita restaurado"));
+        showToast(mw, i18n("Lata de tinta: padrão do Krita restaurado (cor atual)"));
     }
 }
 

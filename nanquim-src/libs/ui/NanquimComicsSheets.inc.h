@@ -115,6 +115,12 @@ void showComicsSheet(KisMainWindow *mw, int tab)
     bpl->addWidget(nqLabel(i18n("Tamanho da letra"), "nqSmall", balloonsPage));
     QButtonGroup *sizeGroup = new QButtonGroup(balloonsPage);
     bpl->addLayout(chipRow(balloonsPage, sizeGroup, {i18n("Pequena"), i18n("Média"), i18n("Grande")}, 1));
+    bpl->addWidget(nqLabel(i18n("Fonte de HQ"), "nqSmall", balloonsPage));
+    QButtonGroup *fontGroup = new QButtonGroup(balloonsPage);
+    bpl->addLayout(chipRow(balloonsPage, fontGroup, {i18n("Limpa"), i18n("Quadrinho"), i18n("Impacto"), i18n("Marcador")}, 0));
+    QCheckBox *outlineCheck = new QCheckBox(i18n("Contorno branco no texto (destaca sobre fundo escuro)"), balloonsPage);
+    outlineCheck->setFocusPolicy(Qt::NoFocus);
+    bpl->addWidget(outlineCheck);
     stack->addWidget(balloonsPage);
 
     QHBoxLayout *actions = new QHBoxLayout();
@@ -143,8 +149,10 @@ void showComicsSheet(KisMainWindow *mw, int tab)
             const int kind = qMax(0, kindGroup->checkedId());
             const QString t = text->toPlainText();
             const int sizeIndex = qMax(0, sizeGroup->checkedId());
+            const int fontIndex = qMax(0, fontGroup->checkedId());
+            const bool textOutline = outlineCheck->isChecked();
             d->accept();
-            insertBalloonWithText(mw, kind, t, sizeIndex);
+            insertBalloonWithText(mw, kind, t, sizeIndex, fontIndex, textOutline);
             return;
         }
         const int chosen = qMax(0, layoutGroup->checkedId());
@@ -565,12 +573,19 @@ void populateRulersMenu(KisMainWindow *mw, QMenu *menu, QWidget *anchor)
 }
 
 // Gera retícula anti-aliased alinhada às coordenadas da página (sem moiré)
-// pattern: 0 = Pontos, 1 = Linhas (hachura), 2 = Grade (hachura cruzada)
+// pattern: 0 = Pontos, 1 = Linhas (hachura), 2 = Grade (hachura cruzada), 3 = Ruído (areia)
+// Se graySource não for nulo (mesmo tamanho de size), converte os tons de cinza pintados
+// na camada em retícula proporcional à escuridão de cada pixel (igual ao Tone do Clip Studio).
 QImage renderScreentoneImage(const QSize &size, const QPoint &origin, int pattern,
-                             qreal density, qreal stepPx, qreal angleDeg, const QColor &ink)
+                             qreal density, qreal stepPx, qreal angleDeg, const QColor &ink,
+                             const QImage &graySource = QImage())
 {
     QImage img(size, QImage::Format_ARGB32);
     if (img.isNull()) return img;
+    const bool useGray = !graySource.isNull() && graySource.size() == size;
+    const QImage grayIn = useGray
+            ? ((graySource.format() == QImage::Format_ARGB32) ? graySource : graySource.convertToFormat(QImage::Format_ARGB32))
+            : QImage();
     const qreal clampedDensity = qBound(0.03, density, 0.90);
     const qreal step = qMax(2.5, stepPx);
     const qreal invStep = 1.0 / step;
@@ -579,9 +594,9 @@ QImage renderScreentoneImage(const QSize &size, const QPoint &origin, int patter
     const qreal sinA = std::sin(rad) * invStep;
     const qreal aa = qMax(0.08, invStep * 0.65);
 
-    const qreal dotR = std::sqrt(clampedDensity / M_PI);
-    const qreal lineHalf = clampedDensity * 0.5;
-    const qreal gridHalf = (1.0 - std::sqrt(qMax(0.0, 1.0 - clampedDensity))) * 0.5;
+    const qreal baseDotR = std::sqrt(clampedDensity / M_PI);
+    const qreal baseLineHalf = clampedDensity * 0.5;
+    const qreal baseGridHalf = (1.0 - std::sqrt(qMax(0.0, 1.0 - clampedDensity))) * 0.5;
 
     const int rC = ink.red();
     const int gC = ink.green();
@@ -590,29 +605,64 @@ QImage renderScreentoneImage(const QSize &size, const QPoint &origin, int patter
     const int h = size.height();
     const qreal ox = origin.x();
     const qreal oy = origin.y();
+    const int noiseCell = qMax(1, qRound(step * 0.25));
 
     for (int y = 0; y < h; ++y) {
         QRgb *row = reinterpret_cast<QRgb*>(img.scanLine(y));
+        const QRgb *srcRow = useGray ? reinterpret_cast<const QRgb*>(grayIn.constScanLine(y)) : nullptr;
         const qreal py = oy + y;
+        const int ny = (origin.y() + y) / noiseCell;
         qreal fu = ox * cosA + py * sinA;
         qreal fv = -ox * sinA + py * cosA;
         for (int x = 0; x < w; ++x) {
-            const qreal du = fu - std::floor(fu) - 0.5;
-            const qreal dv = fv - std::floor(fv) - 0.5;
-            qreal dist = 0.0;
-            qreal thresh = 0.0;
-            if (pattern == 0) {
-                dist = std::sqrt(du * du + dv * dv);
-                thresh = dotR;
-            } else if (pattern == 1) {
-                dist = std::fabs(dv);
-                thresh = lineHalf;
-            } else {
-                dist = qMin(std::fabs(du), std::fabs(dv));
-                thresh = gridHalf;
+            qreal d = clampedDensity;
+            if (srcRow) {
+                const QRgb sp = srcRow[x];
+                const int sa = qAlpha(sp);
+                if (sa < 8) {
+                    row[x] = 0;
+                    fu += cosA;
+                    fv -= sinA;
+                    continue;
+                }
+                const qreal lum = (0.299 * qRed(sp) + 0.587 * qGreen(sp) + 0.114 * qBlue(sp)) / 255.0;
+                const qreal darkness = (1.0 - lum) * (sa / 255.0);
+                // Escala pela intensidade de escuridão (permite usar o slider como multiplicador suave)
+                d = qBound(0.0, darkness * (0.55 + clampedDensity * 1.15), 0.94);
+                if (d < 0.025) {
+                    row[x] = 0;
+                    fu += cosA;
+                    fv -= sinA;
+                    continue;
+                }
             }
-            const qreal cov = qBound(0.0, (thresh - dist) / aa + 0.5, 1.0);
-            const int alpha = qRound(cov * 255.0);
+            int alpha = 0;
+            if (pattern == 3) {
+                // Retícula Ruído / Areia determinística alinhada à página
+                const int nx = (origin.x() + x) / noiseCell;
+                quint32 hash = quint32(nx) * 374761393u + quint32(ny) * 668265263u;
+                hash = (hash ^ (hash >> 13)) * 1274126177u;
+                hash ^= (hash >> 16);
+                const qreal rv = (hash & 0xFFFFu) / 65535.0;
+                if (rv < d) alpha = 255;
+            } else {
+                const qreal du = fu - std::floor(fu) - 0.5;
+                const qreal dv = fv - std::floor(fv) - 0.5;
+                qreal dist = 0.0;
+                qreal thresh = 0.0;
+                if (pattern == 0) {
+                    dist = std::sqrt(du * du + dv * dv);
+                    thresh = srcRow ? std::sqrt(d / M_PI) : baseDotR;
+                } else if (pattern == 1) {
+                    dist = std::fabs(dv);
+                    thresh = srcRow ? (d * 0.5) : baseLineHalf;
+                } else {
+                    dist = qMin(std::fabs(du), std::fabs(dv));
+                    thresh = srcRow ? ((1.0 - std::sqrt(qMax(0.0, 1.0 - d))) * 0.5) : baseGridHalf;
+                }
+                const qreal cov = qBound(0.0, (thresh - dist) / aa + 0.5, 1.0);
+                alpha = qRound(cov * 255.0);
+            }
             row[x] = alpha > 0 ? qRgba(rC, gC, bC, alpha) : 0;
             fu += cosA;
             fv -= sinA;
@@ -635,10 +685,10 @@ void showScreentoneSheet(KisMainWindow *mw)
     if (sel) selRect = sel->selectedExactRect().intersected(image->bounds());
     const bool hasSel = !selRect.isEmpty();
 
-    QDialog *d = makeSheet(mw, 560);
+    QDialog *d = makeSheet(mw, 580);
     QVBoxLayout *root = new QVBoxLayout(d);
     root->setContentsMargins(24, 20, 24, 20);
-    root->setSpacing(14);
+    root->setSpacing(12);
     root->addLayout(sheetHeader(d, i18n("Mangá"),
                                 hasSel ? i18n("Retícula na seleção") : i18n("Retícula na página")));
 
@@ -654,14 +704,19 @@ void showScreentoneSheet(KisMainWindow *mw)
     body->addWidget(preview, 0, Qt::AlignTop);
 
     QVBoxLayout *controls = new QVBoxLayout();
-    controls->setSpacing(10);
+    controls->setSpacing(9);
+
+    controls->addWidget(nqLabel(i18n("Origem"), "nqSmall", d));
+    QButtonGroup *srcGroup = new QButtonGroup(d);
+    controls->addLayout(chipRow(d, srcGroup, {i18n("Tom uniforme"), i18n("Cinza da camada")}, 0));
 
     controls->addWidget(nqLabel(i18n("Padrão"), "nqSmall", d));
     QButtonGroup *patGroup = new QButtonGroup(d);
-    controls->addLayout(chipRow(d, patGroup, {i18n("Pontos"), i18n("Linhas"), i18n("Grade")}, 0));
+    controls->addLayout(chipRow(d, patGroup, {i18n("Pontos"), i18n("Linhas"), i18n("Grade"), i18n("Ruído")}, 0));
 
     QHBoxLayout *densHead = new QHBoxLayout();
-    densHead->addWidget(nqLabel(i18n("Densidade"), "nqSmall", d));
+    QLabel *densLbl = nqLabel(i18n("Densidade"), "nqSmall", d);
+    densHead->addWidget(densLbl);
     densHead->addStretch(1);
     QLabel *densVal = nqLabel(QStringLiteral("25%"), "nqItem", d);
     densHead->addWidget(densVal);
@@ -694,9 +749,10 @@ void showScreentoneSheet(KisMainWindow *mw)
     root->addLayout(body);
     root->addWidget(nqDivider(d));
 
-    root->addWidget(nqLabel(hasSel
-                            ? i18n("Cria uma nova camada recortada pela seleção.")
-                            : i18n("Sem seleção ativa: aplica na página inteira."), "nqSmall", d, true));
+    QLabel *hintLbl = nqLabel(hasSel
+                              ? i18n("Cria uma nova camada recortada pela seleção.")
+                              : i18n("Sem seleção ativa: aplica na página inteira."), "nqSmall", d, true);
+    root->addWidget(hintLbl);
     QHBoxLayout *foot = new QHBoxLayout();
     foot->setSpacing(10);
     foot->addStretch(1);
@@ -711,17 +767,33 @@ void showScreentoneSheet(KisMainWindow *mw)
             ? vm->canvasResourceProvider()->fgColor().toQColor()
             : QColor(0x14, 0x14, 0x14);
 
-    auto refreshPreview = [preview, patGroup, densSlider, densVal, lpiGroup, lpiList,
-                           angleGroup, angleList, colorGroup, fgColor]() {
+    // Miniatura de gradiente para mostrar a conversão de cinza na prévia
+    QImage sampleGray(QSize(156, 156), QImage::Format_ARGB32);
+    for (int y = 0; y < 156; ++y) {
+        QRgb *r = reinterpret_cast<QRgb*>(sampleGray.scanLine(y));
+        for (int x = 0; x < 156; ++x) {
+            const int g = qBound(20, int(25 + (x / 155.0) * 215.0), 245);
+            r[x] = qRgba(g, g, g, 255);
+        }
+    }
+
+    auto refreshPreview = [preview, srcGroup, patGroup, densSlider, densLbl, densVal, hintLbl, hasSel,
+                           lpiGroup, lpiList, angleGroup, angleList, colorGroup, fgColor, sampleGray]() {
+        const bool fromGray = srcGroup->checkedId() == 1;
         const int pat = qMax(0, patGroup->checkedId());
         const int pct = densSlider->value();
+        densLbl->setText(fromGray ? i18n("Força do tom") : i18n("Densidade"));
         densVal->setText(QStringLiteral("%1%").arg(pct));
+        hintLbl->setText(fromGray
+                         ? i18n("Converte os tons de cinza pintados na camada atual em retícula (nova camada).")
+                         : (hasSel ? i18n("Cria uma nova camada recortada pela seleção.")
+                                   : i18n("Sem seleção ativa: aplica na página inteira.")));
         const int lpi = lpiList.value(qMax(0, lpiGroup->checkedId()), 60);
         const int ang = angleList.value(qMax(0, angleGroup->checkedId()), 45);
         const QColor ink = colorGroup->checkedId() == 1 ? fgColor : QColor(0x14, 0x14, 0x14);
-        // prévia ampliada ~2,2x para enxergar nitidamente os pontos no tablet
         const qreal previewStep = qBound(4.0, 540.0 / qMax(20, lpi), 14.0);
-        QImage tone = renderScreentoneImage(QSize(156, 156), QPoint(0, 0), pat, pct / 100.0, previewStep, ang, ink);
+        QImage tone = renderScreentoneImage(QSize(156, 156), QPoint(0, 0), pat, pct / 100.0,
+                                            previewStep, ang, ink, fromGray ? sampleGray : QImage());
         QImage composed(QSize(156, 156), QImage::Format_ARGB32);
         composed.fill(QColor(0xf3, 0xee, 0xe3));
         QPainter p(&composed);
@@ -730,6 +802,7 @@ void showScreentoneSheet(KisMainWindow *mw)
         preview->setPixmap(QPixmap::fromImage(composed));
     };
 
+    QObject::connect(srcGroup, &QButtonGroup::idClicked, d, [refreshPreview](int) { refreshPreview(); });
     QObject::connect(patGroup, &QButtonGroup::idClicked, d, [refreshPreview](int) { refreshPreview(); });
     QObject::connect(lpiGroup, &QButtonGroup::idClicked, d, [refreshPreview](int) { refreshPreview(); });
     QObject::connect(angleGroup, &QButtonGroup::idClicked, d, [refreshPreview](int) { refreshPreview(); });
@@ -739,6 +812,7 @@ void showScreentoneSheet(KisMainWindow *mw)
 
     QPointer<KisMainWindow> mwGuard(mw);
     QObject::connect(applyBtn, &QPushButton::clicked, d, [=]() {
+        const bool fromGray = srcGroup->checkedId() == 1;
         const int pat = qMax(0, patGroup->checkedId());
         const int pct = densSlider->value();
         const int lpi = lpiList.value(qMax(0, lpiGroup->checkedId()), 60);
@@ -765,13 +839,30 @@ void showScreentoneSheet(KisMainWindow *mw)
         }
         if (target.isEmpty()) return;
 
+        QImage grayImg;
+        if (fromGray) {
+            KisNodeSP active = m->activeNode();
+            KisPaintDeviceSP srcDev = (active && active->paintDevice())
+                    ? active->paintDevice()
+                    : imgSp->projection();
+            if (!clipped && srcDev) {
+                const QRect exact = srcDev->exactBounds().intersected(imgSp->bounds());
+                if (!exact.isEmpty()) target = exact;
+            }
+            if (srcDev) {
+                grayImg = srcDev->convertToQImage(nullptr, target.x(), target.y(), target.width(), target.height());
+            }
+        }
+
         const qreal dpi = qMax(72.0, imgSp->xRes() * 72.0);
         const qreal stepPx = qMax(3.0, dpi / qMax(10, lpi));
         const QImage tone = renderScreentoneImage(target.size(), target.topLeft(), pat,
-                                                  pct / 100.0, stepPx, ang, ink);
+                                                  pct / 100.0, stepPx, ang, ink, grayImg);
         if (tone.isNull()) return;
 
-        const QString name = i18n("Retícula · %1% · %2 LPI", pct, lpi);
+        const QString name = fromGray
+                ? i18n("Retícula (cinza) · %1 LPI", lpi)
+                : i18n("Retícula · %1% · %2 LPI", pct, lpi);
         KisPaintLayerSP layer = new KisPaintLayer(imgSp, name, OPACITY_OPAQUE_U8);
         if (clipped) {
             KisPaintDeviceSP tmp = new KisPaintDevice(imgSp->colorSpace());
@@ -788,7 +879,9 @@ void showScreentoneSheet(KisMainWindow *mw)
         KisNodeSP above = (active && active->parent()) ? active : parent->lastChild();
         KisNodeCommandsAdapter adapter(m);
         adapter.addNode(layer, parent, above);
-        showToast(mwGuard, i18n("Retícula aplicada · %1% · %2 LPI", pct, lpi));
+        showToast(mwGuard, fromGray
+                  ? i18n("Cinza convertido em retícula · %1 LPI", lpi)
+                  : i18n("Retícula aplicada · %1% · %2 LPI", pct, lpi));
     });
     d->open();
 }

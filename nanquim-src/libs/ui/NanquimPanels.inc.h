@@ -605,12 +605,64 @@ QWidget *buildLayerQuickBar(KisMainWindow *mw, QWidget *parent)
             });
         }
     };
-    maskMenu->addAction(designIcon(Svg::MASK_LAYER), i18n("Máscara de camada (pintar para esconder)"), mw, [addMask]() { addMask("add_new_transparency_mask", false); });
-    maskMenu->addAction(designIcon(Svg::MASK_GRADIENT), i18n("Máscara de degradê (some suave)"), mw, [addMask]() { addMask("add_new_transparency_mask", true); });
-    maskMenu->addAction(designIcon(Svg::MASK_COLORIZE), i18n("Máscara de colorização (cor automática)"), mw, [addMask]() { addMask("add_new_colorize_mask", false); });
-    maskMenu->addAction(designIcon(Svg::MASK_FILTER), i18n("Máscara de filtro (efeito só numa parte)"), mw, [addMask]() { addMask("add_new_filter_mask", false); });
-    maskMenu->addAction(designIcon(Svg::MASK_SELECTION), i18n("Máscara de seleção"), mw, [addMask]() { addMask("add_new_selection_mask", false); });
+    QObject::connect(maskMenu, &QMenu::aboutToShow, mw, [mw, maskMenu, addMask]() {
+        maskMenu->clear();
+        KisNodeSP active = (mw->viewManager() && mw->viewManager()->nodeManager())
+                ? mw->viewManager()->nodeManager()->activeNode() : KisNodeSP();
+        if (active && active->inherits("KisMask")) {
+            maskMenu->addAction(i18n("Inverter máscara"), mw, [mw]() {
+                if (QAction *a = act(mw, "invert")) a->trigger();
+            });
+            maskMenu->addAction(active->visible() ? i18n("Desativar máscara") : i18n("Ativar máscara"), mw, [mw]() {
+                if (QAction *a = act(mw, "toggle_layer_visibility")) a->trigger();
+            });
+            maskMenu->addAction(i18n("Aplicar máscara na camada"), mw, [mw]() {
+                if (QAction *a = act(mw, "flatten_layer")) a->trigger();
+            });
+            maskMenu->addSeparator();
+        }
+        maskMenu->addAction(designIcon(Svg::MASK_LAYER), i18n("Máscara de camada (pintar para esconder)"), mw, [addMask]() { addMask("add_new_transparency_mask", false); });
+        maskMenu->addAction(designIcon(Svg::MASK_GRADIENT), i18n("Máscara de degradê (some suave)"), mw, [addMask]() { addMask("add_new_transparency_mask", true); });
+        maskMenu->addAction(designIcon(Svg::MASK_COLORIZE), i18n("Máscara de colorização (cor automática)"), mw, [addMask]() { addMask("add_new_colorize_mask", false); });
+        maskMenu->addAction(designIcon(Svg::MASK_FILTER), i18n("Máscara de filtro (efeito só numa parte)"), mw, [addMask]() { addMask("add_new_filter_mask", false); });
+        maskMenu->addAction(designIcon(Svg::MASK_SELECTION), i18n("Máscara de seleção"), mw, [addMask]() { addMask("add_new_selection_mask", false); });
+    });
     maskBtn->setMenu(maskMenu);
+
+    // Presets prontos de Mapa de degradê (1 toque cria camada de ajuste já configurada)
+    auto addGradientMapPreset = [mw](const QString &title, const QVector<QPair<qreal, QColor>> &stops) {
+        KisViewManager *vm = mw->viewManager();
+        if (!vm || !vm->image() || !vm->nodeManager()) return;
+        KisFilterSP filter = KisFilterRegistry::instance()->value(QStringLiteral("gradientmap"));
+        if (!filter) {
+            addQuickAdjustmentLayer(mw, QStringLiteral("gradientmap"), title);
+            return;
+        }
+        KisFilterConfigurationSP cfg = filter->defaultConfiguration(KisGlobalResourcesInterface::instance());
+        if (!cfg) return;
+        QString xml = QStringLiteral("<gradient type=\"stop\" name=\"%1\">").arg(title.toHtmlEscaped());
+        for (const auto &st : stops) {
+            xml += QStringLiteral("<stop offset=\"%1\" bitdepth=\"U8\" alpha=\"1\" stoptype=\"0\">"
+                                  "<sRGB r=\"%2\" g=\"%3\" b=\"%4\"/></stop>")
+                    .arg(QString::number(st.first, 'f', 3))
+                    .arg(QString::number(st.second.redF(), 'f', 4))
+                    .arg(QString::number(st.second.greenF(), 'f', 4))
+                    .arg(QString::number(st.second.blueF(), 'f', 4));
+        }
+        xml += QStringLiteral("</gradient>");
+        cfg->setProperty(QStringLiteral("gradientXML"), xml);
+        cfg->setProperty(QStringLiteral("colorMode"), 0);
+
+        KisImageWSP image = vm->image();
+        KisNodeManager *nm = vm->nodeManager();
+        KisNodeSP active = nm->activeNode();
+        KisNodeSP aboveThis = (active && active->inherits("KisMask") && active->parent()) ? active->parent() : active;
+        KisNodeSP parent = (aboveThis && aboveThis->parent()) ? aboveThis->parent() : KisNodeSP(image->rootLayer());
+        KisAdjustmentLayerSP adj(new KisAdjustmentLayer(
+            image, image->nextLayerName(title), cfg->cloneWithResourcesSnapshot(), vm->selection()));
+        nm->addNodesDirect({KisNodeSP(adj)}, parent, aboveThis);
+        showToast(mw, i18n("Mapa de degradê aplicado: %1", title));
+    };
 
     // Linha 2: ajustes não destrutivos (Mapa de degradê em destaque), travar alfa e mais ações
     QToolButton *adjBtn = makeChip(i18n("Ajustes…"),
@@ -618,11 +670,43 @@ QWidget *buildLayerQuickBar(KisMainWindow *mw, QWidget *parent)
                                    true);
     adjBtn->setPopupMode(QToolButton::InstantPopup);
     QMenu *adjMenu = new QMenu(adjBtn);
-    QObject::connect(adjMenu, &QMenu::aboutToShow, mw, [mw, adjMenu]() {
+    QObject::connect(adjMenu, &QMenu::aboutToShow, mw, [mw, adjMenu, addGradientMapPreset]() {
         adjMenu->clear();
-        adjMenu->addAction(i18n("Mapa de degradê"), mw, [mw]() {
+        adjMenu->addAction(i18n("Mapa de degradê (personalizado)…"), mw, [mw]() {
             addQuickAdjustmentLayer(mw, QStringLiteral("gradientmap"), i18n("Mapa de degradê"));
         });
+        QMenu *gmSub = adjMenu->addMenu(i18n("Mapa de degradê pronto"));
+        gmSub->addAction(i18n("P&B Alto Contraste (Mangá)"), mw, [addGradientMapPreset]() {
+            addGradientMapPreset(i18n("Degradê · P&B Mangá"), {
+                {0.0, QColor(0x0c, 0x0c, 0x0f)}, {0.42, QColor(0x3a, 0x3c, 0x42)},
+                {0.62, QColor(0xd2, 0xd4, 0xd8)}, {1.0, QColor(0xfc, 0xfc, 0xfa)}
+            });
+        });
+        gmSub->addAction(i18n("Sépia Clássico"), mw, [addGradientMapPreset]() {
+            addGradientMapPreset(i18n("Degradê · Sépia"), {
+                {0.0, QColor(0x1e, 0x12, 0x0b)}, {0.48, QColor(0x7c, 0x52, 0x34)},
+                {1.0, QColor(0xf4, 0xe4, 0xc8)}
+            });
+        });
+        gmSub->addAction(i18n("Noite Azul (Anime)"), mw, [addGradientMapPreset]() {
+            addGradientMapPreset(i18n("Degradê · Noite Azul"), {
+                {0.0, QColor(0x0a, 0x10, 0x26)}, {0.45, QColor(0x26, 0x4b, 0x8a)},
+                {0.82, QColor(0x8c, 0xba, 0xe8)}, {1.0, QColor(0xf0, 0xf6, 0xff)}
+            });
+        });
+        gmSub->addAction(i18n("Quente / Frio (Cinema)"), mw, [addGradientMapPreset]() {
+            addGradientMapPreset(i18n("Degradê · Quente/Frio"), {
+                {0.0, QColor(0x10, 0x1a, 0x30)}, {0.42, QColor(0x3a, 0x56, 0x7a)},
+                {0.72, QColor(0xd6, 0x7c, 0x48)}, {1.0, QColor(0xff, 0xec, 0xc8)}
+            });
+        });
+        gmSub->addAction(i18n("Sombra Roxa (HQ)"), mw, [addGradientMapPreset]() {
+            addGradientMapPreset(i18n("Degradê · Sombra Roxa"), {
+                {0.0, QColor(0x16, 0x0b, 0x28)}, {0.50, QColor(0x6e, 0x34, 0x82)},
+                {0.85, QColor(0xe6, 0x9c, 0xa8)}, {1.0, QColor(0xff, 0xf2, 0xe8)}
+            });
+        });
+        adjMenu->addSeparator();
         adjMenu->addAction(i18n("Curvas de tons"), mw, [mw]() {
             addQuickAdjustmentLayer(mw, QStringLiteral("perchannel"), i18n("Curvas de tons"));
         });

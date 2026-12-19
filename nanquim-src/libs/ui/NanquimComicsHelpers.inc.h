@@ -18,7 +18,8 @@ QString xmlEscape(const QString &s)
 }
 
 // 0 fala, 1 pensamento, 2 grito, 3 narração, 4 sussurro, 5 rádio/TV
-void insertBalloonWithText(KisMainWindow *mw, int kind, const QString &text, int sizeIndex)
+void insertBalloonWithText(KisMainWindow *mw, int kind, const QString &text, int sizeIndex,
+                           int fontIndex = 0, bool textOutline = false)
 {
     KisView *view = mw->activeView();
     if (!view || !view->image()) return;
@@ -58,8 +59,17 @@ void insertBalloonWithText(KisMainWindow *mw, int kind, const QString &text, int
         const qreal cx = r.center().x();
         const qreal cy = kind == 5 ? r.y() + r.height() * 0.45 : r.center().y();
         const qreal y0 = cy - (lines.size() - 1) * lineH / 2 + fontSize * 0.35;
-        textSvg = QStringLiteral("<text text-anchor=\"middle\" font-family=\"Montserrat, sans-serif\" font-weight=\"700\" "
-                                 "font-size=\"%1\" fill=\"#000000\">").arg(fontSize);
+        QString family = QStringLiteral("Montserrat, sans-serif");
+        if (fontIndex == 1) family = QStringLiteral("Bangers, Montserrat, sans-serif");
+        else if (fontIndex == 2) family = QStringLiteral("Anton, Montserrat, sans-serif");
+        else if (fontIndex == 3) family = QStringLiteral("Permanent Marker, Montserrat, sans-serif");
+        const QString strokeAttrs = textOutline
+                ? QStringLiteral(" stroke=\"#ffffff\" stroke-width=\"%1\" paint-order=\"stroke\" stroke-linejoin=\"round\"")
+                    .arg(fontSize * 0.18)
+                : QString();
+        textSvg = QStringLiteral("<text text-anchor=\"middle\" font-family=\"%1\" font-weight=\"700\" "
+                                 "font-size=\"%2\" fill=\"#000000\"%3>")
+                    .arg(family).arg(fontSize).arg(strokeAttrs);
         for (int i = 0; i < lines.size(); i++) {
             textSvg += QStringLiteral("<tspan x=\"%1\" y=\"%2\">%3</tspan>").arg(cx).arg(y0 + i * lineH).arg(xmlEscape(lines[i]));
         }
