@@ -479,12 +479,23 @@ inline void registerBundledFonts()
     }
     reg.families.insert(QStringLiteral("montserrat"), mont.isEmpty() ? QStringLiteral("Montserrat") : mont);
 
-    // 3. IBM Plex Sans e Bricolage Grotesque (empacotadas em assets/fonts/ no APK)
+    // 3. IBM Plex Sans e Bricolage Grotesque (APK em assets/fonts/ ou pasta local no Windows)
+    auto resolveFontPath = [](const QString &fileName) -> QString {
+        const QStringList candidates = {
+            QStringLiteral("assets:/fonts/") + fileName,
+            QCoreApplication::applicationDirPath() + QStringLiteral("/fonts/") + fileName,
+            QCoreApplication::applicationDirPath() + QStringLiteral("/../share/nanquim/fonts/") + fileName,
+        };
+        for (const QString &p : candidates) {
+            if (QFileInfo::exists(p)) return p;
+        }
+        return candidates.first();
+    };
     auto loadAssetFamily = [&](const QString &key, const QString &prefix) {
         QString fam;
         for (const char *w : {"Regular", "Medium", "SemiBold", "Bold"}) {
             const QString got = registerFontFile(
-                QStringLiteral("assets:/fonts/%1-%2.ttf").arg(prefix, QLatin1String(w)));
+                resolveFontPath(QStringLiteral("%1-%2.ttf").arg(prefix, QLatin1String(w))));
             if (fam.isEmpty() && !got.isEmpty()) fam = got;
         }
         if (!fam.isEmpty()) reg.families.insert(key, fam);

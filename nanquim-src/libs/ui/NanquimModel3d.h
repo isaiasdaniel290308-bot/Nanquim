@@ -3276,6 +3276,8 @@ inline QString resolveBundledModelPath(const QString &fileName)
 {
     const QStringList candidates = {
         QStringLiteral("assets:/modelos-3d/") + fileName,
+        QCoreApplication::applicationDirPath() + QStringLiteral("/modelos-3d/") + fileName,
+        QCoreApplication::applicationDirPath() + QStringLiteral("/../share/nanquim/modelos-3d/") + fileName,
         QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QStringLiteral("/modelos-3d/") + fileName,
         QStringLiteral("assets/modelos-3d/") + fileName
     };

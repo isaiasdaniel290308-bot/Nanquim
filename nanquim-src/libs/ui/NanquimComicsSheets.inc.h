@@ -1470,12 +1470,23 @@ QString sfxFontFamily(int fontIdx)
     if (!s_loaded) {
         s_loaded = true;
         const char *files[3] = {
-            "assets:/fonts/Anton-Regular.ttf",
-            "assets:/fonts/Bangers-Regular.ttf",
-            "assets:/fonts/PermanentMarker-Regular.ttf",
+            "Anton-Regular.ttf",
+            "Bangers-Regular.ttf",
+            "PermanentMarker-Regular.ttf",
         };
         for (int i = 0; i < 3; ++i) {
-            s_fams[i] = NanquimTheme::registerFontFile(QLatin1String(files[i]));
+            const QString fn = QLatin1String(files[i]);
+            const QStringList candidates = {
+                QStringLiteral("assets:/fonts/") + fn,
+                QCoreApplication::applicationDirPath() + QStringLiteral("/fonts/") + fn,
+                QCoreApplication::applicationDirPath() + QStringLiteral("/../share/nanquim/fonts/") + fn,
+            };
+            for (const QString &p : candidates) {
+                if (QFileInfo::exists(p)) {
+                    s_fams[i] = NanquimTheme::registerFontFile(p);
+                    if (!s_fams[i].isEmpty()) break;
+                }
+            }
         }
     }
     const int idx = qBound(0, fontIdx, 2);

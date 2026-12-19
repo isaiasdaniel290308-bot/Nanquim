@@ -13,7 +13,7 @@ void switchUiMode(KisMainWindow *mw)
     const bool toClassic = !isClassicMode();
     KConfigGroup cfg = KSharedConfig::openConfig()->group("Nanquim");
     cfg.writeEntry("uiMode", toClassic ? QStringLiteral("classic") : QStringLiteral("tablet"));
-    cfg.writeEntry("classicArrangedV2", false);
+    cfg.writeEntry("classicArrangedV4", false);
     cfg.sync();
     QMessageBox::information(mw, QStringLiteral("Nanquim"),
         (toClassic ? i18n("Modo Clássico escolhido: menus no topo, barras do Krita e painéis fixos.")

@@ -68,7 +68,12 @@ bool s_classic = false;   // modo de interface desta sessão (decidido ao abrir 
 
 bool isClassicMode()
 {
-    return KSharedConfig::openConfig()->group("Nanquim").readEntry("uiMode", QStringLiteral("tablet"))
+#ifdef Q_OS_WIN
+    const QString fallback = QStringLiteral("classic");
+#else
+    const QString fallback = QStringLiteral("tablet");
+#endif
+    return KSharedConfig::openConfig()->group("Nanquim").readEntry("uiMode", fallback)
             == QLatin1String("classic");
 }
 

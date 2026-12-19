@@ -1,0 +1,234 @@
+# Compila o Nanquim (Krita 5.3.5 + nossos patches) para Windows x64 (pacote portátil .zip) e publica numa Release.
+# Baseado no script oficial do Krita: krita/build-tools/ci-scripts/windows.yml
+name: Windows x64
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: windows-build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 355
+    env:
+      KDECI_BUILD_TYPE: Release
+      KDECI_GITLAB_SERVER: https://invent.kde.org/
+      KDECI_PACKAGE_PROJECT: teams/ci-artifacts/krita-windows
+      KDECI_CACHE_PATH: C:\cache\artifacts
+      KDECI_CC_CACHE: C:\cache\ccache
+      KDECI_COMPRESS_PACKAGES_ON_DOWNLOAD: "False"
+      KDECI_EXTRA_CMAKE_ARGS: "-DHIDE_SAFE_ASSERTS=ON -DBUILD_TESTING=OFF"
+      KRITACI_SKIP_DEBUG_PACKAGE: "True"
+      KRITACI_BUILD_INSTALLERS: "False"
+      KRITACI_SKIP_UPLOAD_NIGHTLY_PACKAGE: "True"
+      CI_PROJECT_NAME: krita
+      CI_COMMIT_REF_NAME: master
+      CI_PROJECT_DIR: C:\k
+      PYTHONUTF8: "1"
+
+    steps:
+      - name: Baixar o repositório Nanquim
+        uses: actions/checkout@v4
+        with:
+          path: nanquim
+
+      - name: Instalar llvm-mingw (Clang UCRT x86_64) e Ninja
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force -Path C:\cache\artifacts, C:\cache\ccache | Out-Null
+
+          # Ninja (se ainda não estiver no PATH)
+          if (-not (Get-Command ninja -ErrorAction SilentlyContinue)) {
+            choco install ninja -y --no-progress
+          }
+
+          # llvm-mingw UCRT x86_64 (mesma família de compilador usada pelos artefatos pré-compilados do Krita Windows)
+          $release = Invoke-RestMethod -Uri "https://api.github.com/repos/mstorsjo/llvm-mingw/releases/latest" -Headers @{ "User-Agent" = "Nanquim-CI" }
+          $asset = $release.assets | Where-Object { $_.name -match '^llvm-mingw-.*-ucrt-x86_64\.zip$' } | Select-Object -First 1
+          if (-not $asset) {
+            throw "Não encontrei o pacote llvm-mingw ucrt-x86_64 na última release."
+          }
+          Write-Host "## Baixando $($asset.name)"
+          $zipPath = "C:\llvm-mingw.zip"
+          Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $zipPath
+          & "C:\Program Files\7-Zip\7z.exe" x -y -oC:\ $zipPath | Out-Null
+          Remove-Item $zipPath -Force
+          $extracted = Get-ChildItem -Directory C:\llvm-mingw-* | Select-Object -First 1
+          Move-Item $extracted.FullName C:\llvm-mingw
+          $mingwBin = "C:\llvm-mingw\bin"
+          Add-Content -Path $env:GITHUB_PATH -Value $mingwBin
+          Add-Content -Path $env:GITHUB_ENV -Value "MINGW_BIN_DIR=$mingwBin"
+          Add-Content -Path $env:GITHUB_ENV -Value "CC=clang"
+          Add-Content -Path $env:GITHUB_ENV -Value "CXX=clang++"
+          & "$mingwBin\clang++.exe" --version
+
+      - name: Baixar o Krita, aplicar patches de desktop e copiar nanquim-src
+        shell: bash
+        run: |
+          set -e
+          REF=$(tr -d '[:space:]' < nanquim/KRITA_REF 2>/dev/null || true)
+          if [ -z "$REF" ]; then
+            echo "::error::KRITA_REF está vazio"
+            exit 1
+          fi
+          for attempt in 1 2; do
+            if git clone --filter=blob:none https://invent.kde.org/graphics/krita.git /c/k; then
+              break
+            fi
+            [ "$attempt" = 2 ] && exit 1
+            rm -rf /c/k
+            sleep 10
+          done
+          cd /c/k
+          git checkout "$REF"
+          BASE_SHA=$(git rev-parse --short HEAD)
+          echo "KRITA_BASE=$BASE_SHA" >> "$GITHUB_ENV"
+          echo "CI_COMMIT_SHORT_SHA=$BASE_SHA" >> "$GITHUB_ENV"
+          git config user.name "Nanquim CI"
+          git config user.email "ci@nanquim.invalid"
+
+          # No Windows aplicamos os patches multiplataforma (0002, 0003, 0005).
+          # 0001 (enxugar APK Android) e 0004 (AndroidManifest/Java) são exclusivos do Android.
+          for p in \
+            "$GITHUB_WORKSPACE/nanquim/patches/0002-Nanquim-desempenho-abertura-e-liquidificar.patch" \
+            "$GITHUB_WORKSPACE/nanquim/patches/0003-Nanquim-ganchos-interface-tablet.patch" \
+            "$GITHUB_WORKSPACE/nanquim/patches/0005-Nanquim-salvar-sem-imagem-achatada.patch"; do
+            if [ -f "$p" ]; then
+              echo "## Aplicando $(basename "$p")"
+              git am --3way "$p"
+            fi
+          done
+
+          if [ -d "$GITHUB_WORKSPACE/nanquim/nanquim-src" ]; then
+            echo "## Copiando arquivos próprios do Nanquim (nanquim-src/)"
+            cp -a "$GITHUB_WORKSPACE/nanquim/nanquim-src/." .
+            git add -A
+            git commit -q -m "Nanquim: arquivos próprios (nanquim-src)"
+          fi
+
+          # Preparar assets extras (modelos 3D e fontes) para embutir no pacote portátil
+          mkdir -p /c/k/nanquim-extra/fonts /c/k/nanquim-extra/modelos-3d
+          if [ -d "$GITHUB_WORKSPACE/nanquim/assets/modelos-3d" ]; then
+            cp -a "$GITHUB_WORKSPACE/nanquim/assets/modelos-3d/"*.glb /c/k/nanquim-extra/modelos-3d/ 2>/dev/null || true
+          fi
+          git log -1 --oneline
+
+      - name: Baixar fontes da interface e de onomatopeias (SIL OFL / Apache)
+        shell: bash
+        run: |
+          set -e
+          FONTS=/c/k/nanquim-extra/fonts
+          mkdir -p "$FONTS"
+          for w in Regular Medium SemiBold Bold; do
+            curl -fsSL --retry 2 -o "$FONTS/IBMPlexSans-$w.ttf" \
+              "https://raw.githubusercontent.com/IBM/plex/master/packages/plex-sans/fonts/complete/ttf/IBMPlexSans-$w.ttf" || true
+            curl -fsSL --retry 2 -o "$FONTS/BricolageGrotesque-$w.ttf" \
+              "https://raw.githubusercontent.com/ateliertriay/bricolage/main/fonts/ttf/BricolageGrotesque-$w.ttf" || true
+            curl -fsSL --retry 2 -o "$FONTS/Montserrat-$w.ttf" \
+              "https://raw.githubusercontent.com/JulietaUla/Montserrat/master/fonts/ttf/Montserrat-$w.ttf" || true
+          done
+          curl -fsSL --retry 2 -o "$FONTS/Bangers-Regular.ttf" \
+            "https://raw.githubusercontent.com/google/fonts/main/ofl/bangers/Bangers-Regular.ttf" || true
+          curl -fsSL --retry 2 -o "$FONTS/PermanentMarker-Regular.ttf" \
+            "https://raw.githubusercontent.com/google/fonts/main/apache/permanentmarker/PermanentMarker-Regular.ttf" || true
+          ls -la "$FONTS"
+
+      - name: Preparar scripts de dependências do Krita (krita-deps-management)
+        shell: pwsh
+        working-directory: C:\k
+        run: |
+          $ErrorActionPreference = "Stop"
+          git config --global --add safe.directory C:/k
+          git clone https://invent.kde.org/packaging/krita-deps-management.git -b master --depth=1
+          git clone https://invent.kde.org/packaging/krita-ci-utilities.git krita-deps-management/ci-utilities --depth=1
+          Add-Content -Path $env:GITHUB_ENV -Value "KDECI_REPO_METADATA_PATH=C:\k\krita-deps-management\repo-metadata"
+
+          python -m venv venv
+          .\venv\Scripts\Activate.ps1
+          python -m pip install --upgrade pip
+          pip install -r krita-deps-management/requirements.txt
+          pip install -r build-tools/ci-scripts/requirements-windows.txt
+
+          python -u krita-deps-management/tools/replace-branch-in-seed-file.py krita-deps-management/latest/krita-deps.yml -p -o branch-corrected-deps.yml -d master
+          python -u krita-deps-management/tools/generate-deps-file.py -s branch-corrected-deps.yml -o .kde-ci.yml
+
+      - name: Compilar Nanquim para Windows x64 (Qt5)
+        id: compile
+        shell: pwsh
+        working-directory: C:\k
+        run: |
+          $ErrorActionPreference = "Stop"
+          .\venv\Scripts\Activate.ps1
+          python -u krita-deps-management/ci-utilities/run-ci-build.py `
+            --project krita `
+            --branch master `
+            --platform Windows/Qt5/Shared `
+            --skip-publishing 2>&1 | Tee-Object -FilePath "build-krita.log"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Empacotar versão portátil (.zip) com fontes, modelos 3D e ícone Nanquim
+        shell: pwsh
+        working-directory: C:\k
+        run: |
+          $ErrorActionPreference = "Stop"
+          .\venv\Scripts\Activate.ps1
+          python -u build-tools/ci-scripts/build-windows-package.py 2>&1 | Tee-Object -FilePath "build-installers.log"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $pkgDir = Get-ChildItem -Directory C:\k\krita-x64-* | Select-Object -First 1
+          if (-not $pkgDir) {
+            throw "Pasta do pacote portátil krita-x64-* não encontrada em C:\k"
+          }
+          Write-Host "## Personalizando pacote portátil: $($pkgDir.FullName)"
+
+          $nanquimShare = Join-Path $pkgDir.FullName "share\nanquim"
+          New-Item -ItemType Directory -Force -Path "$nanquimShare\fonts", "$nanquimShare\modelos-3d" | Out-Null
+          Copy-Item -Path "C:\k\nanquim-extra\fonts\*" -Destination "$nanquimShare\fonts\" -Force -ErrorAction SilentlyContinue
+          Copy-Item -Path "C:\k\nanquim-extra\modelos-3d\*" -Destination "$nanquimShare\modelos-3d\" -Force -ErrorAction SilentlyContinue
+          if (Test-Path "C:\k\packaging\windows\nanquim.ico") {
+            Copy-Item -Path "C:\k\packaging\windows\nanquim.ico" -Destination (Join-Path $pkgDir.FullName "nanquim.ico") -Force
+          }
+
+          # Atalho simples na raiz do pacote portátil
+          Set-Content -Path (Join-Path $pkgDir.FullName "Nanquim.bat") -Value "@echo off`r`nstart `"`" `"%~dp0bin\krita.exe`" %*" -Encoding Ascii
+
+          $outDir = "C:\k\_release"
+          New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+          $zipOut = Join-Path $outDir "Nanquim-Windows-x64-build-${{ github.run_number }}.zip"
+          & "C:\Program Files\7-Zip\7z.exe" a -tzip -mx=5 $zipOut $pkgDir.FullName | Out-Null
+          Get-Item $zipOut
+
+      - name: Guardar logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-logs
+          path: |
+            C:\k\*.log
+          if-no-files-found: ignore
+
+      - name: Guardar pacote portátil (.zip)
+        uses: actions/upload-artifact@v4
+        with:
+          name: nanquim-windows-x64
+          path: C:\k\_release\Nanquim-Windows-x64-*.zip
+
+      - name: Publicar Windows x64 numa Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: windows-build-${{ github.run_number }}
+          name: Nanquim Windows x64 build ${{ github.run_number }} (Krita 5.3.5 · ${{ env.KRITA_BASE }})
+          prerelease: true
+          body: |
+            Versão portátil do **Nanquim para Windows x64** (extraia o `.zip` e abra `Nanquim.bat` ou `bin\krita.exe`).
+            - Modo Clássico ativado por padrão (interface familiar do Krita desktop + identidade Nanquim + ferramentas de quadrinhos).
+            - Inclui fontes da interface/SFX, modelos 3D base e o novo ícone G-Pen.
+            - Baseado no Krita 5.3.5 (${{ env.KRITA_BASE }}) · ramo `${{ github.ref_name }}`.
+          files: C:\k\_release\Nanquim-Windows-x64-*.zip

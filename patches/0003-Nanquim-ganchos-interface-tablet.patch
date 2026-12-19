@@ -112,7 +112,7 @@ index 2550218330..14625816c6 100644
  #endif
  
      KConfigGroup group(KSharedConfig::openConfig(), "theme");
-+#ifdef Q_OS_ANDROID
++#if defined(Q_OS_ANDROID) || defined(Q_OS_WIN)
 +    // Nanquim: tema escuro azul do design, aplicado uma vez (depois vale a escolha do usuário
 +    // em Configurações → Tema)
 +    if (!group.readEntry("nanquimThemeV1", false)) {
@@ -250,7 +250,7 @@ index 60ad820e36..661cd7008e 100644
  #include "KisToolBarStateModel.h"
 +#include <NanquimStepTimer.h>
 +
-+#ifdef Q_OS_ANDROID
++#if defined(Q_OS_ANDROID) || defined(Q_OS_WIN)
 +#include "NanquimTabletUi.h"
 +#endif
 +#if defined(Q_OS_ANDROID) && defined(NANQUIM_TIMING)
@@ -367,7 +367,7 @@ index 60ad820e36..661cd7008e 100644
      applyMainWindowSettings(d->windowStateConfig);
 +    NANQUIM_MARK("restaurar estado da janela")
 +
-+#ifdef Q_OS_ANDROID
++#if defined(Q_OS_ANDROID) || defined(Q_OS_WIN)
 +    NanquimTabletUi::install(this);
 +    NANQUIM_MARK("interface de tablet do Nanquim")
 +#endif
@@ -378,7 +378,7 @@ index 60ad820e36..661cd7008e 100644
              action->setEnabled(widgetIndex);
          }
      }
-+#ifdef Q_OS_ANDROID
++#if defined(Q_OS_ANDROID) || defined(Q_OS_WIN)
 +    // Nanquim: o Krita acabou de restaurar menus, barras e painéis salvos;
 +    // reaplica a interface de tablet por cima
 +    NanquimTabletUi::applyLayout(this, widgetIndex != 0);
@@ -564,7 +564,7 @@ index 18e5e3dac4..56068a2e06 100644
  {
  public:
      KisRecentFilesManager *m_q;
-+#ifdef Q_OS_ANDROID
++#if defined(Q_OS_ANDROID) || defined(Q_OS_WIN)
 +    int m_maxItems {24};   // Nanquim: a galeria mostra mais desenhos recentes
 +#else
      int m_maxItems {10};
