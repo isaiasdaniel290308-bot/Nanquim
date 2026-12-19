@@ -143,10 +143,10 @@ jobs:
             curl -fsSL --retry 2 -o "$FONTS/Montserrat-$w.ttf" \
               "https://raw.githubusercontent.com/JulietaUla/Montserrat/master/fonts/ttf/Montserrat-$w.ttf" || true
           done
-          curl -fsSL --retry 2 -o "$FONTS/Bangers-Regular.ttf" \
-            "https://raw.githubusercontent.com/google/fonts/main/ofl/bangers/Bangers-Regular.ttf" || true
-          curl -fsSL --retry 2 -o "$FONTS/PermanentMarker-Regular.ttf" \
-            "https://raw.githubusercontent.com/google/fonts/main/apache/permanentmarker/PermanentMarker-Regular.ttf" || true
+          # fontes das onomatopeias: vêm do próprio repo (fontes/), igual ao Android
+          cp -v "$GITHUB_WORKSPACE/nanquim/fontes/Bangers-Regular.ttf" \
+                "$GITHUB_WORKSPACE/nanquim/fontes/PermanentMarker-Regular.ttf" \
+                "$GITHUB_WORKSPACE/nanquim/fontes/Anton-Regular.ttf" "$FONTS/"
           ls -la "$FONTS"
 
       - name: Preparar scripts de dependências do Krita (krita-deps-management)
@@ -235,6 +235,23 @@ jobs:
           & "C:\Program Files\7-Zip\7z.exe" a -tzip -mx=5 $zipOut $pkgDir.FullName | Out-Null
           Get-Item $zipOut
 
+      - name: Montar instalador (.exe) com Inno Setup
+        shell: pwsh
+        working-directory: C:\k
+        run: |
+          $ErrorActionPreference = "Stop"
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress | Out-Null
+          }
+          if (-not (Test-Path $iscc)) { throw "Inno Setup não encontrado em $iscc" }
+          $pkgDir = Get-ChildItem -Directory C:\k\krita-x64-* | Select-Object -First 1
+          $ico = "C:\k\packaging\windows\nanquim.ico"
+          & $iscc /Q "/DSourceDir=$($pkgDir.FullName)" "/DBuildNum=${{ github.run_number }}" `
+                 "/DOutDir=C:\k\_release" "/DIconFile=$ico" "$env:GITHUB_WORKSPACE\nanquim\instalador\nanquim.iss"
+          if ($LASTEXITCODE -ne 0) { throw "ISCC falhou ($LASTEXITCODE)" }
+          Get-ChildItem C:\k\_release
+
       - name: Guardar logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -248,7 +265,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: nanquim-windows-x64
-          path: C:\k\_release\Nanquim-Windows-x64-*.zip
+          path: |
+            C:\k\_release\Nanquim-Windows-x64-*.zip
+            C:\k\_release\Nanquim-Instalador-*.exe
 
       - name: Publicar Windows x64 numa Release
         uses: softprops/action-gh-release@v2
@@ -257,8 +276,11 @@ jobs:
           name: Nanquim Windows x64 build ${{ github.run_number }} (Krita 5.3.5 · ${{ env.KRITA_BASE }})
           prerelease: true
           body: |
-            Versão portátil do **Nanquim para Windows x64** (extraia o `.zip` e abra `Nanquim.bat` ou `bin\krita.exe`).
+            **Instalador:** baixe `Nanquim-Instalador-Windows-x64-build-${{ github.run_number }}.exe` e abra. Instala só para o seu usuário (sem administrador), cria atalho no Iniciar e, se quiser, na área de trabalho.
+            **Portátil:** extraia o `.zip` e abra `Nanquim.bat` ou `bin\krita.exe`.
             - Modo Clássico ativado por padrão (interface familiar do Krita desktop + identidade Nanquim + ferramentas de quadrinhos).
             - Inclui fontes da interface/SFX, modelos 3D base e o novo ícone G-Pen.
             - Baseado no Krita 5.3.5 (${{ env.KRITA_BASE }}) · ramo `${{ github.ref_name }}`.
-          files: C:\k\_release\Nanquim-Windows-x64-*.zip
+          files: |
+            C:\k\_release\Nanquim-Windows-x64-*.zip
+            C:\k\_release\Nanquim-Instalador-*.exe
