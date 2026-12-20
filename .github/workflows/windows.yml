@@ -99,13 +99,14 @@ jobs:
           git config user.name "Nanquim CI"
           git config user.email "ci@nanquim.invalid"
 
-          # No Windows aplicamos os patches multiplataforma (0002, 0003, 0005, 0006).
+          # No Windows aplicamos os patches multiplataforma (0002, 0003, 0005, 0006, 0007).
           # 0001 (enxugar APK Android) e 0004 (AndroidManifest/Java) são exclusivos do Android.
           for p in \
             "$GITHUB_WORKSPACE/nanquim/patches/0002-Nanquim-desempenho-abertura-e-liquidificar.patch" \
             "$GITHUB_WORKSPACE/nanquim/patches/0003-Nanquim-ganchos-interface-tablet.patch" \
             "$GITHUB_WORKSPACE/nanquim/patches/0005-Nanquim-salvar-sem-imagem-achatada.patch" \
-            "$GITHUB_WORKSPACE/nanquim/patches/0006-Nanquim-pinceis-de-efeito.patch"; do
+            "$GITHUB_WORKSPACE/nanquim/patches/0006-Nanquim-pinceis-de-efeito.patch" \
+            "$GITHUB_WORKSPACE/nanquim/patches/0007-Nanquim-abertura-com-faixa.patch"; do
             if [ -f "$p" ]; then
               echo "## Aplicando $(basename "$p")"
               git am --3way "$p"
@@ -117,8 +118,10 @@ jobs:
             cp -a "$GITHUB_WORKSPACE/nanquim/nanquim-src/." .
           fi
           if [ -d "$GITHUB_WORKSPACE/nanquim/assets/icone-windows" ]; then
-            echo "## Aplicando ícone G-Pen do Nanquim para o executável Windows"
-            cp -f "$GITHUB_WORKSPACE/nanquim/assets/icone-windows/"*.png krita/pics/branding/default/
+            echo "## Aplicando o ícone Bico-gota azul do Nanquim (executável, janela e abertura)"
+            cp -f "$GITHUB_WORKSPACE/nanquim/assets/icone-windows/"*-apps-krita.png krita/pics/branding/default/
+            cp -f "$GITHUB_WORKSPACE/nanquim/assets/icone-windows/sc-apps-krita.svgz" krita/pics/branding/default/
+            cp -f "$GITHUB_WORKSPACE/nanquim/nanquim-src/packaging/windows/nanquim.ico" krita/pics/branding/default/krita.ico
           fi
           git add -A
           git commit -q -m "Nanquim: arquivos próprios e ícone Windows"

@@ -1,4 +1,4 @@
-From 1aede1759b6dbafec5588ee19845c603f93af87d Mon Sep 17 00:00:00 2001
+From 7b9968bb906124b8cd3890120baddd303c0c9aa8 Mon Sep 17 00:00:00 2001
 From: Nanquim <nanquim@local>
 Date: Fri, 27 Nov 2026 22:17:32 +0000
 Subject: [PATCH] Nanquim: identidade, abertura nativa Android e versionCode
@@ -16,7 +16,7 @@ Adiciona nome, icone gota-pena, splash nativa Java, intent-filters de importacao
  8 files changed, 136 insertions(+), 139 deletions(-)
 
 diff --git a/krita/data/splash/splash-android.qrc b/krita/data/splash/splash-android.qrc
-index d7147ad4ee..610767b1ea 100644
+index d7147ad4ee34649b67e623ed65a200cc1453cfa3..610767b1eaadc86b7926328a5011fb4ff9d245f8 100644
 --- a/krita/data/splash/splash-android.qrc
 +++ b/krita/data/splash/splash-android.qrc
 @@ -7,6 +7,19 @@
@@ -40,7 +40,7 @@ index d7147ad4ee..610767b1ea 100644
  </RCC>
  
 diff --git a/libs/ui/kis_splash_screen.cpp b/libs/ui/kis_splash_screen.cpp
-index 2bcfff5760..98df062b0e 100644
+index 2bcfff576033f5fbd6bb4627b89ca1b07674d0c7..98df062b0e1b81a4baa1e3bffedaccf77f93a239 100644
 --- a/libs/ui/kis_splash_screen.cpp
 +++ b/libs/ui/kis_splash_screen.cpp
 @@ -58,8 +58,14 @@ KisSplashScreen::KisSplashScreen(bool themed, QWidget *parent, Qt::WindowFlags f
@@ -75,7 +75,7 @@ index 2bcfff5760..98df062b0e 100644
  }
  
 diff --git a/packaging/android/apk/AndroidManifest.xml b/packaging/android/apk/AndroidManifest.xml
-index 553aff4c3d..c97471212c 100644
+index 553aff4c3d428c9cf2c680bef14f20373d7cc75a..c97471212c973021db4216c58979e3b825f02eaf 100644
 --- a/packaging/android/apk/AndroidManifest.xml
 +++ b/packaging/android/apk/AndroidManifest.xml
 @@ -10,6 +10,76 @@
@@ -164,7 +164,7 @@ index 553aff4c3d..c97471212c 100644
  
                  <data android:mimeType="image/jxl" />
 diff --git a/packaging/android/apk/build.gradle b/packaging/android/apk/build.gradle
-index 56ed9acb50..2c64bcdefb 100644
+index 56ed9acb50ab2355a728d263838b34bbb70a1b67..2c64bcdefb25496befbeb3fd8c39cde04dd5d0e3 100644
 --- a/packaging/android/apk/build.gradle
 +++ b/packaging/android/apk/build.gradle
 @@ -221,7 +221,10 @@ android {
@@ -180,7 +180,7 @@ index 56ed9acb50..2c64bcdefb 100644
          def unstableSuffix = System.getenv('KRITA_UNSTABLE_PACKAGE_SUFFIX')
          archivesBaseName = System.getenv('KRITA_BUILD_APPBUNDLE') ? "krita-$versionName$unstableSuffix" : "krita-$abi-$versionName$unstableSuffix"
 diff --git a/packaging/android/apk/flavors/next/AndroidManifest.xml b/packaging/android/apk/flavors/next/AndroidManifest.xml
-index 3e6087eb19..89ffabe924 100644
+index 3e6087eb19725a2066d1e78b7d6cfca010bbfb36..89ffabe924206af50162cdcda831a8f389560746 100644
 --- a/packaging/android/apk/flavors/next/AndroidManifest.xml
 +++ b/packaging/android/apk/flavors/next/AndroidManifest.xml
 @@ -1,13 +1,14 @@
@@ -201,7 +201,7 @@ index 3e6087eb19..89ffabe924 100644
      </application>
  </manifest>
 diff --git a/packaging/android/apk/res/drawable/ic_launcher_next_background.xml b/packaging/android/apk/res/drawable/ic_launcher_next_background.xml
-index 34ea9fa737..1bfd264952 100644
+index 34ea9fa73749013b9a372f0dc029b8c64927c2ca..bd302f5e8773426428563619ac37729d333da3df 100644
 --- a/packaging/android/apk/res/drawable/ic_launcher_next_background.xml
 +++ b/packaging/android/apk/res/drawable/ic_launcher_next_background.xml
 @@ -1,62 +1,7 @@
@@ -270,15 +270,15 @@ index 34ea9fa737..1bfd264952 100644
 -  </path>
 +    android:width="108dp" android:height="108dp"
 +    android:viewportWidth="108" android:viewportHeight="108">
-+  <path android:pathData="M0,0h108v108h-108z" android:fillColor="#FF111214"/>
++  <path android:pathData="M0,0h108v108h-108z" android:fillColor="#FF181B1F"/>
  </vector>
 diff --git a/packaging/android/apk/res/drawable/ic_launcher_next_foreground.xml b/packaging/android/apk/res/drawable/ic_launcher_next_foreground.xml
-index 4fb6368a85..f462e0a002 100644
+index 4fb6368a85452c07ee1bb8e130a388d2d088fb0d..6d7817f684524d314042bb5c129a1ac61f2dafc3 100644
 --- a/packaging/android/apk/res/drawable/ic_launcher_next_foreground.xml
 +++ b/packaging/android/apk/res/drawable/ic_launcher_next_foreground.xml
-@@ -1,78 +1,14 @@
+@@ -1,78 +1,19 @@
 +<?xml version="1.0" encoding="utf-8"?>
-+<!-- Nanquim: bico G-Pen em papel creme com respiro vermelho hanko -->
++<!-- Nanquim: ícone Bico-gota em tinta azul; fenda e respiro vazados -->
  <vector xmlns:android="http://schemas.android.com/apk/res/android"
      xmlns:aapt="http://schemas.android.com/aapt"
 -    android:width="108dp"
@@ -358,16 +358,21 @@ index 4fb6368a85..f462e0a002 100644
 -      android:fillType="nonZero"/>
 +    android:width="108dp" android:height="108dp"
 +    android:viewportWidth="108" android:viewportHeight="108">
-+  <group android:translateX="18.8" android:translateY="18.8" android:scaleX="1.1" android:scaleY="1.1">
-+    <path android:pathData="M32,7C29.5,16 24.5,25.5 19.5,31.5L22.2,38.5C24.2,43.2 25.2,48.2 24.2,55H39.8C38.8,48.2 39.8,43.2 41.8,38.5L44.5,31.5C39.5,25.5 34.5,16 32,7Z" android:fillColor="#FFF2EDE2"/>
-+    <path android:pathData="M22.2,28.4C24.5,30.8 25.2,34.2 23.6,37.8" android:strokeColor="#FF111214" android:strokeWidth="2.1" android:strokeLineCap="round"/>
-+    <path android:pathData="M41.8,28.4C39.5,30.8 38.8,34.2 40.4,37.8" android:strokeColor="#FF111214" android:strokeWidth="2.1" android:strokeLineCap="round"/>
-+    <path android:pathData="M32,7.5V31.5" android:strokeColor="#FF111214" android:strokeWidth="1.9" android:strokeLineCap="round"/>
-+    <path android:pathData="M32,33.5m-3.4,0a3.4,3.4 0,1 1,6.8 0a3.4,3.4 0,1 1,-6.8 0" android:fillColor="#FFC93B2B"/>
++  <group android:translateX="23.76" android:translateY="23.29" android:scaleX="0.945" android:scaleY="0.945">
++    <path android:fillType="evenOdd"
++        android:pathData="M22,5h20c4,8 11,16 11,25 0,12 -13,22 -21,30 -8,-8 -21,-18 -21,-30 0,-9 7,-17 11,-25zM30.3,34a1.7,1.7 0,0 1,3.4 0v22a1.7,1.7 0,0 1,-3.4 0zM27.4,27a4.6,4.6 0,1 0,9.2 0a4.6,4.6 0,1 0,-9.2 0z">
++      <aapt:attr name="android:fillColor">
++        <gradient android:type="linear" android:startX="14" android:startY="4" android:endX="52" android:endY="60">
++          <item android:offset="0" android:color="#FF4CC0F0"/>
++          <item android:offset="0.55" android:color="#FF2F7FE0"/>
++          <item android:offset="1" android:color="#FF1C3FAE"/>
++        </gradient>
++      </aapt:attr>
++    </path>
 +  </group>
  </vector>
 diff --git a/packaging/android/apk/src/org/krita/android/MainActivity.java b/packaging/android/apk/src/org/krita/android/MainActivity.java
-index 093be86d51..e80f7c3c9f 100644
+index 093be86d515485061f9f5b269acc0fa89a474c6e..e80f7c3c9f71fe3909e344f72eadbd833403629e 100644
 --- a/packaging/android/apk/src/org/krita/android/MainActivity.java
 +++ b/packaging/android/apk/src/org/krita/android/MainActivity.java
 @@ -67,6 +67,7 @@ public class MainActivity extends QtActivity {
@@ -414,5 +419,5 @@ index 093be86d51..e80f7c3c9f 100644
      }
  
 -- 
-2.56.1
+2.43.0
 

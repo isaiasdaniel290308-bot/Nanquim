@@ -58,13 +58,12 @@ QPixmap brandWordmark(int pixelSize, const QColor &color)
     return pm;
 }
 
+// Gota do Nanquim dentro do app: branca, com a fenda e o respiro vazados.
+// O azul fica só no ícone, na abertura e no instalador (antes de o app abrir).
 const char *DROP_SVG =
     "<svg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'>"
-    "<defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'>"
-    "<stop offset='0' stop-color='#d9dce0'/><stop offset='1' stop-color='#ffffff'/></linearGradient></defs>"
-    "<path d='M22 5h20c4 8 11 16 11 25 0 12-13 22-21 30-8-8-21-18-21-30 0-9 7-17 11-25z' fill='url(#g)'/>"
-    "<path d='M32 36v22' stroke='#191c20' stroke-width='3.4' stroke-linecap='round'/>"
-    "<circle cx='32' cy='28' r='4.6' fill='#191c20'/></svg>";
+    "<path fill='#eceef2' fill-rule='evenodd' d='M22 5h20c4 8 11 16 11 25 0 12-13 22-21 30-8-8-21-18-21-30 0-9 7-17 11-25z"
+    "M30.3 34a1.7 1.7 0 0 1 3.4 0v22a1.7 1.7 0 0 1-3.4 0zM27.4 27a4.6 4.6 0 1 0 9.2 0a4.6 4.6 0 1 0-9.2 0z'/></svg>";
 
 const char *GALLERY_STYLE =
     "QWidget#nanquimGallery, QWidget#nanquimHomePage, QWidget#nanquimChapterPage { background: #24231f; }"

@@ -30,6 +30,9 @@ Compression=lzma2/normal
 SolidCompression=yes
 LZMAUseSeparateProcess=yes
 WizardStyle=modern
+; Marca: painel de grafite com a gota azul (a cor só aparece antes de o app abrir)
+WizardImageFile=imagens\assistente-100.bmp,imagens\assistente-125.bmp,imagens\assistente-150.bmp,imagens\assistente-200.bmp
+WizardSmallImageFile=imagens\assistente-pequeno-100.bmp,imagens\assistente-pequeno-125.bmp,imagens\assistente-pequeno-150.bmp,imagens\assistente-pequeno-200.bmp
 CloseApplications=yes
 
 [Languages]

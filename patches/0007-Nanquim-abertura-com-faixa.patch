@@ -1,0 +1,124 @@
+From c8cf611351ce8c56cc2aaea8d1fb5a63545e9342 Mon Sep 17 00:00:00 2001
+From: Nanquim <nanquim@local>
+Date: Sun, 20 Dec 2026 13:14:47 +0000
+Subject: [PATCH] Nanquim: abertura do PC com faixa de grafite e a marca azul
+
+Arte do Kiki em cima e, embaixo, uma faixa com a gota azul, a marca NANQUIM e o carregamento, no mesmo desenho da abertura do tablet.
+---
+ libs/ui/kis_splash_screen.cpp | 82 ++++++++++++++++++++++++-----------
+ 1 file changed, 57 insertions(+), 25 deletions(-)
+
+diff --git a/libs/ui/kis_splash_screen.cpp b/libs/ui/kis_splash_screen.cpp
+index 2bcfff576033f5fbd6bb4627b89ca1b07674d0c7..a22997711ded078abefc6eea2276a78b1abf1b8b 100644
+--- a/libs/ui/kis_splash_screen.cpp
++++ b/libs/ui/kis_splash_screen.cpp
+@@ -102,49 +102,81 @@ void KisSplashScreen::updateSplashImage()
+     } else {
+         splashHeight = SPLASH_HEIGHT_LOADING;
+     }
+-    const int bannerHeight = splashHeight * 0.16875;
+-    const int marginTop = splashHeight * 0.05;
+-    const int marginRight = splashHeight * 0.1;
+ 
+     Source source = getImageSource();
+     QPixmap img(source.resourcePath);
+ 
+     if (img.isNull() || img.height() == 0) return;
+ 
+-    // Preserve aspect ratio of splash.
++    // Nanquim: arte em cima e uma faixa de grafite embaixo com a gota azul,
++    // a marca NANQUIM e o carregamento (o mesmo desenho da abertura no tablet).
++    const int bandHeight = qRound(splashHeight * 0.16);
++    const int artHeight = splashHeight - bandHeight;
+     const int height = splashHeight;
+-    const int width = height * img.width() / img.height();
++    const int width = artHeight * img.width() / img.height();
+ 
+     setFixedWidth(width);
+     setFixedHeight(height);
+     lblSplash->setFixedWidth(width);
+     lblSplash->setFixedHeight(height);
+ 
+-    // Get a downscaled pixmap of the splash.
+-    const int pixelWidth = width * devicePixelRatioF();
+-    const int pixelHeight = height * devicePixelRatioF();
+-    img = img.scaled(pixelWidth, pixelHeight, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+-    img.setDevicePixelRatio(devicePixelRatioF());
+-    lblSplash->setPixmap(img);
+-
+-    // Align banner to top-left with margin.
+-    m_bannerSvg->setFixedHeight(bannerHeight);
+-    m_bannerSvg->setFixedWidth(bannerHeight * m_bannerSvg->sizeHint().width() / m_bannerSvg->sizeHint().height());
+-    m_bannerSvg->move(width - m_bannerSvg->width() - marginRight, marginTop);
++    const qreal dpr = devicePixelRatioF();
++    QPixmap canvas(qRound(width * dpr), qRound(height * dpr));
++    canvas.setDevicePixelRatio(dpr);
++    canvas.fill(QColor(0x18, 0x1b, 0x1f));
++    {
++        QPainter g(&canvas);
++        g.setRenderHint(QPainter::SmoothPixmapTransform);
++        const QPixmap art = img.scaled(qRound(width * dpr), qRound(artHeight * dpr),
++                                       Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
++        const int sx = qMax(0, (art.width() - qRound(width * dpr)) / 2);
++        const int sy = qMax(0, (art.height() - qRound(artHeight * dpr)) / 2);
++        g.drawPixmap(QRectF(0, 0, width, artHeight), art,
++                     QRectF(sx, sy, qRound(width * dpr), qRound(artHeight * dpr)));
++        g.fillRect(QRectF(0, artHeight, width, 1), QColor(0x2e, 0x33, 0x3b));
++    }
++    lblSplash->setPixmap(canvas);
+ 
+-    // Place logo to the left of banner.
+-    m_brandingSvg->setFixedSize(bannerHeight, bannerHeight);
+-    m_brandingSvg->move(m_bannerSvg->x() - m_brandingSvg->width(), marginTop);
++    const int margin = qRound(bandHeight * 0.36);
++    const int logoSize = qRound(bandHeight * 0.48);
+ 
+-    // Place loading text immediately below.
+-    m_loadingTextLabel->move(marginRight, m_brandingSvg->geometry().bottom());
+-    m_loadingTextLabel->setFixedWidth(m_bannerSvg->geometry().right() - marginRight);
++    m_bannerSvg->hide();
++    m_brandingSvg->setFixedSize(logoSize, logoSize);
++    m_brandingSvg->move(margin, artHeight + (bandHeight - logoSize) / 2);
+ 
+-    // Place credits text on bottom right with similar margins.
++    QLabel *word = lblSplash->findChild<QLabel *>(QStringLiteral("nanquimSplashWord"));
++    if (!word) {
++        word = new QLabel(QStringLiteral("NANQUIM"), lblSplash);
++        word->setObjectName(QStringLiteral("nanquimSplashWord"));
++        word->setStyleSheet(QStringLiteral("QLabel { color: #eceef2; background: transparent; }"));
++    }
++    QFont wordFont = word->font();
++    wordFont.setPixelSize(qMax(12, qRound(bandHeight * 0.3)));
++    wordFont.setWeight(QFont::Black);
++    wordFont.setLetterSpacing(QFont::PercentageSpacing, 122);
++    word->setFont(wordFont);
++    word->adjustSize();
++    word->move(m_brandingSvg->geometry().right() + qRound(margin * 0.55),
++               artHeight + (bandHeight - word->height()) / 2);
++    word->show();
++
++    m_loadingTextLabel->setGraphicsEffect(nullptr);
++    m_loadingTextLabel->setStyleSheet(QStringLiteral("QLabel { color: #969da8; background-color: transparent; }"));
++    m_loadingTextLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
++    m_loadingTextLabel->setFixedWidth(qMax(80, width - word->geometry().right() - 2 * margin));
++    m_loadingTextLabel->setFixedHeight(bandHeight);
++    m_loadingTextLabel->move(width - margin - m_loadingTextLabel->width(), artHeight);
++
++    // Crédito da arte no canto de cima da arte.
++#ifdef Q_OS_ANDROID
+     m_artCreditsLabel->setText(source.artistCredit);
+-    m_artCreditsLabel->setFixedWidth(m_loadingTextLabel->width());
++#else
++    m_artCreditsLabel->setText(source.artistCredit + QStringLiteral(" · Nanquim, feito sobre o Krita"));
++#endif
++    m_artCreditsLabel->setAlignment(Qt::AlignRight | Qt::AlignTop);
++    m_artCreditsLabel->setFixedWidth(width - 2 * margin);
+     m_artCreditsLabel->setFixedHeight(20);
+-    m_artCreditsLabel->move(m_loadingTextLabel->x(), height - marginTop - m_artCreditsLabel->height());
++    m_artCreditsLabel->move(margin, qRound(margin * 0.6));
+ 
+     if (m_displayLinks) {
+         setFixedSize(sizeHint());
+-- 
+2.43.0
+

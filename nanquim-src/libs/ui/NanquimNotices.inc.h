@@ -930,11 +930,13 @@ void showAbout(KisMainWindow *mw)
         g.fillRect(QRect(0, 0, artW, artH), fade);
         g.drawPixmap(28, artH - 116, renderSvg(QLatin1String(DROP_SVG), QSize(56, 56)));
         QFont f = g.font();
-        f.setPixelSize(34);
+        f.setPixelSize(30);
         f.setWeight(QFont::Black);
+        f.setLetterSpacing(QFont::PercentageSpacing, 122);   // marca: NANQUIM em maiúsculas, espaçada
         g.setFont(f);
         g.setPen(NanquimTheme::palette().text);
-        g.drawText(QRect(96, artH - 118, artW - 110, 44), Qt::AlignLeft | Qt::AlignVCenter, QStringLiteral("Nanquim"));
+        g.drawText(QRect(96, artH - 118, artW - 110, 44), Qt::AlignLeft | Qt::AlignVCenter, QStringLiteral("NANQUIM"));
+        f.setLetterSpacing(QFont::PercentageSpacing, 100);
         f.setPixelSize(13);
         f.setWeight(QFont::Normal);
         g.setFont(f);
@@ -962,7 +964,7 @@ void showAbout(KisMainWindow *mw)
         {"TT", "Tyson Tan", "Arte da abertura e a mascote Kiki", "CC BY-SA"},
         {"MS", "u/Mandoart-Studios", "Inspiração do Modo Foco (redesign do Krita no r/krita; arte de fundo original por Sad_Tea)", "Design"},
         {"JS", "u/JuhoSprite", "Inspiração do Modo Normal, retícula e personalização de cores/painéis (r/krita)", "Design"},
-        {"S", "Satoshi", "Fonte da interface · Indian Type Foundry (Fontshare)", "ITF FFL"},
+        {"A", "Atkinson Hyperlegible Next", "Fonte da interface e da marca · Braille Institute", "SIL OFL"},
         {"M", "Montserrat", "Textos dos balões · Julieta Ulanovsky", "SIL OFL"},
         {"N", "Nanquim", "Interface de tablet, capítulos, balões e time-lapse", "GNU GPL"},
     };
