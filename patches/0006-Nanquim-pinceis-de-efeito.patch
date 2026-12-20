@@ -1,0 +1,29 @@
+From 8fd38c7e8243cf0832b427da6b3c48d54c5cf3cc Mon Sep 17 00:00:00 2001
+From: Nanquim <nanquim@nanquim.invalid>
+Date: Sun, 20 Dec 2026 01:25:22 +0000
+Subject: [PATCH] =?UTF-8?q?Nanquim:=20instalar=20o=20pacote=20de=20pinc?=
+ =?UTF-8?q?=C3=A9is=20de=20efeito=20junto=20com=20o=20app?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ krita/data/bundles/CMakeLists.txt | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/krita/data/bundles/CMakeLists.txt b/krita/data/bundles/CMakeLists.txt
+index bcce740..00cc9ff 100644
+--- a/krita/data/bundles/CMakeLists.txt
++++ b/krita/data/bundles/CMakeLists.txt
+@@ -3,6 +3,8 @@ set (krita_BUNDLE_FILES
+      Krita_4_Default_Resources.bundle
+      Krita_Artists_SeExpr_examples.bundle
+      RGBA_brushes.bundle
++     # Nanquim: pincéis de efeito para quadrinhos (bolhas, gotas, estilhaços, pedras, respingos, confete, fios)
++     Nanquim_Efeitos_de_Impacto.bundle
+ )
+ 
+ if (NOT ANDROID)
+-- 
+2.43.0
+
