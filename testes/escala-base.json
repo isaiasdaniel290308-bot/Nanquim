@@ -1,0 +1,20 @@
+{
+ "NanquimActionRuler.h": 1,
+ "NanquimBrushPanel.inc.h": 4,
+ "NanquimChapterFilmstrip.inc.h": 1,
+ "NanquimColorWheel.inc.h": 1,
+ "NanquimComicsSheets.inc.h": 1,
+ "NanquimCommunitySheet.inc.h": 17,
+ "NanquimGallery.inc.h": 21,
+ "NanquimHomeScreen.inc.h": 3,
+ "NanquimMenuIdentity.inc.h": 9,
+ "NanquimModel3dSheet.inc.h": 2,
+ "NanquimNotices.inc.h": 11,
+ "NanquimSettings.inc.h": 2,
+ "NanquimStudio.inc.h": 5,
+ "NanquimSubView.h": 5,
+ "NanquimSubViewRuler.inc.h": 2,
+ "NanquimTheme.h": 3,
+ "NanquimWebtoonSheets.inc.h": 2,
+ "NanquimWelcome.inc.h": 9
+}

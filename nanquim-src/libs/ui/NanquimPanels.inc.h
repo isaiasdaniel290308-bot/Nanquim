@@ -19,7 +19,7 @@ const char *SVG_PIN = "<path d='M15 4.5l-4 4-4 1.5-1.5 1.5 7 7 1.5-1.5 1.5-4 4-4
 const char *SVG_CLOSE = "<path d='M6 6l12 12M18 6L6 18'/>";
 
 const char *PANEL_HOST_STYLE =
-    "QFrame#nanquimPanelHost { background: " NQ_RELEVO3_BG "; border: 1px solid " NQ_RELEVO3_BORDA "; border-radius: 16px; }"
+    "QFrame#nanquimPanelHost { background: " NQ_RELEVO3_BG "; border: 1px solid " NQ_RELEVO3_BORDA "; border-radius: 14px; }"
     "QWidget#nanquimPanelHeader { background: #2e2d29; }"
     "QWidget#nanquimPanelHeader QLabel { color: #eeeae0; font-size: 16px; font-weight: 700; background: transparent; }"
     "QWidget#nanquimPanelHeader QToolButton { border: none; border-radius: 10px; padding: 0;"
@@ -30,14 +30,14 @@ const char *PANEL_HOST_STYLE =
     "QWidget#nanquimPanelHeader QToolButton:disabled { background: transparent; }"
     "QWidget#nanquimLayerQuickBar { background: transparent; border-top: 1px solid #4a4842; }"
     "QWidget#nanquimPanelHeader QToolButton#nanquimLayerChip {"
-    "  background: #34332e; color: #eeeae0; border: 1px solid #4a4842; border-radius: 9px;"
+    "  background: #34332e; color: #eeeae0; border: 1px solid #4a4842; border-radius: 10px;"
     "  font-size: 12px; font-weight: 600; padding: 0 8px;"
     "  min-width: 0px; max-width: 16777215px; min-height: 34px; max-height: 34px; }"
     "QWidget#nanquimPanelHeader QToolButton#nanquimLayerChip:hover { background: #3a3934; border-color: #524f48; }"
     "QWidget#nanquimPanelHeader QToolButton#nanquimLayerChip:pressed { background: #4a4842; }"
     "QWidget#nanquimPanelHeader QToolButton#nanquimLayerChip::menu-indicator { image: none; width: 0px; }"
     "QWidget#nanquimPanelHeader QToolButton#nanquimLayerChipAccent {"
-    "  background: #34332e; color: #eeeae0; border: 1px solid #5a574f; border-radius: 9px;"
+    "  background: #34332e; color: #eeeae0; border: 1px solid #5a574f; border-radius: 10px;"
     "  font-size: 12px; font-weight: 700; padding: 0 8px;"
     "  min-width: 0px; max-width: 16777215px; min-height: 34px; max-height: 34px; }"
     "QWidget#nanquimPanelHeader QToolButton#nanquimLayerChipAccent:hover { background: #3a3934; border-color: #5a574f; }"

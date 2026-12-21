@@ -35,7 +35,7 @@ void closeFocusSizeBox(KisMainWindow *mw)
 QString focusCapsuleStyle(const QString &objectName)
 {
     const QString base = QStringLiteral(
-        "QFrame#%1 { background: " NQ_RELEVO2_BG "; border: 1px solid " NQ_RELEVO2_BORDA "; border-radius: 16px; }"
+        "QFrame#%1 { background: " NQ_RELEVO2_BG "; border: 1px solid " NQ_RELEVO2_BORDA "; border-radius: 14px; }"
         "QFrame#nanquimFocusDivider { background: #4a4842; border: none; }"
         "QFrame#%1 QToolButton { border: 1px solid transparent; border-radius: 10px; padding: 0;"
         "  min-width: 44px; max-width: 44px; min-height: 44px; max-height: 44px; color: #eeeae0; background: transparent; }"

@@ -14,8 +14,8 @@ const QString SWATCH_ID = QStringLiteral("nanquimSwatch");
 const char *SVG_HAND = "<path d='M8 13V5.5a1.5 1.5 0 0 1 3 0V12M11 11.5v-7a1.5 1.5 0 0 1 3 0V12M14 11.5V6a1.5 1.5 0 0 1 3 0v7.5M8 13.5l-1.6-2.2a1.6 1.6 0 0 0-2.5 2L8.5 19a5 5 0 0 0 4 2H14a5 5 0 0 0 5-5v-3.5'/>";
 
 const char *THUMB_STYLE =
-    "QFrame#nanquimThumbDock { background: " NQ_RELEVO2_BG "; border: 1px solid " NQ_RELEVO2_BORDA "; border-radius: 16px; }"
-    "QFrame#nanquimThumbDock QToolButton { border: none; border-radius: 12px; padding: 0;"
+    "QFrame#nanquimThumbDock { background: " NQ_RELEVO2_BG "; border: 1px solid " NQ_RELEVO2_BORDA "; border-radius: 14px; }"
+    "QFrame#nanquimThumbDock QToolButton { border: none; border-radius: 10px; padding: 0;"
     "  min-width: 52px; max-width: 52px; min-height: 52px; max-height: 52px; }"
     "QFrame#nanquimThumbDock QToolButton:hover { background: rgba(255,255,255,0.06); }"
     "QFrame#nanquimThumbDock QToolButton:pressed { background: #4a4842; }"
@@ -224,8 +224,8 @@ void buildQuickColors(KisMainWindow *mw)
     QFrame *bar = new QFrame(mw);
     bar->setObjectName(QUICK_COLORS_ID);
     bar->setStyleSheet(QStringLiteral(
-        "QFrame#nanquimQuickColors { background: " NQ_RELEVO2_BG "; border: 1px solid " NQ_RELEVO2_BORDA "; border-radius: 16px; }"
-        "QFrame#nanquimQuickColors QToolButton { border: none; border-radius: 12px; padding: 0; background: transparent; }"
+        "QFrame#nanquimQuickColors { background: " NQ_RELEVO2_BG "; border: 1px solid " NQ_RELEVO2_BORDA "; border-radius: 14px; }"
+        "QFrame#nanquimQuickColors QToolButton { border: none; border-radius: 10px; padding: 0; background: transparent; }"
         "QFrame#nanquimQuickColors QToolButton:pressed { background: #4a4842; }"));
     QVBoxLayout *l = new QVBoxLayout(bar);
     l->setContentsMargins(6, 6, 6, 6);

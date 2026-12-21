@@ -123,10 +123,10 @@ void updateSelectionBar(KisMainWindow *mw, bool animate)
 }
 
 const char *SELECTION_BAR_STYLE =
-    "QFrame#nanquimSelectionBar { background: " NQ_RELEVO2_BG "; border: 1px solid " NQ_RELEVO2_BORDA "; border-radius: 16px; }"
+    "QFrame#nanquimSelectionBar { background: " NQ_RELEVO2_BG "; border: 1px solid " NQ_RELEVO2_BORDA "; border-radius: 14px; }"
     "QFrame#nanquimSelDivider { background: #4a4842; border: none; }"
     "QFrame#nanquimSelectionBar QToolButton { border: 1px solid transparent; border-radius: 10px; padding: 0 11px;"
-    "  min-height: 44px; max-height: 44px; color: #eeeae0; font-size: 13px; font-weight: 600; background: transparent; }"
+    "  min-height: 44px; max-height: 44px; color: #eeeae0; font-size: 14px; font-weight: 600; background: transparent; }"
     "QFrame#nanquimSelectionBar QToolButton::menu-indicator { image: none; width: 0px; }"
     "QFrame#nanquimSelectionBar QToolButton:pressed { background: #3a3934; }"
     "QFrame#nanquimSelectionBar QToolButton:checked { background: #2f7568; border: 1px solid #6fbfad; color: #ffffff; }"
@@ -221,8 +221,8 @@ void buildSelectionBar(KisMainWindow *mw)
     {
         QMenu *moreMenu = new QMenu(bar);
         moreMenu->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral(
-            "QMenu { background: #2e2d29; border: 1px solid #4a4842; border-radius: 12px; padding: 6px; }"
-            "QMenu::item { color: #eeeae0; font-size: 14px; font-weight: 600; padding: 10px 18px; border-radius: 8px; }"
+            "QMenu { background: #2e2d29; border: 1px solid #4a4842; border-radius: 14px; padding: 6px; }"
+            "QMenu::item { color: #eeeae0; font-size: 14px; font-weight: 600; padding: 10px 18px; border-radius: 10px; }"
             "QMenu::item:selected { background: #2a3d38; color: #ffffff; }")));
         int added = 0;
         for (const SelAct &sa : secondaryActs) {

@@ -67,7 +67,7 @@ public:
         row1->setSpacing(5);
 
         m_title = new QLabel(QStringLiteral("Régua"), this);
-        m_title->setStyleSheet(QStringLiteral("font-size: 13px; font-weight: 700; color: #eeeae0; padding-right: 4px; background: transparent;"));
+        m_title->setStyleSheet(QStringLiteral("font-size: 14px; font-weight: 700; color: #eeeae0; padding-right: 4px; background: transparent;"));
         m_title->setAttribute(Qt::WA_TransparentForMouseEvents, true);
         row1->addWidget(m_title);
 
@@ -219,11 +219,11 @@ public:
     void refreshTheme()
     {
         const QString qss = NanquimTheme::recolorStyle(QStringLiteral(
-            "QFrame#nanquimActionRuler { background: #2e2d29; border: 1px solid #524f48; border-radius: 16px; }"
-            "QToolButton { background: transparent; border: none; border-radius: 8px; color: #eeeae0;"
-            "  min-width: 34px; max-width: 34px; min-height: 34px; max-height: 34px; font-size: 15px; font-weight: 700; }"
+            "QFrame#nanquimActionRuler { background: #2e2d29; border: 1px solid #524f48; border-radius: 14px; }"
+            "QToolButton { background: transparent; border: none; border-radius: 10px; color: #eeeae0;"
+            "  min-width: 36px; max-width: 36px; min-height: 36px; max-height: 36px; font-size: 16px; font-weight: 700; }"
             "QToolButton:pressed { background: #4a4842; }"
-            "QPushButton { background: #34332e; border: 1px solid #4a4842; border-radius: 9px; color: #eeeae0;"
+            "QPushButton { background: #34332e; border: 1px solid #4a4842; border-radius: 10px; color: #eeeae0;"
             "  min-height: 34px; max-height: 34px; padding: 0 11px; font-size: 12px; font-weight: 600; }"
             "QPushButton:checked { background: #2f7568; border-color: #6fbfad; color: #ffffff; }"
             "QPushButton:pressed { background: #4a4842; }"

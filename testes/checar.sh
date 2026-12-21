@@ -18,6 +18,9 @@ python3 testes/simbolos.py
 echo "== Cor de destaque segue os Ajustes"
 python3 testes/destaque.py
 
+echo "== Escala visual (cantos, fontes e pesos)"
+python3 testes/escala.py
+
 echo "== Compilando os cabeçalhos que só dependem do Qt"
 for h in NanquimTheme.h NanquimScene3d.h NanquimModel3d.h NanquimSlider.h NanquimSubView.h NanquimWheel.h NanquimTabletUi.h NanquimSutImport.h NanquimAnimMeter.h; do
     printf '#include <QApplication>\n#include "%s"\nint main() { return 0; }\n' "$h" > "$SAIDA/h.cpp"
