@@ -734,7 +734,7 @@ QWidget *buildCommunityPage(KisMainWindow *mw, QWidget *parent)
         overlay->raise();
         QPropertyAnimation *slide = new QPropertyAnimation(panel, "pos", panel);
         nqTrackAnimation(slide, QStringLiteral("Comunidade: painel entrando"));
-        slide->setDuration(220);
+        slide->setDuration(NanquimTheme::Ui::MotionMedium);
         slide->setStartValue(QPoint(page->width(), 0));
         slide->setEndValue(QPoint(page->width() - pw, 0));
         slide->setEasingCurve(QEasingCurve::OutCubic);

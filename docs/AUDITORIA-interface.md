@@ -72,7 +72,7 @@ Nota geral: **55 de 100**. A base é boa, mas cada tela foi escolhendo os própr
 **Proposta:**
 - **Três durações:**
   - Rápida, 120 ms: menus, toques e avisos.
-  - Média, 180 ms: painéis, gavetas e trocas de página.
+  - Média, 260 ms: painéis, gavetas e trocas de página (aprovada no protótipo em 21/12; a lenta passou a 320 ms).
   - Lenta, 260 ms: telas inteiras.
 - **Duas curvas:** `uiEaseOut` para entrar e uma curva de saída que acelera, para sair. A `softSpring` continua reservada para os raros feedbacks de conclusão.
 - **Constantes em um lugar só**, no `NanquimUiBase`.

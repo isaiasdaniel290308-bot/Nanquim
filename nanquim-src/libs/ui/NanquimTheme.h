@@ -122,8 +122,8 @@ constexpr int Space6 = 24;
 
 // Movimento (ms)
 constexpr int MotionFast = 120;    // menus, toques, avisos
-constexpr int MotionMedium = 180;  // painéis, gavetas, troca de página
-constexpr int MotionSlow = 260;    // telas inteiras
+constexpr int MotionMedium = 260;  // painéis, gavetas, troca de página (260 aprovado no protótipo)
+constexpr int MotionSlow = 320;    // telas inteiras
 }
 
 inline QColor mixColor(const QColor &a, const QColor &b, qreal w)

@@ -314,7 +314,7 @@ void runChapterTransition(QStackedWidget *stack, QWidget *homePage, QWidget *cha
     overlay->raise();
     QVariantAnimation *anim = new QVariantAnimation(overlay);
     nqTrackAnimation(anim, QStringLiteral("Capítulo abrindo/fechando"));
-    anim->setDuration(opening ? 320 : 260);
+    anim->setDuration(opening ? NanquimTheme::Ui::MotionSlow : NanquimTheme::Ui::MotionMedium);
     anim->setEasingCurve(opening ? QEasingCurve::OutCubic : QEasingCurve::InOutCubic);
     anim->setStartValue(opening ? 0.0 : 1.0);
     anim->setEndValue(opening ? 1.0 : 0.0);

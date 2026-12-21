@@ -691,7 +691,7 @@ void animateIn(QPointer<NanquimOverlay> &slot, QWidget *host, QWidget *w, int di
         g.setOpacity(p);
         g.drawPixmap(reduced ? QPointF(0, 0) : QPointF(direction * (1.0 - p) * SLIDE, 0), shot);
     });
-    runOverlay(slot, o, reduced ? 120 : 190, uiEaseOut(), {}, QStringLiteral("Painel entrando"));
+    runOverlay(slot, o, reduced ? NanquimTheme::Ui::MotionFast : NanquimTheme::Ui::MotionMedium, uiEaseOut(), {}, QStringLiteral("Painel entrando"));
 }
 
 void animateOut(QPointer<NanquimOverlay> &slot, QWidget *host, const QRect &geom, const QPixmap &shot, int direction)
@@ -705,7 +705,7 @@ void animateOut(QPointer<NanquimOverlay> &slot, QWidget *host, const QRect &geom
         g.setOpacity(1.0 - p);
         g.drawPixmap(reduced ? QPointF(0, 0) : QPointF(direction * p * SLIDE, 0), shot);
     });
-    runOverlay(slot, o, reduced ? 105 : 150, uiEaseOut(), {}, QStringLiteral("Painel saindo"));
+    runOverlay(slot, o, reduced ? 105 : NanquimTheme::Ui::MotionFast, uiEaseOut(), {}, QStringLiteral("Painel saindo"));
 }
 
 // troca de tela (inicial <-> desenho): a nova tela surge do fundo do tema atual
@@ -728,7 +728,7 @@ void animateScreenIn(KisMainWindow *mw)
         c.setAlpha(int(255 * (1.0 - p)));
         g.fillRect(r, c);
     });
-    runOverlay(s_screenOverlay, o, reducedMotionEnabled() ? 110 : 180, uiEaseOut(), {}, QStringLiteral("Troca de tela"));
+    runOverlay(s_screenOverlay, o, reducedMotionEnabled() ? 110 : NanquimTheme::Ui::MotionMedium, uiEaseOut(), {}, QStringLiteral("Troca de tela"));
 }
 
 // ---------------------------------------------------------------------------
