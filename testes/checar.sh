@@ -5,7 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-QT_FLAGS="$(pkg-config --cflags --libs Qt5Widgets Qt5Svg)"
+QT_FLAGS="$(pkg-config --cflags --libs Qt5Widgets Qt5Svg Qt5Test)"
 CXX="${CXX:-g++}"
 COMUM=(-std=c++17 -fPIC -O2 -Wall -Wextra -Wno-unused-parameter -Itestes/stub -Inanquim-src/libs/ui)
 SAIDA="$(mktemp -d)"
@@ -22,14 +22,14 @@ echo "== Escala visual (cantos, fontes e pesos)"
 python3 testes/escala.py
 
 echo "== Compilando os cabeçalhos que só dependem do Qt"
-for h in NanquimTheme.h NanquimScene3d.h NanquimModel3d.h NanquimSlider.h NanquimSubView.h NanquimWheel.h NanquimTabletUi.h NanquimSutImport.h NanquimAnimMeter.h NanquimWindowFit.h NanquimPageLight.h NanquimFileThumb.h; do
+for h in NanquimTheme.h NanquimScene3d.h NanquimModel3d.h NanquimSlider.h NanquimSubView.h NanquimWheel.h NanquimTabletUi.h NanquimSutImport.h NanquimAnimMeter.h NanquimWindowFit.h NanquimPageLight.h NanquimFileThumb.h NanquimTextPanel.h; do
     printf '#include <QApplication>\n#include "%s"\nint main() { return 0; }\n' "$h" > "$SAIDA/h.cpp"
     # shellcheck disable=SC2086
     $CXX "${COMUM[@]}" -fsyntax-only "$SAIDA/h.cpp" $QT_FLAGS
     echo "   ok  $h"
 done
 
-for t in cena3d estudio3d medidor janelas aliviar miniatura; do
+for t in cena3d estudio3d medidor janelas aliviar miniatura texto; do
     echo "== Compilando testes/$t.cpp"
     # shellcheck disable=SC2086
     $CXX "${COMUM[@]}" "testes/$t.cpp" -o "$SAIDA/$t" $QT_FLAGS
@@ -46,3 +46,5 @@ echo "== Aliviar página"
 "$SAIDA/aliviar"
 echo "== Miniatura de PSD e TIFF"
 "$SAIDA/miniatura"
+echo "== Painel de texto"
+"$SAIDA/texto" 2>/dev/null

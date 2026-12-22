@@ -342,6 +342,7 @@ void placeFocusWidgets(KisMainWindow *mw)
         if (bar->isVisible()) bar->raise();
     }
     placeSelectionBar(mw);
+    placeTextPanel(mw);
 }
 
 bool canvasOnlyActive(KisMainWindow *mw);

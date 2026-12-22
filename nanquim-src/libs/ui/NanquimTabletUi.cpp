@@ -15,6 +15,7 @@
 #include "NanquimAnimMeter.h"
 #include "NanquimWindowFit.h"
 #include "NanquimPageLight.h"
+#include "NanquimTextPanel.h"
 
 #include <QAction>
 #include <QApplication>
@@ -121,6 +122,15 @@
 #include <kis_clone_layer.h>
 #include <KisRegion.h>
 #include <QStorageInfo>
+#include <KoResourcePaths.h>
+#include <KisResourceLocator.h>
+#include <KoColorBackground.h>
+#include <KoFontRegistry.h>
+#include <KoSelectedShapesProxy.h>
+#include <KoSelection.h>
+#include <KoSvgTextPropertyData.h>
+#include <KoSvgTextShape.h>
+#include <QSaveFile>
 #include <KisMimeDatabase.h>
 #include <kis_layer_utils.h>
 #include <kis_processing_applicator.h>
@@ -291,6 +301,8 @@ namespace
 #include "NanquimCommunitySheet.inc.h"
 
 #include "NanquimPageLightSheet.inc.h"
+
+#include "NanquimTextPanel.inc.h"
 
 #include "NanquimStudio.inc.h"
 
@@ -523,6 +535,7 @@ void NanquimTabletUi::install(KisMainWindow *mw)
     }
     // a janela de pincéis existe nos dois modos (no Clássico, abre pelo "+ Pincéis" da coluna)
     buildBrushPanel(mw);
+    buildTextPanel(mw);
     if (s_classic) qApp->installEventFilter(new BrushPanelCloser(mw));   // no Tablet, o PanelCloser cuida
     installGallery(mw);
     buildNanquimMenu(mw);
@@ -833,6 +846,7 @@ void NanquimTabletUi::applyLayout(KisMainWindow *mw, bool canvasMode)
     } else {
         updateSelectionBar(mw, false);
     }
+    updateTextPanel(mw, false);
     setThumbDockVisible(mw, canvasMode);
     // a barra lateral antiga fica guardada (o estúdio tem a coluna dele)
     nav->setVisible(canvasMode && !NANQUIM_ESTUDIO);

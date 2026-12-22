@@ -113,6 +113,7 @@ void applyNanquimTheme(KisMainWindow *mw)
     if (QWidget *wheel = mw->findChild<QWidget*>(QStringLiteral("nanquimWheel"))) {
         wheel->update();
     }
+    refreshTextTheme();
     styleClassicDocks(mw, true);
 }
 

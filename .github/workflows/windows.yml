@@ -91,7 +91,7 @@ jobs:
           git config user.name "Nanquim CI"
           git config user.email "ci@nanquim.invalid"
 
-          # No Windows aplicamos os patches multiplataforma (0002, 0003, 0005, 0006, 0007, 0008).
+          # No Windows aplicamos os patches multiplataforma (0002, 0003, 0005 a 0009).
           # 0001 (enxugar APK Android) e 0004 (AndroidManifest/Java) são exclusivos do Android.
           for p in \
             "$GITHUB_WORKSPACE/nanquim/patches/0002-Nanquim-desempenho-abertura-e-liquidificar.patch" \
@@ -99,7 +99,8 @@ jobs:
             "$GITHUB_WORKSPACE/nanquim/patches/0005-Nanquim-salvar-sem-imagem-achatada.patch" \
             "$GITHUB_WORKSPACE/nanquim/patches/0006-Nanquim-pinceis-de-efeito.patch" \
             "$GITHUB_WORKSPACE/nanquim/patches/0007-Nanquim-abertura-com-faixa.patch" \
-            "$GITHUB_WORKSPACE/nanquim/patches/0008-Nanquim-pc-estavel.patch"; do
+            "$GITHUB_WORKSPACE/nanquim/patches/0008-Nanquim-pc-estavel.patch" \
+            "$GITHUB_WORKSPACE/nanquim/patches/0009-Nanquim-fontes-na-hora.patch"; do
             if [ -f "$p" ]; then
               echo "## Aplicando $(basename "$p")"
               git am --3way "$p"
