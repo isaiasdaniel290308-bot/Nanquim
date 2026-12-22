@@ -742,7 +742,7 @@ void showMemoryWarning(KisMainWindow *mw, KisView *view)
     root->addLayout(sheetHeader(d, i18n("Cuidado com a memória"),
                                 i18n("Esta página usa cerca de %1 GB", QString::number(bytes / (1024.0 * 1024 * 1024), 'f', 1))));
     root->addWidget(nqLabel(i18n("O tablet pode fechar o Nanquim ao transformar ou liquidificar uma página deste tamanho. "
-                                 "Juntar camadas que já estão prontas, ou reduzir a página para 600 dpi, deixa tudo mais leve."),
+                                 "Aliviar a página tira o que pesa sem mudar o desenho. Juntar camadas prontas ou reduzir para 600 dpi também ajuda."),
                             "nqBody", d, true));
     QProgressBar *bar = new QProgressBar(d);
     bar->setRange(0, 100);
@@ -755,12 +755,18 @@ void showMemoryWarning(KisMainWindow *mw, KisView *view)
     QHBoxLayout *actions = new QHBoxLayout();
     actions->setSpacing(8);
     QPushButton *reduce = nqButton(i18n("Reduzir a página…"), d);
-    QPushButton *ok = nqButton(i18n("Entendi"), d, "nqPrimary");
+    QPushButton *light = nqButton(i18n("Aliviar página"), d, "nqPrimary");
+    QPushButton *ok = nqButton(i18n("Agora não"), d);
     actions->addWidget(reduce);
     actions->addStretch(1);
     actions->addWidget(ok);
+    actions->addWidget(light);
     root->addLayout(actions);
     QObject::connect(ok, &QPushButton::clicked, d, &QDialog::accept);
+    QObject::connect(light, &QPushButton::clicked, d, [mw, d]() {
+        d->accept();
+        showPageLightSheet(mw);
+    });
     QObject::connect(reduce, &QPushButton::clicked, d, [mw, d]() {
         d->accept();
         if (QAction *a = act(mw, "imagesize")) a->trigger();
@@ -832,6 +838,17 @@ void showMemoryManagerSheet(KisMainWindow *mw)
              "Faça isso antes de usar Transformar ou Liquidificar em páginas grandes."),
         "nqSmall", d, true));
 
+    {
+        QPushButton *light = nqButton(i18n("Aliviar página…"), d, "nqPrimary");
+        QPointer<KisMainWindow> mwL(mw);
+        QObject::connect(light, &QPushButton::clicked, d, [mwL, d]() {
+            d->accept();
+            if (mwL) showPageLightSheet(mwL);
+        });
+        root->addWidget(light);
+        root->addWidget(nqLabel(i18n("Mostra o peso de cada camada e tira o que não aparece, sem mudar a imagem final."), "nqSmall", d, true));
+    }
+
     // teto de RAM do Krita antes de usar o disco como memória: mais alto = menos troca com o
     // disco (mais rápido), porém mais perto do limite em que o Android fecha o aplicativo.
     // Percentuais sobre a RAM total do aparelho (em um tablet de 6 GB: ~1,8 / 2,3 / 2,7 GiB).
@@ -866,7 +883,7 @@ void showMemoryManagerSheet(KisMainWindow *mw)
 
     QHBoxLayout *actions = new QHBoxLayout();
     actions->setSpacing(8);
-    QPushButton *clearUndo = nqButton(i18n("Limpar Desfazer (%1)", fmtBytes(st.historicalMemorySize)), d, "nqPrimary");
+    QPushButton *clearUndo = nqButton(i18n("Limpar Desfazer (%1)", fmtBytes(st.historicalMemorySize)), d);
     clearUndo->setEnabled(undoSteps > 0 || st.historicalMemorySize > 0);
     QPushButton *saveNow = nqButton(i18n("Salvar agora"), d);
     QPushButton *closeBtn = nqButton(i18n("Fechar"), d);

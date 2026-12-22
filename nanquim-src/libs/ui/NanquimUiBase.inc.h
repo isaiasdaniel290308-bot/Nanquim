@@ -458,6 +458,7 @@ void refreshFocusBarInfo(KisMainWindow *mw);
 void placeFocusWidgets(KisMainWindow *mw);
 void setKritaChromeHidden(KisMainWindow *mw, bool hidden);
 void showMemoryManagerSheet(KisMainWindow *mw);
+void showPageLightSheet(KisMainWindow *mw);
 void showLayersGuideSheet(KisMainWindow *mw);
 void showFocusBarAnimated(KisMainWindow *mw, bool visible, bool animate);
 void focusBarOpenPage(KisMainWindow *mw, const QString &path);

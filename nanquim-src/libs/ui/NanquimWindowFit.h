@@ -167,8 +167,11 @@ inline bool makeScrollable(QDialog *d)
             const int stretch = box->stretch(first);
             QLayoutItem *item = box->takeAt(first);
             if (QWidget *w = item->widget()) {
-                inner->addWidget(w, stretch, item->alignment());
+                // apaga o item antigo antes: com os dois vivos, o Qt não avisa o novo quando o
+                // conteúdo muda e a altura antiga fica guardada para sempre
+                const Qt::Alignment align = item->alignment();
                 delete item;
+                inner->addWidget(w, stretch, align);
             } else if (QLayout *l = item->layout()) {
                 const Qt::Alignment align = l->alignment();
                 inner->addLayout(l, stretch);
@@ -229,6 +232,26 @@ inline void fitDialog(QDialog *d, const QWidget *mainWindow)
     if (fit.size() != now.size()) d->resize(fit.size());
     if (d->pos() != fit.topLeft()) d->move(fit.topLeft());
     d->setProperty("nanquimFitting", false);
+}
+
+// Folha que troca de conteúdo depois de aberta: volta à altura do conteúdo novo, no meio
+// da área. O adjustSize() do Qt não serve: com rolagem ele encolhe tudo para uns 400 px.
+inline void resizeToContent(QDialog *d, const QWidget *mainWindow)
+{
+    if (!isManaged(d) || !d->layout()) return;
+    d->layout()->activate();
+    int need = neededHeight(d);
+    if (QScrollArea *s = d->findChild<QScrollArea *>(QStringLiteral("nanquimFitScroll"))) {
+        // o que a rolagem esconde também conta
+        s->widget()->layout()->activate();
+        need += neededHeight(s->widget()) - s->minimumSizeHint().height();
+    }
+    const QRect area = usableArea(d, mainWindow);
+    if (!area.isValid()) return;
+    const QSize size(d->width(), qBound(d->minimumHeight(), need, qMin(area.height(), d->maximumHeight())));
+    d->resize(size);
+    d->move(area.center() - QPoint(size.width() / 2, size.height() / 2));
+    fitDialog(d, mainWindow);
 }
 
 class Fitter : public QObject

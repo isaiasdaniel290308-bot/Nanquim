@@ -14,6 +14,7 @@
 #include <QLabel>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QTimer>
 #include <QVBoxLayout>
 #include <cstdio>
 #include "NanquimWindowFit.h"
@@ -147,6 +148,45 @@ int main(int argc, char **argv)
         }
         esperar();
         check(dentro(f.d, &mw) && rolagem(f.d) && alcancavel(ultimo, f.d), "conteúdo que cresce com a folha aberta não sai da tela");
+        delete f.d;
+    }
+    {
+        // folha que troca de conteúdo como o Aliviar página: pouco -> muito -> pouco,
+        // com textos que quebram linha e sem dar tempo de os avisos do Qt chegarem
+        Folha f = folha(&mw, 0);
+        QWidget *vaga = new QWidget(f.d);
+        QVBoxLayout *vv = new QVBoxLayout(vaga);
+        vv->setContentsMargins(0, 0, 0, 0);
+        f.root->insertWidget(1, vaga, 1);
+        QWidget *conteudo = nullptr;
+        QWidget *ultimo = nullptr;
+        auto trocar = [&](int linhas) {
+            if (conteudo) {
+                vv->removeWidget(conteudo);
+                conteudo->hide();
+                conteudo->deleteLater();
+            }
+            conteudo = new QWidget(vaga);
+            vv->addWidget(conteudo);
+            QVBoxLayout *v = new QVBoxLayout(conteudo);
+            for (int i = 0; i < linhas; ++i) {
+                QLabel *l = new QLabel(QStringLiteral("Camada %1, com um texto comprido o bastante para quebrar em mais de uma linha na folha").arg(i), conteudo);
+                l->setWordWrap(true);
+                v->addWidget(ultimo = l);
+            }
+            conteudo->show();
+            QTimer::singleShot(0, f.d, [&f, &mw]() { NanquimWindowFit::resizeToContent(f.d, &mw); });
+            esperar();
+        };
+        trocar(1);
+        f.d->open();
+        esperar();
+        const int baixa = f.d->height();
+        trocar(40);
+        check(f.d->height() == NanquimWindowFit::usableArea(f.d, &mw).height() && alcancavel(ultimo, f.d),
+              "conteúdo novo e longo usa a altura toda da tela");
+        trocar(1);
+        check(qAbs(f.d->height() - baixa) <= 12 && dentro(f.d, &mw), "conteúdo curto de novo: a folha volta a ficar baixa");
         delete f.d;
     }
     {

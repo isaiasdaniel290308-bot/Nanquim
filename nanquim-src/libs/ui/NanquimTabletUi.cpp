@@ -14,6 +14,7 @@
 #include "NanquimModel3d.h"
 #include "NanquimAnimMeter.h"
 #include "NanquimWindowFit.h"
+#include "NanquimPageLight.h"
 
 #include <QAction>
 #include <QApplication>
@@ -117,6 +118,17 @@
 #include <kis_memory_statistics_server.h>
 #include <kundo2stack.h>
 #include <kis_adjustment_layer.h>
+#include <kis_clone_layer.h>
+#include <KisRegion.h>
+#include <KisMimeDatabase.h>
+#include <kis_layer_utils.h>
+#include <kis_processing_applicator.h>
+#include <kis_sequential_iterator.h>
+#include <processing/kis_crop_processing_visitor.h>
+#include <processing/kis_convert_color_space_processing_visitor.h>
+#include <KoColorConversionTransformation.h>
+#include <KoColorModelStandardIds.h>
+#include <QFutureWatcher>
 #include <filter/kis_filter.h>
 #include <filter/kis_filter_registry.h>
 #include <filter/kis_filter_configuration.h>
@@ -276,6 +288,8 @@ namespace
 #include "NanquimWebtoonSheets.inc.h"
 
 #include "NanquimCommunitySheet.inc.h"
+
+#include "NanquimPageLightSheet.inc.h"
 
 #include "NanquimStudio.inc.h"
 

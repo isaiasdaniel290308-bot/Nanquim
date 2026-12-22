@@ -322,7 +322,12 @@ const char *SHEET_STYLE =
     "QSlider::handle:horizontal { width: 24px; height: 24px; margin: -9px 0; border-radius: 13px; background: #f4f1e8; border: 2px solid #2f7568; }"
     "QScrollArea, QScrollArea > QWidget > QWidget { background: transparent; border: none; }"
     "QFrame#nqPanel { background: #2e2d29; border: 1px solid #4a4842; border-radius: 14px; }"
-    "QFrame#nqDivider { background: #4a4842; max-height: 1px; min-height: 1px; border: none; }";
+    "QFrame#nqDivider { background: #4a4842; max-height: 1px; min-height: 1px; border: none; }"
+    // rolagem fina, igual à dos painéis (a regra não pega se citar o QScrollArea)
+    "QDialog#nanquimSheet QScrollBar:vertical { background: transparent; width: 14px; margin: 2px 0 2px 8px; }"
+    "QDialog#nanquimSheet QScrollBar::handle:vertical { background: #5a574f; border-radius: 3px; min-height: 30px; }"
+    "QDialog#nanquimSheet QScrollBar::add-line, QDialog#nanquimSheet QScrollBar::sub-line,"
+    "QDialog#nanquimSheet QScrollBar::add-page, QDialog#nanquimSheet QScrollBar::sub-page { background: none; border: none; width: 0; height: 0; }";
 
 QDialog *makeSheet(KisMainWindow *mw, int width, int height = 0)
 {
