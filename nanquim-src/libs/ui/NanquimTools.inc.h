@@ -163,7 +163,7 @@ void placeFlyout(KisMainWindow *mw, QFrame *flyout)
         y = qMax(y, t.y() + toggle->height() + 8);
     }
     const int hh = qMin(h, origin.y() + central->height() - margin - y);
-    flyout->setGeometry(x, y, w, hh);
+    flyout->setGeometry(NanquimWindowFit::fitRect(QRect(x, y, w, hh), NanquimWindowFit::usableInside(mw, 8)));
 }
 
 void setFlyoutVisible(KisMainWindow *mw, bool visible)
@@ -357,7 +357,8 @@ protected:
             // janelas de pincéis/editor: o Krita acerta a posição ao mostrar, então a
             // animação parte da posição final, lida logo depois (antes do primeiro desenho)
             QPointer<QWidget> guard(w);
-            QTimer::singleShot(0, w, [guard]() {
+            QPointer<QObject> main(parent());
+            QTimer::singleShot(0, w, [guard, main]() {
                 if (!guard || !guard->isVisible()) return;
                 QPoint end = guard->pos();
                 // aberto por "Ajustes do pincel": fica embaixo da barra, encostado à direita
@@ -366,6 +367,14 @@ protected:
                     qApp->setProperty("nanquimEditorAnchor", QVariant());
                     const QPoint a = anchor.toPoint();
                     end = QPoint(qMax(8, a.x() - guard->width()), a.y());
+                    guard->move(end);
+                }
+                // nunca abre com parte fora da tela (perto da borda, o Krita deixava passar)
+                const QRect area = NanquimWindowFit::usableArea(guard, qobject_cast<QWidget*>(main.data()));
+                const QRect fit = NanquimWindowFit::fitRect(QRect(end, guard->size()), area);
+                if (fit.size() != guard->size()) guard->resize(fit.size());
+                if (fit.topLeft() != end) {
+                    end = fit.topLeft();
                     guard->move(end);
                 }
                 if (reducedMotionEnabled()) {

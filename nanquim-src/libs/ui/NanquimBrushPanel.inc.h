@@ -497,7 +497,7 @@ void placeBrushPanel(KisMainWindow *mw, QFrame *panel)
             const int h = qMin(620, mw->height() - y - 16);
             const int x = railOnRight() ? qMax(12, r.left())
                                         : qBound(12, r.right() - w + 1, mw->width() - 12 - w);
-            panel->setGeometry(x, y, w, qMax(260, h));
+            panel->setGeometry(NanquimWindowFit::fitRect(QRect(x, y, w, qMax(260, h)), NanquimWindowFit::usableInside(mw)));
             return;
         }
     }
@@ -509,7 +509,7 @@ void placeBrushPanel(KisMainWindow *mw, QFrame *panel)
             const int w = qMin(440, mw->width() - r.width() - 48);
             const int h = qMax(qMin(420, mw->height() - r.top() - 12), r.height());
             const int x = railOnRight() ? r.left() - 12 - w : r.right() + 13;
-            panel->setGeometry(x, r.top(), w, qMin(h, mw->height() - r.top() - 12));
+            panel->setGeometry(NanquimWindowFit::fitRect(QRect(x, r.top(), w, h), NanquimWindowFit::usableInside(mw)));
             return;
         }
     }
@@ -521,7 +521,7 @@ void placeBrushPanel(KisMainWindow *mw, QFrame *panel)
         const int h = qMin(640, mw->height() - topBottom - 24);
         const QRect a(button->mapTo(mw, QPoint(0, 0)), button->size());
         const int x = qBound(12, a.center().x() - w / 2, mw->width() - 12 - w);
-        panel->setGeometry(x, topBottom + 8, w, h);
+        panel->setGeometry(NanquimWindowFit::fitRect(QRect(x, topBottom + 8, w, h), NanquimWindowFit::usableInside(mw, 8)));
         return;
     }
     const int topBottom = top ? top->mapTo(mw, QPoint(0, top->height())).y()
@@ -541,7 +541,7 @@ void placeBrushPanel(KisMainWindow *mw, QFrame *panel)
         QWidget *central = mw->centralWidget();
         x = (central ? central->mapTo(mw, QPoint(0, 0)).x() : 0) + 14;
     }
-    panel->setGeometry(x, topBottom + 8, w, h);
+    panel->setGeometry(NanquimWindowFit::fitRect(QRect(x, topBottom + 8, w, h), NanquimWindowFit::usableInside(mw, 8)));
 }
 
 void buildBrushPanel(KisMainWindow *mw)

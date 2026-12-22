@@ -181,7 +181,7 @@ void placePanelHost(KisMainWindow *mw)
         const int w = qMin(qMax(300, panelWidthFor(mw)), area.width() - 2 * margin);
         const int h = qMax(300, bottomY - topY + 1);
         const int x = area.right() - 8 - w + 1;
-        host->setGeometry(x, topY, w, h);
+        host->setGeometry(NanquimWindowFit::fitRect(QRect(x, topY, w, h), NanquimWindowFit::usableInside(mw, 8)));
         host->raise();
         return;
     }
@@ -224,7 +224,7 @@ void placePanelHost(KisMainWindow *mw)
         }
         x = qBound(area.left() + margin, x, area.right() - margin - w + 1);
         y = qBound(area.top() + 8, y, area.bottom() - margin - h + 1);
-        host->setGeometry(x, y, w, h);
+        host->setGeometry(NanquimWindowFit::fitRect(QRect(x, y, w, h), NanquimWindowFit::usableInside(mw, 8)));
     } else if (isPopoverDock(dw)) {
         // popover de cor ao lado da cor atual, do lado de dentro da página
         const int w = 280;
@@ -238,13 +238,13 @@ void placePanelHost(KisMainWindow *mw)
                 bottom = s.bottom();
             }
         }
-        host->setGeometry(x, qMax(area.top() + margin, bottom - h + 1), w, h);
+        host->setGeometry(NanquimWindowFit::fitRect(QRect(x, qMax(area.top() + margin, bottom - h + 1), w, h), NanquimWindowFit::usableInside(mw, 8)));
     } else {
         const QSize want = popupContentSize(dw);
         const int w = qMin(qMax(panelWidthFor(mw), want.width()), area.width() - 2 * margin);
         const int h = qMin(qMax(360, want.height()), area.height() - 2 * margin);
         const int x = railOnRight() ? area.left() + margin : area.right() - margin - w + 1;
-        host->setGeometry(x, area.top() + margin, w, h);
+        host->setGeometry(NanquimWindowFit::fitRect(QRect(x, area.top() + margin, w, h), NanquimWindowFit::usableInside(mw, 8)));
     }
     host->raise();
 }

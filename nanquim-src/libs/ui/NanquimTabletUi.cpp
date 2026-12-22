@@ -13,6 +13,7 @@
 #include "NanquimActionRuler.h"
 #include "NanquimModel3d.h"
 #include "NanquimAnimMeter.h"
+#include "NanquimWindowFit.h"
 
 #include <QAction>
 #include <QApplication>
@@ -491,6 +492,9 @@ void NanquimTabletUi::install(KisMainWindow *mw)
     installGallery(mw);
     buildNanquimMenu(mw);
     qApp->installEventFilter(new PopupAnimator(mw));
+    // antes do MessageStyler: o último filtro instalado roda primeiro, e o encaixe na
+    // tela tem de medir a janela já com o estilo aplicado
+    qApp->installEventFilter(new NanquimWindowFit::Fitter(mw));
     qApp->installEventFilter(new MessageStyler(mw));
 #ifdef Q_OS_ANDROID
     // perguntas e avisos desenhados pelo Qt, com o estilo do Nanquim; os seletores

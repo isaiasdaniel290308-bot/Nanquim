@@ -2408,7 +2408,7 @@ public:
     explicit Model3dViewport(QWidget *parent = nullptr)
         : QOpenGLWidget(parent)
     {
-        setMinimumSize(460, 380);
+        setMinimumSize(460, 240);   // tela baixa: a vista 3D encolhe, os botões não somem
         setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
         setAttribute(Qt::WA_AcceptTouchEvents, true);
         setFocusPolicy(Qt::StrongFocus);
