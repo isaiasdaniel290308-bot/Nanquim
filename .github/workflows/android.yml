@@ -76,17 +76,8 @@ jobs:
             echo "::error::KRITA_REF está vazio"
             exit 1
           fi
-          # o espelho do GitHub não tem a linha 5.3; baixar direto do servidor oficial do KDE
-          for attempt in 1 2; do
-            if git clone --filter=blob:none https://invent.kde.org/graphics/krita.git krita; then
-              break
-            fi
-            [ "$attempt" = 2 ] && exit 1
-            rm -rf krita
-            sleep 10
-          done
+          nanquim/scripts/clonar.sh krita krita "$REF"
           cd krita
-          git checkout "$REF"
           echo "KRITA_BASE=$(git rev-parse --short HEAD)" >> "$GITHUB_ENV"
           git config user.name "Nanquim CI"
           git config user.email "ci@nanquim.invalid"
@@ -239,8 +230,8 @@ jobs:
         shell: bash
         working-directory: krita
         run: |
-          git clone https://invent.kde.org/packaging/krita-deps-management.git -b master --depth=1
-          git clone https://invent.kde.org/packaging/krita-ci-utilities.git krita-deps-management/ci-utilities --depth=1
+          ../nanquim/scripts/clonar.sh espera https://invent.kde.org/packaging/krita-deps-management.git krita-deps-management
+          ../nanquim/scripts/clonar.sh espera https://invent.kde.org/packaging/krita-ci-utilities.git krita-deps-management/ci-utilities
 
           python3 -m venv venv --upgrade-deps
           . venv/bin/activate

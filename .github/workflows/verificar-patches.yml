@@ -53,12 +53,8 @@ jobs:
           else
             REF="${{ inputs.base_comparacao || 'v6.0.5.1' }}"
           fi
-          git clone --filter=blob:none https://invent.kde.org/graphics/krita.git krita
+          nanquim/scripts/clonar.sh krita krita "$REF"
           cd krita
-          if ! git checkout -q "$REF" 2>/dev/null && ! git checkout -q "origin/$REF" 2>/dev/null; then
-            echo "::error::Não achei '$REF' no repositório oficial do Krita (invent.kde.org)."
-            exit 1
-          fi
           echo "BASE_REF=$REF" >> "$GITHUB_ENV"
           echo "BASE_DESC=$(git log -1 --format='%h %s (%ad)' --date=short)" >> "$GITHUB_ENV"
           git log -1 --format='Base: %h %s (%ad)' --date=short

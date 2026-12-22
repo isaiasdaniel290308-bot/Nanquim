@@ -83,16 +83,8 @@ jobs:
             echo "::error::KRITA_REF está vazio"
             exit 1
           fi
-          for attempt in 1 2; do
-            if git clone --filter=blob:none https://invent.kde.org/graphics/krita.git /c/k; then
-              break
-            fi
-            [ "$attempt" = 2 ] && exit 1
-            rm -rf /c/k
-            sleep 10
-          done
+          nanquim/scripts/clonar.sh krita /c/k "$REF"
           cd /c/k
-          git checkout "$REF"
           BASE_SHA=$(git rev-parse --short HEAD)
           echo "KRITA_BASE=$BASE_SHA" >> "$GITHUB_ENV"
           echo "CI_COMMIT_SHORT_SHA=$BASE_SHA" >> "$GITHUB_ENV"
@@ -160,8 +152,13 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           git config --global --add safe.directory C:/k
-          git clone https://invent.kde.org/packaging/krita-deps-management.git -b master --depth=1
-          git clone https://invent.kde.org/packaging/krita-ci-utilities.git krita-deps-management/ci-utilities --depth=1
+          # bash do Git: só "bash" no Windows do GitHub pode abrir o do WSL
+          $bash = "C:\Program Files\Git\bin\bash.exe"
+          $clonar = "$env:GITHUB_WORKSPACE/nanquim/scripts/clonar.sh".Replace("\", "/")
+          & $bash $clonar espera https://invent.kde.org/packaging/krita-deps-management.git krita-deps-management
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $bash $clonar espera https://invent.kde.org/packaging/krita-ci-utilities.git krita-deps-management/ci-utilities
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Add-Content -Path $env:GITHUB_ENV -Value "KDECI_REPO_METADATA_PATH=C:\k\krita-deps-management\repo-metadata"
 
           python -m venv venv
