@@ -624,9 +624,22 @@ public:
 protected:
     bool eventFilter(QObject *obj, QEvent *e) override
     {
-        if (e->type() != QEvent::Polish && e->type() != QEvent::Show) return false;
+        if (e->type() != QEvent::Polish && e->type() != QEvent::Show && e->type() != QEvent::StyleChange) return false;
         QWidget *w = qobject_cast<QWidget*>(obj);
         if (!w) return false;
+        // Dica fosca, sem a borda branca dura. O estilo vai só na dica: posto no aplicativo
+        // inteiro, o Qt repassava por todas as janelas a cada troca de tema e fechava o
+        // Nanquim quando uma delas se refazia no meio (kritacrash.log de 19/12). O Qt apaga
+        // o estilo da dica ao mudar de botão, por isso o StyleChange.
+        if (e->type() != QEvent::Polish && w->inherits("QTipLabel")) {
+            const QString qss = NanquimTheme::tooltipStyle();
+            if (w->styleSheet() != qss) {
+                w->setStyleSheet(qss);
+                w->resize(w->sizeHint());
+            }
+            return false;
+        }
+        if (e->type() == QEvent::StyleChange) return false;
         // Esconde o banner cru do Krita com caminho /storage/emulated/0/... durante autosave
         // (a barra do topo do Nanquim já mostra "Salvando, pode continuar desenhando").
         if (e->type() == QEvent::Show && !isClassicMode() && w->inherits("KisFloatingMessage")) {

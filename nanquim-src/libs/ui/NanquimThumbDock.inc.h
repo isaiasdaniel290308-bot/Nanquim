@@ -558,7 +558,9 @@ void applyDeskColor(KisMainWindow *mw)
 {
     KisConfig cfg(false);
     const QColor now = cfg.canvasBorderColor();
-    const QColor known[] = {QColor(43, 43, 49), QColor(36, 35, 31), QColor(0x0e, 0x0e, 0x0e), QColor(0x1b, 0x1a, 0x17)};
+    // (128, 128, 128) é o cinza padrão do Krita, que ficava gravado no PC
+    const QColor known[] = {QColor(128, 128, 128), QColor(43, 43, 49), QColor(36, 35, 31), QColor(0x0e, 0x0e, 0x0e), QColor(0x1b, 0x1a, 0x17),
+                            QColor(0x13, 0x12, 0x10), QColor(0x11, 0x13, 0x16)};
     bool isDefault = false;
     for (const QColor &k : known) {
         if (now == k) isDefault = true;

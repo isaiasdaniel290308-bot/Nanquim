@@ -6,7 +6,7 @@ Guia para qualquer pessoa ou IA que for mexer no código do Nanquim nesta arquit
 
 - **`KRITA_REF`**: commit estável do Krita no servidor oficial (`https://invent.kde.org/graphics/krita.git`). Hoje: `1706bc8e0469b330017001fe9ddf89ddbfe15950` (Krita 5.3.5 final).
 - **`nanquim-src/`**: arquivos 100% próprios do Nanquim (espelhando o caminho dentro do Krita).
-  - C++: `libs/ui/NanquimTabletUi.cpp`, `NanquimTabletUi.h`, `NanquimSutImport.cpp`, `NanquimSutImport.h`, `NanquimWheel.h`, `libs/global/NanquimStepTimer.h`, além dos cabeçalhos das peças grandes (`NanquimScene3d.h`, `NanquimModel3d.h`, `NanquimTheme.h`, `NanquimSubView.h`, `NanquimSlider.h`, `NanquimActionRuler.h`, `NanquimWindowFit.h`, `NanquimPageLight.h`).
+  - C++: `libs/ui/NanquimTabletUi.cpp`, `NanquimTabletUi.h`, `NanquimSutImport.cpp`, `NanquimSutImport.h`, `NanquimWheel.h`, `libs/global/NanquimStepTimer.h`, além dos cabeçalhos das peças grandes (`NanquimScene3d.h`, `NanquimModel3d.h`, `NanquimTheme.h`, `NanquimSubView.h`, `NanquimSlider.h`, `NanquimActionRuler.h`, `NanquimWindowFit.h`, `NanquimPageLight.h`, `NanquimFileThumb.h`).
   - **A interface de tablet fica dividida por área em arquivos `.inc.h`** (`NanquimGallery.inc.h`, `NanquimBrushes.inc.h`, `NanquimFocusMode.inc.h`, `NanquimStudio.inc.h`...). O `NanquimTabletUi.cpp` só os inclui, na ordem, dentro do namespace anônimo, e guarda `install()` e `applyLayout()`. Para mexer numa área, edite o `.inc.h` dela. Um `.inc.h` novo entra com uma linha `#include` no `.cpp`, no ponto em que as declarações de que ele depende já existem, sem mexer em `patches/` nem no CMake. O mapa de funções por arquivo está em `docs/MAPA-codigo-nanquim.txt`.
   - Android/Java e recursos: `packaging/android/apk/...`, `krita/pics/nanquim/...`, `krita/data/themes/Nanquim.colors`, `krita/data/splash/...`.
   - **Edite esses arquivos diretamente em `nanquim-src/`** — sem gerar `.patch`!
@@ -15,6 +15,7 @@ Guia para qualquer pessoa ou IA que for mexer no código do Nanquim nesta arquit
   2. `0002-Nanquim-desempenho-abertura-e-liquidificar.patch` — otimizações de abertura, memória, PNG e liquidificar multithread.
   3. `0003-Nanquim-ganchos-interface-tablet.patch` — ganchos no Krita para carregar a UI do Nanquim, tema, fontes, ícones e importação.
   4. `0004-Nanquim-identidade-e-abertura-android.patch` — nome, ícone, splash nativa, intents de importação e `versionCode` monotônico.
+  5. `0008-Nanquim-pc-estavel.patch` — ícone dos Recentes sem abrir PSD/TIFF inteiro e salvamento automático que se espaça em páginas enormes. (O 0005 a 0007 cuidam de salvar, pincéis de efeito e abertura com faixa. Patch novo que vale no PC precisa entrar também na lista de `windows.yml`.)
 
 ## Como alterar arquivos próprios do Nanquim (`nanquim-src/`)
 

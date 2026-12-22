@@ -1,0 +1,94 @@
+From 5fbcc80c7c2a3e961f47fc2e54a35f778b847147 Mon Sep 17 00:00:00 2001
+From: Nanquim <ci@nanquim.invalid>
+Date: Tue, 22 Dec 2026 21:59:24 +0000
+Subject: [PATCH] =?UTF-8?q?Nanquim:=20PC=20est=C3=A1vel=20(miniatura=20sem?=
+ =?UTF-8?q?=20abrir=20o=20arquivo=20inteiro,=20salvamento=20autom=C3=A1tic?=
+ =?UTF-8?q?o=20que=20n=C3=A3o=20atropela=20o=20desenho)?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ libs/ui/KisDocument.cpp              | 11 +++++++++++
+ libs/ui/utils/KisFileIconCreator.cpp | 15 +++++++++++++++
+ 2 files changed, 26 insertions(+)
+
+diff --git a/libs/ui/KisDocument.cpp b/libs/ui/KisDocument.cpp
+index 4569317..137e6f4 100644
+--- a/libs/ui/KisDocument.cpp
++++ b/libs/ui/KisDocument.cpp
+@@ -69,6 +69,7 @@
+ #include <QSize>
+ #include <QStringList>
+ #include <QtGlobal>
++#include <QElapsedTimer>
+ #include <QTimer>
+ #include <QWidget>
+ #include <QFuture>
+@@ -354,6 +355,7 @@ public:
+     QString lastWarningMessage;
+ 
+     int autoSaveDelay = 300; // in seconds, 0 to disable.
++    QElapsedTimer autoSaveClock;
+     bool modifiedAfterAutosave = false;
+     bool isAutosaving = false;
+     bool disregardAutosaveFailure = false;
+@@ -1537,6 +1539,7 @@ void KisDocument::slotAutoSaveImpl(std::unique_ptr<KisDocument> &&optionalCloned
+     Q_EMIT statusBarMessage(i18n("Autosaving... %1", autoSaveFileName), successMessageTimeout);
+ 
+     KisUsageLogger::log(QString("Autosaving: %1").arg(autoSaveFileName));
++    d->autoSaveClock.start();   // Nanquim: ver slotCompleteAutoSaving()
+ 
+     const bool hadClonedDocument = bool(optionalClonedDocument);
+     KritaUtils::BackgroudSavingStartResult result = KritaUtils::BackgroudSavingStartResult::Failure;
+@@ -1698,6 +1701,14 @@ void KisDocument::slotCompleteAutoSaving(const KritaUtils::ExportFileJob &job, K
+         KisConfig cfg(true);
+         d->autoSaveDelay = cfg.autoSaveInterval();
+ 
++        // Nanquim: numa página de vários GB o salvamento automático leva mais de dois minutos
++        // e deixa o desenho pesado. Ele passa a ocupar no máximo 1/6 do tempo, sem nunca
++        // ficar mais de 15 minutos sem salvar.
++        if (d->autoSaveDelay > 0 && d->autoSaveClock.isValid()) {
++            const int tookSeconds = int(d->autoSaveClock.elapsed() / 1000);
++            d->autoSaveDelay = qMax(d->autoSaveDelay, qMin(tookSeconds * 6, 900));
++        }
++
+         if (!d->modifiedWhileSaving) {
+             d->autoSaveTimer->stop(); // until the next change
+             d->autoSaveFailureCount = 0;
+diff --git a/libs/ui/utils/KisFileIconCreator.cpp b/libs/ui/utils/KisFileIconCreator.cpp
+index 13d56e5..7fa5f90 100644
+--- a/libs/ui/utils/KisFileIconCreator.cpp
++++ b/libs/ui/utils/KisFileIconCreator.cpp
+@@ -5,6 +5,7 @@
+  */
+ 
+ #include "KisFileIconCreator.h"
++#include "NanquimFileThumb.h"
+ 
+ #include <QFileInfo>
+ #include <QApplication>
+@@ -89,6 +90,20 @@ bool KisFileIconCreator::createFileIcon(QString path, QIcon &icon, qreal deviceP
+     QFileInfo fi(path);
+     if (fi.exists()) {
+         QString mimeType = KisMimeDatabase::mimeTypeForFile(path);
++
++        // Nanquim: PSD e TIFF do Photoshop já trazem uma miniatura. Sem ela, um arquivo
++        // grande fica com o ícone comum: abrir a página inteira só para o ícone levava
++        // minutos e gigabytes de RAM, e segurava o fechamento do aplicativo.
++        if (mimeType == "image/tiff" || mimeType == "image/x-tiff"
++               || mimeType == "image/vnd.adobe.photoshop" || mimeType == "image/jxl") {
++            const QImage embedded = NanquimFileThumb::embedded(path);
++            if (!embedded.isNull()) {
++                icon = createIcon(embedded, iconSize);
++                return true;
++            }
++            if (!NanquimFileThumb::mayLoadWhole(fi.size())) return false;
++        }
++
+         if (mimeType == KisDocument::nativeFormatMimeType()
+                || mimeType == "application/x-krita-archive"
+                || mimeType == "image/openraster") {
+-- 
+2.43.0
+

@@ -120,6 +120,7 @@
 #include <kis_adjustment_layer.h>
 #include <kis_clone_layer.h>
 #include <KisRegion.h>
+#include <QStorageInfo>
 #include <KisMimeDatabase.h>
 #include <kis_layer_utils.h>
 #include <kis_processing_applicator.h>
@@ -413,6 +414,26 @@ void NanquimTabletUi::install(KisMainWindow *mw)
             general.writeEntry("useLodMode", true);
             general.writeEntry("useWin8PointerInput", true);
             nq.writeEntry("winPerfDefaultsV2", true);
+            KSharedConfig::openConfig()->sync();
+        }
+        // 65% num PC de 8 GB (5,1 GiB só de imagem) não deixava RAM para o Windows: ele
+        // passava a usar o disco para tudo e o PC inteiro travava. O Krita guarda no próprio
+        // arquivo de troca o que passar do teto, e só a parte da página que não está em uso.
+        // Troca apenas quem ainda está no valor automático antigo.
+        if (!nq.readEntry("winMemoryV3", false)) {
+            KisImageConfig icfg(false);
+            if (qAbs(icfg.memoryHardLimitPercent() - 65.0) < 0.5) {
+                const int ram = KisImageConfig::totalRAM();   // MiB
+                const qreal hard = ram <= 9000 ? 40.0 : (ram <= 17000 ? 55.0 : 65.0);
+                icfg.setMemoryHardLimitPercent(hard);
+                icfg.setMemorySoftLimitPercent(hard * 0.78);
+                // com menos RAM, a troca precisa caber a página inteira
+                const QStorageInfo disk(icfg.swapDir());
+                if (disk.isValid() && disk.bytesAvailable() > qint64(40) << 30 && icfg.maxSwapSize() < 16384) {
+                    icfg.setMaxSwapSize(16384);
+                }
+            }
+            nq.writeEntry("winMemoryV3", true);
             KSharedConfig::openConfig()->sync();
         }
     }
