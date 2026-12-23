@@ -7,7 +7,8 @@ cd "$(dirname "$0")/.."
 
 QT_FLAGS="$(pkg-config --cflags --libs Qt5Widgets Qt5Svg Qt5Test)"
 CXX="${CXX:-g++}"
-COMUM=(-std=c++17 -fPIC -O2 -Wall -Wextra -Wno-unused-parameter -Itestes/stub -Inanquim-src/libs/ui)
+# as regras do CMakeLists do Krita (ver testes/checar-krita.sh)
+COMUM=(-std=c++17 -fPIC -DQT_USE_QSTRINGBUILDER -DQT_STRICT_ITERATORS -DQT_NO_URL_CAST_FROM_STRING -O2 -Wall -Wextra -Wno-unused-parameter -Itestes/stub -Inanquim-src/libs/ui)
 SAIDA="$(mktemp -d)"
 trap 'rm -rf "$SAIDA"' EXIT
 export QT_QPA_PLATFORM=offscreen

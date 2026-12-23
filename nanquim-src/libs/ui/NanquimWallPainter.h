@@ -347,7 +347,7 @@ private:
 
         if (e < (st.fast ? 12.0 : 5.0)) { // longe, ou com a câmera girando: só a mancha e o contorno
             fill(rim, rn, o.tone, glass);
-            if (o.kind == OpStrip) strip(o, w * 0.4, rim, rn, e, glass);
+            if (o.kind == OpStrip) strip(o, w * 0.4, rim, rn, e);
             if (st.lines && e >= 2.4) {
                 for (int i = 0; i < rn; ++i) subLines.push_back(QLineF(rim[i].x, rim[i].y, rim[(i + 1) % rn].x, rim[(i + 1) % rn].y));
             }
@@ -378,7 +378,7 @@ private:
             pane(o.u0, o.u1, vb, o.v1, w, rim, rn, ToneCurtain, wallShade);
             line(o.u0, vb, o.u1, vb, w, rim, rn, false);
         }
-        if (o.kind == OpStrip) strip(o, w, rim, rn, e, glass);
+        if (o.kind == OpStrip) strip(o, w, rim, rn, e);
 
         // contorno do fundo do vão (só aparece onde o vão tem fundura na tela)
         if (st.lines && bn >= 3) {
@@ -393,7 +393,7 @@ private:
     }
 
     // Peitoris metálicos entre os andares de uma coluna de janelas
-    void strip(const Opening &o, double w, const P2 *rim, int rn, double e, double glass)
+    void strip(const Opening &o, double w, const P2 *rim, int rn, double e)
     {
         const int rows = qMax<int>(1, o.rows);
         const double fl = (o.v1 - o.v0) / rows;

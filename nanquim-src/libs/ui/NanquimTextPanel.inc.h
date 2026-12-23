@@ -263,9 +263,11 @@ void shareComicFonts()
             ++copied;
             continue;
         }
-        for (const QString &from : {QStringLiteral("assets:/fonts/") + file,
-                                    QCoreApplication::applicationDirPath() + QStringLiteral("/../share/nanquim/fonts/") + file,
-                                    QCoreApplication::applicationDirPath() + QStringLiteral("/fonts/") + file}) {
+        const QStringList places = {QStringLiteral("assets:/fonts/"),
+                                    QCoreApplication::applicationDirPath() + QStringLiteral("/../share/nanquim/fonts/"),
+                                    QCoreApplication::applicationDirPath() + QStringLiteral("/fonts/")};
+        for (const QString &place : places) {
+            const QString from = place + file;
             if (QFile::exists(from) && QFile::copy(from, dest)) {
                 QFile::setPermissions(dest, QFile::ReadOwner | QFile::WriteOwner | QFile::ReadUser | QFile::WriteUser);
                 ++copied;

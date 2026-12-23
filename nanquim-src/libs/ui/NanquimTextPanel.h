@@ -439,7 +439,8 @@ inline QFont previewFont(const QString &family, int px, const QFont &fallback)
     if (it == s_ok.constEnd()) {
         const QFontDatabase db;
         const bool ok = db.families(QFontDatabase::Latin).contains(family) && !db.writingSystems(family).contains(QFontDatabase::Symbol);
-        it = s_ok.insert(family, ok);
+        s_ok.insert(family, ok);
+        it = s_ok.constFind(family);
     }
     QFont f = it.value() ? QFont(family) : fallback;
     f.setPixelSize(px);
