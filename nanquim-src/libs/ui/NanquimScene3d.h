@@ -38,6 +38,10 @@
 #include "NanquimScene3dGeometry.h"
 #include "NanquimCityBuildings.h"
 #include "NanquimWallPainter.h"
+#include "NanquimGroupPainter.h"
+#include "NanquimSceneVehicles.h"
+#include "NanquimSceneStreet.h"
+#include "NanquimSceneInterior.h"
 
 /**
  * Nanquim: Construtor 3D leve de Cenários e Perspectiva para quadrinhos.
@@ -53,440 +57,47 @@
 namespace NanquimScene3d
 {
 inline void buildObjectGeometry(const SceneObject &obj, int idx,
-                                QVector<Face3D> &faces, QVector<Edge3D> &edges)
+                                QVector<Face3D> &faces, QVector<Edge3D> &edges, QVector<SceneGroup> *groups)
 {
-    auto addDetIdx = [&](int faceIdx, const Vec3 &a, const Vec3 &b, bool subtle, bool bright = false) {
-        if (faceIdx >= 0 && faceIdx < faces.size()) {
-            faces[faceIdx].details.push_back({a, b, subtle, bright});
-        }
-        edges.push_back({a, b, idx, subtle});
-    };
+    if (obj.kind == KindBuilding) {
+        buildCityBuilding(obj, idx, faces, edges, groups);
+        return;
+    }
 
     if (obj.kind == KindBox) {
-        const bool isSidewalk = (obj.h <= 0.28 && (obj.w >= 1.8 || obj.d >= 1.8));
-        const int fb = appendBoxGeometry(obj, idx, 0.0, 0.0, 0.0, obj.w, obj.h, obj.d,
-                                         faces, edges, isSidewalk ? ToneSidewalk : ToneNeutral);
-        if (isSidewalk) {
-            const double hx = obj.w * 0.5;
-            const double hz = obj.d * 0.5;
-            const double ty = obj.h + 0.004;
-            const int nz = qBound(1, qRound(obj.d / 1.8), 18);
-            for (int i = 1; i < nz; ++i) {
-                const double zz = -hz + (obj.d * i) / nz;
-                addDetIdx(fb + 4, localToWorld(obj, -hx, ty, zz), localToWorld(obj, hx, ty, zz), true);
-            }
-            if (obj.w >= 2.6) {
-                addDetIdx(fb + 4, localToWorld(obj, 0.0, ty, -hz), localToWorld(obj, 0.0, ty, hz), true);
-            }
-        }
+        SceneInterior(obj, idx, faces, edges, groups).block();
         return;
     }
-
     if (obj.kind == KindWallOpen) {
-        const int baseFace = appendBoxGeometry(obj, idx, 0.0, 0.0, 0.0, obj.w, obj.h, obj.d, faces, edges, ToneLimestone);
-        // variant: 0=Porta+Janela, 1=Só porta, 2=Só janela, 3=Vitrine
-        const int v = qBound(0, obj.variant, 3);
-        const double zs[2] = {obj.d * 0.5 + 0.004, -obj.d * 0.5 - 0.004};
-        for (int side = 0; side < 2; ++side) {
-            const double zz = zs[side];
-            Face3D &face = faces[baseFace + side];
-
-            if (v == 0 || v == 1) {
-                const double dw = qMin(obj.w * (v == 1 ? 0.42 : 0.34), 1.05);
-                const double dh = qMin(obj.h * 0.82, 2.12);
-                const double dx = (v == 1) ? 0.0 : -obj.w * 0.22;
-                const Vec3 d0 = localToWorld(obj, dx - dw * 0.5, 0.0, zz);
-                const Vec3 d1 = localToWorld(obj, dx - dw * 0.5, dh,  zz);
-                const Vec3 d2 = localToWorld(obj, dx + dw * 0.5, dh,  zz);
-                const Vec3 d3 = localToWorld(obj, dx + dw * 0.5, 0.0, zz);
-                addDetailLine(obj, idx, face, d0, d1, false, edges);
-                addDetailLine(obj, idx, face, d1, d2, false, edges);
-                addDetailLine(obj, idx, face, d2, d3, false, edges);
-                addDetailLine(obj, idx, face,
-                              localToWorld(obj, dx - dw * 0.5, dh * 0.84, zz),
-                              localToWorld(obj, dx + dw * 0.5, dh * 0.84, zz), true, edges);
-            }
-
-            if ((v == 0 && obj.w >= 2.2) || v == 2) {
-                const double ww = (v == 2) ? qMin(obj.w * 0.62, 2.20) : qMin(obj.w * 0.34, 1.35);
-                const double wh = qMin(obj.h * 0.44, 1.25);
-                const double wy = qMin(obj.h - wh - 0.2, 0.95);
-                const double wx = (v == 2) ? 0.0 : obj.w * 0.22;
-                const Vec3 w0 = localToWorld(obj, wx - ww * 0.5, wy,      zz);
-                const Vec3 w1 = localToWorld(obj, wx + ww * 0.5, wy,      zz);
-                const Vec3 w2 = localToWorld(obj, wx + ww * 0.5, wy + wh, zz);
-                const Vec3 w3 = localToWorld(obj, wx - ww * 0.5, wy + wh, zz);
-                const Vec3 mv0 = localToWorld(obj, wx, wy, zz);
-                const Vec3 mv1 = localToWorld(obj, wx, wy + wh, zz);
-                const Vec3 mh0 = localToWorld(obj, wx - ww * 0.5, wy + wh * 0.52, zz);
-                const Vec3 mh1 = localToWorld(obj, wx + ww * 0.5, wy + wh * 0.52, zz);
-                addDetailLine(obj, idx, face, w0, w1, false, edges);
-                addDetailLine(obj, idx, face, w1, w2, false, edges);
-                addDetailLine(obj, idx, face, w2, w3, false, edges);
-                addDetailLine(obj, idx, face, w3, w0, false, edges);
-                addDetailLine(obj, idx, face, mv0, mv1, true, edges);
-                addDetailLine(obj, idx, face, mh0, mh1, true, edges);
-                addDetailLine(obj, idx, face,
-                              localToWorld(obj, wx - ww * 0.56, wy - 0.05, zz),
-                              localToWorld(obj, wx + ww * 0.56, wy - 0.05, zz), false, edges);
-            }
-
-            if (v == 3) {
-                // Vitrine ampla de loja/café com divisórias verticais
-                const double ww = obj.w * 0.84;
-                const double wh = qMin(obj.h * 0.78, 2.25);
-                const double wy = qMin(0.35, obj.h * 0.14);
-                const Vec3 w0 = localToWorld(obj, -ww * 0.5, wy,      zz);
-                const Vec3 w1 = localToWorld(obj,  ww * 0.5, wy,      zz);
-                const Vec3 w2 = localToWorld(obj,  ww * 0.5, wy + wh, zz);
-                const Vec3 w3 = localToWorld(obj, -ww * 0.5, wy + wh, zz);
-                addDetailLine(obj, idx, face, w0, w1, false, edges);
-                addDetailLine(obj, idx, face, w1, w2, false, edges);
-                addDetailLine(obj, idx, face, w2, w3, false, edges);
-                addDetailLine(obj, idx, face, w3, w0, false, edges);
-                const int panes = qBound(2, int(ww / 1.1), 5);
-                for (int p = 1; p < panes; ++p) {
-                    const double px = -ww * 0.5 + (ww * p) / panes;
-                    addDetailLine(obj, idx, face,
-                                  localToWorld(obj, px, wy, zz),
-                                  localToWorld(obj, px, wy + wh, zz), true, edges);
-                }
-            }
-        }
+        SceneInterior(obj, idx, faces, edges, groups).wallOpen();
         return;
     }
-
     if (obj.kind == KindStairs) {
-        const int steps = (obj.subParam > 0)
-            ? qBound(3, obj.subParam, 18)
-            : qBound(4, qRound(obj.h / 0.21), 14);
-        const double stepH = obj.h / steps;
-        const double stepD = obj.d / steps;
-        int lastFace = -1;
-        for (int s = 0; s < steps; ++s) {
-            const double curH = stepH * (s + 1);
-            const double cz = -obj.d * 0.5 + stepD * (s + 0.5);
-            lastFace = appendBoxGeometry(obj, idx, 0.0, 0.0, cz, obj.w, curH, stepD, faces, edges, ToneLimestone);
-        }
-        if (lastFace >= 0) {
-            const double hx = obj.w * 0.48;
-            const double hz = obj.d * 0.5;
-            for (double sx : {-hx, hx}) {
-                const Vec3 pB0 = localToWorld(obj, sx, stepH,        -hz + stepD * 0.5);
-                const Vec3 pB1 = localToWorld(obj, sx, stepH + 0.88, -hz + stepD * 0.5);
-                const Vec3 pT0 = localToWorld(obj, sx, obj.h,         hz - stepD * 0.5);
-                const Vec3 pT1 = localToWorld(obj, sx, obj.h + 0.88,  hz - stepD * 0.5);
-                addDetIdx(lastFace + (sx < 0 ? 2 : 3), pB1, pT1, false);
-                addDetIdx(lastFace + (sx < 0 ? 2 : 3), pB0, pB1, false);
-                addDetIdx(lastFace + (sx < 0 ? 2 : 3), pT0, pT1, false);
-            }
-        }
+        SceneInterior(obj, idx, faces, edges, groups).stairs();
         return;
     }
-
     if (obj.kind == KindCylinder) {
-        constexpr int N = 10;
-        const double rx = obj.w * 0.5;
-        const double rz = obj.d * 0.5;
-        QVector<Vec3> bot(N), top(N);
-        for (int i = 0; i < N; ++i) {
-            const double a = (2.0 * M_PI * i) / N;
-            bot[i] = localToWorld(obj, std::cos(a) * rx, 0.0,   std::sin(a) * rz);
-            top[i] = localToWorld(obj, std::cos(a) * rx, obj.h, std::sin(a) * rz);
-        }
-        Face3D topFace;
-        topFace.objIndex = idx;
-        topFace.tone = ToneSteelDark;
-        for (int i = N - 1; i >= 0; --i) topFace.verts.push_back(top[i]);
-        topFace.normal = norm3(cross3(topFace.verts[1] - topFace.verts[0], topFace.verts[2] - topFace.verts[0]));
-        faces.push_back(topFace);
-
-        // Tampa inferior: sem ela o cilindro fica oco visto de baixo (contra-plongée)
-        Face3D botFace;
-        botFace.objIndex = idx;
-        botFace.tone = ToneSteelDark;
-        for (int i = 0; i < N; ++i) botFace.verts.push_back(bot[i]);
-        botFace.normal = norm3(cross3(botFace.verts[1] - botFace.verts[0], botFace.verts[2] - botFace.verts[0]));
-        faces.push_back(botFace);
-
-        for (int i = 0; i < N; ++i) {
-            const int j = (i + 1) % N;
-            Face3D side;
-            side.objIndex = idx;
-            side.tone = ToneSteelDark;
-            side.verts = {bot[i], bot[j], top[j], top[i]};
-            side.normal = norm3(cross3(top[i] - bot[i], bot[j] - bot[i])); // para fora
-            faces.push_back(side);
-
-            edges.push_back({bot[i], bot[j], idx, false});
-            edges.push_back({top[i], top[j], idx, false});
-            edges.push_back({bot[i], top[i], idx, i % 2 == 1});
-        }
+        SceneInterior(obj, idx, faces, edges, groups).cylinder();
         return;
     }
-
     if (obj.kind == KindRoof) {
-        const double hx = obj.w * 0.5;
-        const double hz = obj.d * 0.5;
-        const Vec3 b0 = localToWorld(obj, -hx, 0.0,   -hz);
-        const Vec3 b1 = localToWorld(obj,  hx, 0.0,   -hz);
-        const Vec3 b2 = localToWorld(obj,  hx, 0.0,    hz);
-        const Vec3 b3 = localToWorld(obj, -hx, 0.0,    hz);
-        const Vec3 r0 = localToWorld(obj, 0.0, obj.h, -hz);
-        const Vec3 r1 = localToWorld(obj, 0.0, obj.h,  hz);
-
-        auto pushFace = [&](const QVector<Vec3> &v) {
-            Face3D fc;
-            fc.objIndex = idx;
-            fc.tone = ToneBrickWarm;
-            fc.verts = v;
-            fc.normal = norm3(cross3(v[1] - v[0], v[2] - v[0]));
-            faces.push_back(fc);
-        };
-        pushFace({b3, b2, r1});
-        pushFace({b1, b0, r0});
-        pushFace({b0, b3, r1, r0});
-        pushFace({b2, b1, r0, r1});
-        pushFace({b0, b1, b2, b3});
-
-        edges.push_back({b0, b1, idx, false});
-        edges.push_back({b1, b2, idx, false});
-        edges.push_back({b2, b3, idx, false});
-        edges.push_back({b3, b0, idx, false});
-        edges.push_back({r0, r1, idx, false});
-        edges.push_back({b0, r0, idx, false});
-        edges.push_back({b1, r0, idx, false});
-        edges.push_back({b3, r1, idx, false});
-        edges.push_back({b2, r1, idx, false});
+        SceneInterior(obj, idx, faces, edges, groups).roof();
         return;
     }
-
-    if (obj.kind == KindBuilding) {
-        buildCityBuilding(obj, idx, faces, edges);
-        return;
-    }
-
     if (obj.kind == KindRamp) {
-        const double hx = obj.w * 0.5;
-        const double hz = obj.d * 0.5;
-        const Vec3 b0 = localToWorld(obj, -hx, 0.0,   -hz);
-        const Vec3 b1 = localToWorld(obj,  hx, 0.0,   -hz);
-        const Vec3 b2 = localToWorld(obj,  hx, 0.0,    hz);
-        const Vec3 b3 = localToWorld(obj, -hx, 0.0,    hz);
-        const Vec3 t0 = localToWorld(obj, -hx, obj.h, -hz);
-        const Vec3 t1 = localToWorld(obj,  hx, obj.h, -hz);
-
-        auto pushFace = [&](const QVector<Vec3> &v) {
-            Face3D fc;
-            fc.objIndex = idx;
-            fc.tone = ToneLimestone;
-            fc.verts = v;
-            fc.normal = norm3(cross3(v[1] - v[0], v[2] - v[0]));
-            faces.push_back(fc);
-        };
-        pushFace({b3, b2, t1, t0});
-        pushFace({b1, b0, t0, t1});
-        pushFace({b0, b3, t0});
-        pushFace({b2, b1, t1});
-        pushFace({b0, b1, b2, b3});
-
-        edges.push_back({b0, b1, idx, false});
-        edges.push_back({b1, b2, idx, false});
-        edges.push_back({b2, b3, idx, false});
-        edges.push_back({b3, b0, idx, false});
-        edges.push_back({t0, t1, idx, false});
-        edges.push_back({b0, t0, idx, false});
-        edges.push_back({b1, t1, idx, false});
-        edges.push_back({b3, t0, idx, false});
-        edges.push_back({b2, t1, idx, false});
+        SceneInterior(obj, idx, faces, edges, groups).ramp();
         return;
     }
-
     if (obj.kind == KindArch) {
-        const double pilW = qMax(0.18, obj.w * 0.24);
-        const double topH = qMax(0.24, obj.h * 0.24);
-        const double openH = qMax(0.2, obj.h - topH);
-        appendBoxGeometry(obj, idx, -obj.w * 0.5 + pilW * 0.5, 0.0, 0.0, pilW, openH, obj.d, faces, edges, ToneLimestone);
-        appendBoxGeometry(obj, idx,  obj.w * 0.5 - pilW * 0.5, 0.0, 0.0, pilW, openH, obj.d, faces, edges, ToneLimestone);
-        appendBoxGeometry(obj, idx,  0.0, openH, 0.0, obj.w, topH, obj.d, faces, edges, ToneLimestone);
-        const double ch = qMin((obj.w - 2.0 * pilW) * 0.22, openH * 0.22);
-        if (ch > 0.06) {
-            appendBoxGeometry(obj, idx, -obj.w * 0.5 + pilW + ch * 0.45, openH - ch, 0.0, ch, ch, obj.d * 0.96, faces, edges, ToneLimestone);
-            appendBoxGeometry(obj, idx,  obj.w * 0.5 - pilW - ch * 0.45, openH - ch, 0.0, ch, ch, obj.d * 0.96, faces, edges, ToneLimestone);
-        }
+        SceneInterior(obj, idx, faces, edges, groups).arch();
         return;
     }
-
     if (obj.kind == KindDome) {
-        constexpr int SLICES = 8;
-        constexpr int RINGS = 4;
-        const double rx = obj.w * 0.5;
-        const double ry = obj.h * 0.5;
-        const double rz = obj.d * 0.5;
-        const double cy = ry;
-
-        QVector<QVector<Vec3>> rings(RINGS + 1, QVector<Vec3>(SLICES));
-        for (int r = 0; r <= RINGS; ++r) {
-            const double phi = -M_PI * 0.5 + (M_PI * r) / RINGS;
-            const double cp = std::cos(phi);
-            const double sp = std::sin(phi);
-            for (int s = 0; s < SLICES; ++s) {
-                const double th = (2.0 * M_PI * s) / SLICES;
-                rings[r][s] = localToWorld(obj, std::cos(th) * cp * rx, cy + sp * ry, std::sin(th) * cp * rz);
-            }
-        }
-        for (int r = 0; r < RINGS; ++r) {
-            for (int s = 0; s < SLICES; ++s) {
-                const int sn = (s + 1) % SLICES;
-                QVector<Vec3> v;
-                if (r == 0) {
-                    v = {rings[0][0], rings[1][s], rings[1][sn]};
-                } else if (r == RINGS - 1) {
-                    v = {rings[r][sn], rings[r][s], rings[RINGS][0]};
-                } else {
-                    v = {rings[r][sn], rings[r][s], rings[r + 1][s], rings[r + 1][sn]};
-                }
-                Face3D fc;
-                fc.objIndex = idx;
-                fc.tone = ToneLimestone;
-                fc.verts = v;
-                fc.normal = norm3(cross3(v[1] - v[0], v[2] - v[0]));
-                faces.push_back(fc);
-                edges.push_back({v[0], v[1], idx, r != 2});
-                if (r == 0) edges.push_back({v[1], v[2], idx, true});
-                if (v.size() == 4) edges.push_back({v[1], v[2], idx, s % 2 == 1});
-            }
-        }
+        SceneInterior(obj, idx, faces, edges, groups).sphere();
         return;
     }
-
     if (obj.kind == KindVehicle) {
-        const int v = qBound(0, obj.variant, 3);
-        if (v == 3) {
-            // 3: Táxi Amarelo de Nova York esculpido (para-brisa inclinado, faróis, portas e luminoso TAXI)
-            const double w = obj.w, h = obj.h, d = obj.d;
-            const double yClear = h * 0.16;
-            const double yBelt  = h * 0.54;
-            const double yRoof  = h * 0.89;
-            const double wx = w * 0.43, wz = d * 0.30, ww = w * 0.15, wd = d * 0.17, wh = h * 0.34;
-            appendBoxGeometry(obj, idx, -wx, 0.0, -wz, ww, wh, wd, faces, edges, ToneSteelDark);
-            appendBoxGeometry(obj, idx,  wx, 0.0, -wz, ww, wh, wd, faces, edges, ToneSteelDark);
-            appendBoxGeometry(obj, idx, -wx, 0.0,  wz, ww, wh, wd, faces, edges, ToneSteelDark);
-            appendBoxGeometry(obj, idx,  wx, 0.0,  wz, ww, wh, wd, faces, edges, ToneSteelDark);
-            appendBoxGeometry(obj, idx, 0.0, yClear * 0.85,  d * 0.49, w * 0.96, h * 0.13, d * 0.06, faces, edges, ToneSteelDark);
-            appendBoxGeometry(obj, idx, 0.0, yClear * 0.85, -d * 0.49, w * 0.96, h * 0.13, d * 0.06, faces, edges, ToneSteelDark);
-
-            const int fBody = appendBoxGeometry(obj, idx, 0.0, yClear, 0.0, w, yBelt - yClear, d, faces, edges, ToneTaxiYellow);
-            const double fz = d * 0.5 + 0.008;
-            auto addRectDet = [&](int fi, const Vec3 &p0, const Vec3 &p1, const Vec3 &p2, const Vec3 &p3, bool sub, bool br = false) {
-                addDetIdx(fi, p0, p1, sub, br); addDetIdx(fi, p1, p2, sub, br);
-                addDetIdx(fi, p2, p3, sub, br); addDetIdx(fi, p3, p0, sub, br);
-            };
-            const double hlY0 = yClear + (yBelt - yClear) * 0.44;
-            const double hlY1 = yClear + (yBelt - yClear) * 0.78;
-            addRectDet(fBody + 0,
-                       localToWorld(obj, -w * 0.22, hlY0 - 0.03, fz), localToWorld(obj,  w * 0.22, hlY0 - 0.03, fz),
-                       localToWorld(obj,  w * 0.22, hlY1,        fz), localToWorld(obj, -w * 0.22, hlY1,        fz), false);
-            for (double sx : {-1.0, 1.0}) {
-                const double xA = sx * w * 0.27, xB = sx * w * 0.44;
-                addRectDet(fBody + 0,
-                           localToWorld(obj, xA, hlY0, fz), localToWorld(obj, xB, hlY0, fz),
-                           localToWorld(obj, xB, hlY1, fz), localToWorld(obj, xA, hlY1, fz), false, true);
-                addRectDet(fBody + 1,
-                           localToWorld(obj, xA, hlY0, -fz), localToWorld(obj, xB, hlY0, -fz),
-                           localToWorld(obj, xB, hlY1, -fz), localToWorld(obj, xA, hlY1, -fz), false);
-            }
-            for (int s = 0; s < 2; ++s) {
-                const double lx = (s == 0 ? -1.0 : 1.0) * (w * 0.5 + 0.008);
-                const int fi = fBody + 2 + s;
-                addDetIdx(fi, localToWorld(obj, lx, yClear + 0.04,  d * 0.18), localToWorld(obj, lx, yBelt,  d * 0.18), true);
-                addDetIdx(fi, localToWorld(obj, lx, yClear + 0.04, -d * 0.04), localToWorld(obj, lx, yBelt, -d * 0.04), true);
-                addDetIdx(fi, localToWorld(obj, lx, yClear + 0.04, -d * 0.24), localToWorld(obj, lx, yBelt, -d * 0.24), true);
-                addDetIdx(fi, localToWorld(obj, lx, yBelt - 0.08, -d * 0.28), localToWorld(obj, lx, yBelt - 0.08, d * 0.22), true);
-            }
-
-            const double bX = w * 0.45, tX = w * 0.39;
-            const Vec3 cb0 = localToWorld(obj, -bX, yBelt, -d * 0.30);
-            const Vec3 cb1 = localToWorld(obj,  bX, yBelt, -d * 0.30);
-            const Vec3 cb4 = localToWorld(obj, -bX, yBelt,  d * 0.22);
-            const Vec3 cb5 = localToWorld(obj,  bX, yBelt,  d * 0.22);
-            const Vec3 ct3 = localToWorld(obj, -tX, yRoof, -d * 0.19);
-            const Vec3 ct2 = localToWorld(obj,  tX, yRoof, -d * 0.19);
-            const Vec3 ct7 = localToWorld(obj, -tX, yRoof,  d * 0.07);
-            const Vec3 ct6 = localToWorld(obj,  tX, yRoof,  d * 0.07);
-            auto pushCabFace = [&](const QVector<Vec3> &vt, FaceTone tn) -> int {
-                Face3D fc;
-                fc.objIndex = idx;
-                fc.tone = tn;
-                fc.verts = vt;
-                fc.normal = norm3(cross3(vt[1] - vt[0], vt[2] - vt[0]));
-                const int out = faces.size();
-                faces.push_back(fc);
-                return out;
-            };
-            pushCabFace({cb4, cb5, ct6, ct7}, ToneTaxiGlass);
-            pushCabFace({cb1, cb0, ct3, ct2}, ToneTaxiGlass);
-            const int fCabL = pushCabFace({cb0, cb4, ct7, ct3}, ToneTaxiGlass);
-            const int fCabR = pushCabFace({cb5, cb1, ct2, ct6}, ToneTaxiGlass);
-            pushCabFace({ct7, ct6, ct2, ct3}, ToneTaxiYellow);
-            addDetIdx(fCabL, (cb0 + cb4) * 0.5, (ct3 + ct7) * 0.5, false);
-            addDetIdx(fCabR, (cb1 + cb5) * 0.5, (ct2 + ct6) * 0.5, false);
-            const Vec3 cabEdges[12][2] = {
-                {cb0,cb1},{cb1,cb5},{cb5,cb4},{cb4,cb0},
-                {ct3,ct2},{ct2,ct6},{ct6,ct7},{ct7,ct3},
-                {cb0,ct3},{cb1,ct2},{cb4,ct7},{cb5,ct6}
-            };
-            for (int i = 0; i < 12; ++i) edges.push_back({cabEdges[i][0], cabEdges[i][1], idx, false});
-            appendBoxGeometry(obj, idx, 0.0, yRoof, -d * 0.04, w * 0.34, h * 0.10, d * 0.11, faces, edges, ToneBillboard);
-            return;
-        }
-        if (v == 0) {
-            // 0: Carro em blocos limpos (chassi + cabine + rodas)
-            const double wheelH = obj.h * 0.24;
-            const double bodyH = obj.h * 0.36;
-            const double cabH = obj.h * 0.40;
-            appendBoxGeometry(obj, idx, 0.0, wheelH * 0.55, 0.0, obj.w, bodyH, obj.d, faces, edges, ToneLimestone);
-            appendBoxGeometry(obj, idx, 0.0, wheelH * 0.55 + bodyH, -obj.d * 0.05, obj.w * 0.86, cabH, obj.d * 0.50, faces, edges, ToneTaxiGlass);
-            const double wx = obj.w * 0.44;
-            const double wz = obj.d * 0.30;
-            const double ww = qMax(0.16, obj.w * 0.14);
-            const double wd = qMax(0.38, obj.d * 0.16);
-            appendBoxGeometry(obj, idx, -wx, 0.0,  wz, ww, wheelH * 1.4, wd, faces, edges, ToneSteelDark);
-            appendBoxGeometry(obj, idx,  wx, 0.0,  wz, ww, wheelH * 1.4, wd, faces, edges, ToneSteelDark);
-            appendBoxGeometry(obj, idx, -wx, 0.0, -wz, ww, wheelH * 1.4, wd, faces, edges, ToneSteelDark);
-            appendBoxGeometry(obj, idx,  wx, 0.0, -wz, ww, wheelH * 1.4, wd, faces, edges, ToneSteelDark);
-        } else if (v == 1) {
-            // 1: Van / Ônibus em blocos com faixa de janelas
-            const double wheelH = qMin(0.65, obj.h * 0.22);
-            const int bodyFace = appendBoxGeometry(obj, idx, 0.0, wheelH * 0.45, 0.0, obj.w, obj.h - wheelH * 0.45, obj.d, faces, edges, ToneLimestone);
-            const double wy0 = wheelH * 0.45 + (obj.h - wheelH * 0.45) * 0.48;
-            const double wy1 = wheelH * 0.45 + (obj.h - wheelH * 0.45) * 0.86;
-            addDetailLine(obj, idx, faces[bodyFace + 0],
-                          localToWorld(obj, -obj.w * 0.44, wy0, obj.d * 0.5 + 0.006),
-                          localToWorld(obj,  obj.w * 0.44, wy0, obj.d * 0.5 + 0.006), false, edges);
-            addDetailLine(obj, idx, faces[bodyFace + 0],
-                          localToWorld(obj, -obj.w * 0.44, wy1, obj.d * 0.5 + 0.006),
-                          localToWorld(obj,  obj.w * 0.44, wy1, obj.d * 0.5 + 0.006), false, edges);
-            for (int side = 0; side < 2; ++side) {
-                const double sx = side == 0 ? (-obj.w * 0.5 - 0.006) : (obj.w * 0.5 + 0.006);
-                Face3D &sf = faces[bodyFace + (side == 0 ? 2 : 3)];
-                addDetailLine(obj, idx, sf, localToWorld(obj, sx, wy0, -obj.d * 0.44), localToWorld(obj, sx, wy0, obj.d * 0.44), false, edges);
-                addDetailLine(obj, idx, sf, localToWorld(obj, sx, wy1, -obj.d * 0.44), localToWorld(obj, sx, wy1, obj.d * 0.44), false, edges);
-            }
-            const double wx = obj.w * 0.44;
-            const double wz = obj.d * 0.30;
-            appendBoxGeometry(obj, idx, -wx, 0.0,  wz, obj.w * 0.12, wheelH, obj.d * 0.14, faces, edges, ToneSteelDark);
-            appendBoxGeometry(obj, idx,  wx, 0.0,  wz, obj.w * 0.12, wheelH, obj.d * 0.14, faces, edges, ToneSteelDark);
-            appendBoxGeometry(obj, idx, -wx, 0.0, -wz, obj.w * 0.12, wheelH, obj.d * 0.14, faces, edges, ToneSteelDark);
-            appendBoxGeometry(obj, idx,  wx, 0.0, -wz, obj.w * 0.12, wheelH, obj.d * 0.14, faces, edges, ToneSteelDark);
-        } else {
-            // 2: Moto simples
-            const double wheelH = obj.h * 0.48;
-            appendBoxGeometry(obj, idx, 0.0, wheelH * 0.55, 0.0, obj.w * 0.55, obj.h * 0.35, obj.d * 0.58, faces, edges, ToneLimestone);
-            appendBoxGeometry(obj, idx, 0.0, obj.h * 0.72, obj.d * 0.24, obj.w * 0.95, obj.h * 0.12, obj.d * 0.12, faces, edges, ToneSteelDark);
-            appendBoxGeometry(obj, idx, 0.0, 0.0,  obj.d * 0.32, obj.w * 0.28, wheelH, obj.d * 0.26, faces, edges, ToneSteelDark);
-            appendBoxGeometry(obj, idx, 0.0, 0.0, -obj.d * 0.32, obj.w * 0.28, wheelH, obj.d * 0.26, faces, edges, ToneSteelDark);
-        }
+        SceneVehicle(obj, idx, faces, edges, groups).build();
         return;
     }
 
@@ -608,452 +219,44 @@ inline void buildObjectGeometry(const SceneObject &obj, int idx,
     }
 
     if (obj.kind == KindFireEscape) {
-        const int levels = qBound(2, qRound(obj.h / 2.85), 7);
-        appendFireEscapeGeometry(obj, idx, levels, obj.h / levels, faces, edges);
+        SceneStreet(obj, idx, faces, edges, groups).fireEscape();
         return;
     }
-
     if (obj.kind == KindWaterTower) {
-        // Caixa d'água de madeira de Nova York sobre treliça em X
-        const double legH = obj.h * 0.42, tankH = obj.h * 0.37, coneH = obj.h * 0.21;
-        const double legOffX = obj.w * 0.31, legOffZ = obj.d * 0.31;
-        const double legW = qMax(0.11, qMin(obj.w, obj.d) * 0.08);
-        appendBoxGeometry(obj, idx, -legOffX, 0.0, -legOffZ, legW, legH, legW, faces, edges, ToneSteelDark);
-        appendBoxGeometry(obj, idx,  legOffX, 0.0, -legOffZ, legW, legH, legW, faces, edges, ToneSteelDark);
-        appendBoxGeometry(obj, idx, -legOffX, 0.0,  legOffZ, legW, legH, legW, faces, edges, ToneSteelDark);
-        appendBoxGeometry(obj, idx,  legOffX, 0.0,  legOffZ, legW, legH, legW, faces, edges, ToneSteelDark);
-        appendBoxGeometry(obj, idx, 0.0, 0.0, 0.0, legW * 1.4, legH, legW * 1.4, faces, edges, ToneSteelDark);
-        const int fDeck = appendBoxGeometry(obj, idx, 0.0, legH - 0.14, 0.0, obj.w * 0.98, 0.14, obj.d * 0.98, faces, edges, ToneSteelDark);
-
-        auto addXBrace = [&](double x0, double z0, double x1, double z1, int attachFace) {
-            const double ym = legH * 0.50, yt = legH - 0.14;
-            addDetIdx(attachFace, localToWorld(obj, x0, 0.05, z0), localToWorld(obj, x1, ym, z1), false);
-            addDetIdx(attachFace, localToWorld(obj, x1, 0.05, z1), localToWorld(obj, x0, ym, z0), false);
-            addDetIdx(attachFace, localToWorld(obj, x0, ym,   z0), localToWorld(obj, x1, ym, z1), true);
-            addDetIdx(attachFace, localToWorld(obj, x0, ym,   z0), localToWorld(obj, x1, yt, z1), false);
-            addDetIdx(attachFace, localToWorld(obj, x1, ym,   z1), localToWorld(obj, x0, yt, z0), false);
-        };
-        addXBrace(-legOffX,  legOffZ,  legOffX,  legOffZ, fDeck + 0);
-        addXBrace(-legOffX, -legOffZ,  legOffX, -legOffZ, fDeck + 1);
-        addXBrace(-legOffX, -legOffZ, -legOffX,  legOffZ, fDeck + 2);
-        addXBrace( legOffX, -legOffZ,  legOffX,  legOffZ, fDeck + 3);
-
-        constexpr int N = 12;
-        const double rx = obj.w * 0.45, rz = obj.d * 0.45, crx = obj.w * 0.50, crz = obj.d * 0.50;
-        QVector<Vec3> bot(N), top(N), eave(N);
-        for (int i = 0; i < N; ++i) {
-            const double a = (2.0 * M_PI * i) / N;
-            bot[i]  = localToWorld(obj, std::cos(a) * rx,  legH,         std::sin(a) * rz);
-            top[i]  = localToWorld(obj, std::cos(a) * rx,  legH + tankH, std::sin(a) * rz);
-            eave[i] = localToWorld(obj, std::cos(a) * crx, legH + tankH, std::sin(a) * crz);
-        }
-        const Vec3 apex = localToWorld(obj, 0.0, legH + tankH + coneH, 0.0);
-        const Vec3 finial = localToWorld(obj, 0.0, legH + tankH + coneH + 0.45, 0.0);
-        edges.push_back({apex, finial, idx, false});
-
-        // Fundo do tanque: visível de baixo, entre as pernas da treliça
-        Face3D tankBottom;
-        tankBottom.objIndex = idx;
-        tankBottom.tone = ToneWoodCedar;
-        for (int i = 0; i < N; ++i) tankBottom.verts.push_back(bot[i]);
-        tankBottom.normal = norm3(cross3(tankBottom.verts[1] - tankBottom.verts[0], tankBottom.verts[2] - tankBottom.verts[0]));
-        faces.push_back(tankBottom);
-
-        for (int i = 0; i < N; ++i) {
-            const int j = (i + 1) % N;
-            Face3D side;
-            side.objIndex = idx;
-            side.tone = ToneWoodCedar;
-            side.verts = {bot[i], bot[j], top[j], top[i]};
-            side.normal = norm3(cross3(top[i] - bot[i], bot[j] - bot[i])); // para fora
-            for (double f : {0.20, 0.50, 0.80}) {
-                const Vec3 h0 = bot[i] + (top[i] - bot[i]) * f;
-                const Vec3 h1 = bot[j] + (top[j] - bot[j]) * f;
-                side.details.push_back({h0, h1, false, false});
-                edges.push_back({h0, h1, idx, false});
-            }
-            side.details.push_back({(bot[i] + bot[j]) * 0.5, (top[i] + top[j]) * 0.5, true, false});
-            if (i == 3) {
-                const Vec3 l0 = bot[i] + (bot[j] - bot[i]) * 0.22;
-                const Vec3 l1 = bot[i] + (bot[j] - bot[i]) * 0.78;
-                const Vec3 u0 = top[i] + (top[j] - top[i]) * 0.22;
-                const Vec3 u1 = top[i] + (top[j] - top[i]) * 0.78;
-                side.details.push_back({l0, u0, false, false});
-                side.details.push_back({l1, u1, false, false});
-                for (int r = 1; r <= 5; ++r) {
-                    const double t = double(r) / 6.0;
-                    side.details.push_back({l0 + (u0 - l0) * t, l1 + (u1 - l1) * t, true, false});
-                }
-            }
-            faces.push_back(side);
-            edges.push_back({bot[i], bot[j], idx, false});
-            edges.push_back({top[i], top[j], idx, false});
-            edges.push_back({bot[i], top[i], idx, true});
-
-            Face3D cone;
-            cone.objIndex = idx;
-            cone.tone = ToneSteelDark;
-            cone.verts = {eave[i], eave[j], apex};
-            cone.normal = norm3(cross3(apex - eave[i], eave[j] - eave[i])); // para fora
-            if (i == 0) cone.details.push_back({apex, finial, false, false});
-            faces.push_back(cone);
-
-            // Face de baixo do beiral do cone (aparece olhando de baixo)
-            Face3D eaveUnder;
-            eaveUnder.objIndex = idx;
-            eaveUnder.tone = ToneSteelDark;
-            eaveUnder.verts = {top[i], top[j], eave[j], eave[i]};
-            eaveUnder.normal = norm3(cross3(eaveUnder.verts[1] - eaveUnder.verts[0], eaveUnder.verts[3] - eaveUnder.verts[0]));
-            if (eaveUnder.normal.y > 0.0) eaveUnder.normal = eaveUnder.normal * -1.0;
-            faces.push_back(eaveUnder);
-            edges.push_back({eave[i], eave[j], idx, false});
-            edges.push_back({eave[i], apex, idx, i % 2 == 1});
-        }
+        SceneStreet(obj, idx, faces, edges, groups).waterTower();
         return;
     }
-
     if (obj.kind == KindBillboard) {
-        const double legH = obj.h * 0.38, boardH = obj.h * 0.62;
-        const double pOff = obj.w * 0.34, pW = qMax(0.14, obj.w * 0.05), bD = qMax(0.22, obj.d);
-        appendBoxGeometry(obj, idx, -pOff, 0.0, 0.0, pW, legH, bD, faces, edges, ToneSteelDark);
-        appendBoxGeometry(obj, idx,  pOff, 0.0, 0.0, pW, legH, bD, faces, edges, ToneSteelDark);
-        const int bf = appendBoxGeometry(obj, idx, 0.0, legH, 0.0, obj.w, boardH, bD, faces, edges, ToneBillboard);
-
-        addDetIdx(bf, localToWorld(obj, -pOff, 0.08, 0.0), localToWorld(obj,  pOff, legH, 0.0), false);
-        addDetIdx(bf, localToWorld(obj,  pOff, 0.08, 0.0), localToWorld(obj, -pOff, legH, 0.0), false);
-        addDetIdx(bf, localToWorld(obj, -pOff, legH * 0.52, 0.0), localToWorld(obj, pOff, legH * 0.52, 0.0), true);
-
-        const double cwZ = bD * 0.5 + 0.24;
-        appendBoxGeometry(obj, idx, 0.0, legH - 0.08, cwZ, obj.w * 0.94, 0.07, 0.42, faces, edges, ToneSteelDark);
-        const double rZ = cwZ + 0.19, rY0 = legH - 0.01, rY1 = legH + 0.42;
-        addDetIdx(bf, localToWorld(obj, -obj.w * 0.46, rY1, rZ), localToWorld(obj, obj.w * 0.46, rY1, rZ), true);
-        for (double rx : {-0.46, -0.15, 0.15, 0.46}) {
-            addDetIdx(bf, localToWorld(obj, obj.w * rx, rY0, rZ), localToWorld(obj, obj.w * rx, rY1, rZ), true);
-        }
-
-        const double mx = obj.w * 0.45, my0 = legH + boardH * 0.10, my1 = legH + boardH * 0.90, mz = bD * 0.5 + 0.016;
-        const Vec3 m0 = localToWorld(obj, -mx, my0, mz), m1 = localToWorld(obj, mx, my0, mz);
-        const Vec3 m2 = localToWorld(obj,  mx, my1, mz), m3 = localToWorld(obj, -mx, my1, mz);
-        addDetIdx(bf, m0, m1, false); addDetIdx(bf, m1, m2, false);
-        addDetIdx(bf, m2, m3, false); addDetIdx(bf, m3, m0, false);
-        const double hyLine = legH + boardH * 0.66;
-        addDetIdx(bf, localToWorld(obj, -mx * 0.88, hyLine, mz), localToWorld(obj, mx * 0.88, hyLine, mz), true);
-
-        const double topY = legH + boardH;
-        for (double lx : {-0.30, 0.0, 0.30}) {
-            const double px = obj.w * lx;
-            const Vec3 a0 = localToWorld(obj, px, topY, 0.0);
-            const Vec3 a1 = localToWorld(obj, px, topY + 0.30, 0.0);
-            const Vec3 a2 = localToWorld(obj, px, topY + 0.24, bD * 0.5 + 0.55);
-            addDetIdx(bf, a0, a1, false);
-            addDetIdx(bf, a1, a2, false);
-            appendBoxGeometry(obj, idx, px, topY + 0.14, bD * 0.5 + 0.55, 0.28, 0.14, 0.22, faces, edges, ToneSteelDark);
-        }
+        SceneStreet(obj, idx, faces, edges, groups).billboard();
         return;
     }
-
     if (obj.kind == KindStreetLamp) {
-        const double poleW = qBound(0.14, qMin(obj.w, obj.d) * 0.18, 0.26);
-        const double baseH = qMin(0.85, obj.h * 0.16);
-        appendBoxGeometry(obj, idx, 0.0, 0.0,   0.0, poleW * 1.85, baseH, poleW * 1.85, faces, edges, ToneSteelDark);
-        appendBoxGeometry(obj, idx, 0.0, baseH, 0.0, poleW, obj.h - baseH, poleW, faces, edges, ToneSteelDark);
-
-        const double armSpan = qMax(0.95, obj.w);
-        const double armY = obj.h - 0.18;
-        appendBoxGeometry(obj, idx, armSpan * 0.5, armY, 0.0, armSpan, 0.10, 0.10, faces, edges, ToneSteelDark);
-        edges.push_back({localToWorld(obj, 0.0, armY - 0.65, 0.0),
-                         localToWorld(obj, armSpan * 0.45, armY, 0.0), idx, true});
-        appendBoxGeometry(obj, idx, armSpan - 0.16, armY - 0.12, 0.0, 0.42, 0.14, 0.24, faces, edges, ToneBillboard);
-
-        if (obj.w >= 1.8) {
-            const double signY = obj.h * 0.64;
-            appendBoxGeometry(obj, idx, 0.36, signY,        0.0,  0.76, 0.18, 0.05, faces, edges, ToneSteelDark);
-            appendBoxGeometry(obj, idx, 0.0,  signY + 0.22, 0.36, 0.05, 0.18, 0.76, faces, edges, ToneSteelDark);
-            const double tlX = armSpan * 0.74, tlH = 0.88;
-            const int fTl = appendBoxGeometry(obj, idx, tlX, armY - tlH - 0.08, 0.0, 0.30, tlH, 0.28, faces, edges, ToneTaxiYellow);
-            for (int l = 0; l < 3; ++l) {
-                const double ly = armY - tlH + 0.12 + l * 0.26;
-                for (int s : {0, 1}) {
-                    const double zz = (s == 0 ? 1.0 : -1.0) * 0.146;
-                    addDetIdx(fTl + s, localToWorld(obj, tlX - 0.08, ly,        zz), localToWorld(obj, tlX + 0.08, ly,        zz), false);
-                    addDetIdx(fTl + s, localToWorld(obj, tlX + 0.08, ly,        zz), localToWorld(obj, tlX + 0.08, ly + 0.14, zz), false);
-                    addDetIdx(fTl + s, localToWorld(obj, tlX + 0.08, ly + 0.14, zz), localToWorld(obj, tlX - 0.08, ly + 0.14, zz), false);
-                    addDetIdx(fTl + s, localToWorld(obj, tlX - 0.08, ly + 0.14, zz), localToWorld(obj, tlX - 0.08, ly,        zz), false);
-                }
-            }
-        }
+        SceneStreet(obj, idx, faces, edges, groups).lamp();
         return;
     }
-
     if (obj.kind == KindCrosswalk) {
-        const double slabH = qMax(0.03, qMin(obj.h, 0.08));
-        const int fRoad = appendBoxGeometry(obj, idx, 0.0, 0.0, 0.0, obj.w, slabH, obj.d, faces, edges, ToneAsphalt);
-        const int topFi = fRoad + 4;
-        const double ty = slabH + 0.005, hx = obj.w * 0.5, hz = obj.d * 0.5;
-
-        if (obj.d <= 5.5) {
-            const int nBars = qBound(4, qRound(obj.w / 1.05), 14);
-            const double pitch = (obj.w * 0.88) / nBars;
-            const double barHW = pitch * 0.27;
-            const double z0 = -hz * 0.72, z1 = hz * 0.72;
-            for (int b = 0; b < nBars; ++b) {
-                const double cx = -obj.w * 0.44 + (b + 0.5) * pitch;
-                const Vec3 p0 = localToWorld(obj, cx - barHW, ty, z0);
-                const Vec3 p1 = localToWorld(obj, cx + barHW, ty, z0);
-                const Vec3 p2 = localToWorld(obj, cx + barHW, ty, z1);
-                const Vec3 p3 = localToWorld(obj, cx - barHW, ty, z1);
-                addDetIdx(topFi, p0, p1, false, true);
-                addDetIdx(topFi, p1, p2, false, true);
-                addDetIdx(topFi, p2, p3, false, true);
-                addDetIdx(topFi, p3, p0, false, true);
-            }
-            addDetIdx(topFi, localToWorld(obj, -hx * 0.92, ty, hz * 0.92),
-                             localToWorld(obj,  hx * 0.92, ty, hz * 0.92), false, true);
-        } else {
-            for (double cx : {-0.10, 0.10}) {
-                addDetIdx(topFi, localToWorld(obj, cx, ty, -hz * 0.95),
-                                 localToWorld(obj, cx, ty,  hz * 0.95), true, true);
-            }
-            if (obj.w >= 7.5) {
-                const int dashes = qBound(3, qRound(obj.d / 3.4), 16);
-                const double seg = obj.d / dashes;
-                for (double lx : {-obj.w * 0.25, obj.w * 0.25}) {
-                    for (int s = 0; s < dashes; ++s) {
-                        addDetIdx(topFi, localToWorld(obj, lx, ty, -hz + s * seg + seg * 0.18),
-                                         localToWorld(obj, lx, ty, -hz + s * seg + seg * 0.68), true, true);
-                    }
-                }
-            }
-            constexpr int M = 8;
-            const double mr = 0.46;
-            for (int i = 0; i < M; ++i) {
-                const double a0 = (2.0 * M_PI * i) / M;
-                const double a1 = (2.0 * M_PI * ((i + 1) % M)) / M;
-                addDetIdx(topFi,
-                          localToWorld(obj, 0.75 + std::cos(a0) * mr, ty, 1.2 + std::sin(a0) * mr),
-                          localToWorld(obj, 0.75 + std::cos(a1) * mr, ty, 1.2 + std::sin(a1) * mr),
-                          true, false);
-            }
-        }
+        SceneStreet(obj, idx, faces, edges, groups).road();
+        return;
+    }
+    if (obj.kind == KindProp) {
+        SceneStreet(obj, idx, faces, edges, groups).prop();
         return;
     }
 
     if (obj.kind == KindFurniture) {
-        // Móvel paramétrico: 0=Mesa, 1=Cadeira, 2=Cama, 3=Estante, 4=Balcão
-        const int v = qBound(0, obj.variant, 4);
-        const double w = obj.w, h = obj.h, d = obj.d;
-        if (v == 0) {
-            // 0: Mesa (tampo + 4 pernas)
-            const double topT = qBound(0.04, h * 0.10, 0.10);
-            const double legW = qBound(0.05, qMin(w, d) * 0.08, 0.12);
-            const double legH = qMax(0.10, h - topT);
-            appendBoxGeometry(obj, idx, 0.0, legH, 0.0, w, topT, d, faces, edges, ToneWoodCedar);
-            const double ox = w * 0.5 - legW * 0.85;
-            const double oz = d * 0.5 - legW * 0.85;
-            for (double sx : {-1.0, 1.0}) {
-                for (double sz : {-1.0, 1.0}) {
-                    appendBoxGeometry(obj, idx, sx * ox, 0.0, sz * oz, legW, legH, legW, faces, edges, ToneWoodCedar);
-                }
-            }
-        } else if (v == 1) {
-            // 1: Cadeira (assento + encosto + 4 pernas)
-            const double seatY = h * 0.48;
-            const double seatT = qBound(0.04, h * 0.07, 0.08);
-            const double legW = qBound(0.04, qMin(w, d) * 0.11, 0.08);
-            appendBoxGeometry(obj, idx, 0.0, seatY, 0.0, w, seatT, d, faces, edges, ToneWoodCedar);
-            appendBoxGeometry(obj, idx, 0.0, seatY + seatT, -d * 0.5 + legW * 0.6, w, h - seatY - seatT, legW * 1.1, faces, edges, ToneWoodCedar);
-            const double ox = w * 0.5 - legW * 0.7;
-            const double oz = d * 0.5 - legW * 0.7;
-            for (double sx : {-1.0, 1.0}) {
-                for (double sz : {-1.0, 1.0}) {
-                    appendBoxGeometry(obj, idx, sx * ox, 0.0, sz * oz, legW, seatY, legW, faces, edges, ToneWoodCedar);
-                }
-            }
-        } else if (v == 2) {
-            // 2: Cama (base + colchão + cabeceira + travesseiros)
-            const double baseH = h * 0.34;
-            const double matH = h * 0.28;
-            appendBoxGeometry(obj, idx, 0.0, 0.0, 0.0, w, baseH, d, faces, edges, ToneWoodCedar);
-            appendBoxGeometry(obj, idx, 0.0, baseH, 0.0, w * 0.96, matH, d * 0.96, faces, edges, ToneBillboard);
-            appendBoxGeometry(obj, idx, 0.0, 0.0, -d * 0.5 + 0.06, w, h, 0.11, faces, edges, ToneWoodCedar);
-            const double pw = (w >= 1.35) ? w * 0.38 : w * 0.62;
-            if (w >= 1.35) {
-                appendBoxGeometry(obj, idx, -w * 0.24, baseH + matH, -d * 0.34, pw, h * 0.15, d * 0.20, faces, edges, ToneNeutral);
-                appendBoxGeometry(obj, idx,  w * 0.24, baseH + matH, -d * 0.34, pw, h * 0.15, d * 0.20, faces, edges, ToneNeutral);
-            } else {
-                appendBoxGeometry(obj, idx, 0.0, baseH + matH, -d * 0.34, pw, h * 0.15, d * 0.20, faces, edges, ToneNeutral);
-            }
-        } else if (v == 3) {
-            // 3: Estante (laterais + fundo + prateleiras internas)
-            const double sideT = qBound(0.04, w * 0.06, 0.09);
-            appendBoxGeometry(obj, idx, -w * 0.5 + sideT * 0.5, 0.0, 0.0, sideT, h, d, faces, edges, ToneWoodCedar);
-            appendBoxGeometry(obj, idx,  w * 0.5 - sideT * 0.5, 0.0, 0.0, sideT, h, d, faces, edges, ToneWoodCedar);
-            appendBoxGeometry(obj, idx, 0.0, 0.0, -d * 0.5 + 0.03, w - 2.0 * sideT, h, 0.05, faces, edges, ToneWoodCedar);
-            const int shelves = qBound(3, qRound(h / 0.42), 7);
-            for (int s = 0; s <= shelves; ++s) {
-                const double sy = (s == shelves) ? (h - 0.05) : (s * (h - 0.05) / shelves);
-                appendBoxGeometry(obj, idx, 0.0, sy, 0.02, w - 2.0 * sideT, 0.045, d - 0.04, faces, edges, ToneWoodCedar);
-            }
-        } else {
-            // 4: Balcão / Bancada com tampo saliente e rodapé recuado
-            const double topH = qBound(0.06, h * 0.09, 0.12);
-            const double kickH = qBound(0.08, h * 0.11, 0.15);
-            appendBoxGeometry(obj, idx, 0.0, 0.0, 0.0, w * 0.96, kickH, d * 0.84, faces, edges, ToneSteelDark);
-            const int fb = appendBoxGeometry(obj, idx, 0.0, kickH, 0.0, w * 0.98, h - kickH - topH, d * 0.92, faces, edges, ToneWoodCedar);
-            appendBoxGeometry(obj, idx, 0.0, h - topH, 0.0, w, topH, d, faces, edges, ToneLimestone);
-            const int panels = qBound(2, qRound(w / 0.75), 6);
-            for (int p = 1; p < panels; ++p) {
-                const double ux = -w * 0.49 + (w * 0.98 * p) / panels;
-                addDetIdx(fb + 0, localToWorld(obj, ux, kickH + 0.06, d * 0.465), localToWorld(obj, ux, h - topH - 0.06, d * 0.465), true);
-            }
-        }
+        SceneInterior(obj, idx, faces, edges, groups).furniture();
         return;
     }
-
     if (obj.kind == KindTree) {
-        // Árvore / vegetação volumétrica: 0=Copa Urbana, 1=Pinheiro, 2=Canteiro/Arbusto
-        const int v = qBound(0, obj.variant, 2);
-        const double w = obj.w, h = obj.h, d = obj.d;
-        auto pushPoly = [&](const QVector<Vec3> &vt, const Vec3 &inPt, FaceTone tn) {
-            Face3D fc;
-            fc.objIndex = idx;
-            fc.tone = tn;
-            fc.verts = vt;
-            Vec3 n = norm3(cross3(vt[1] - vt[0], vt[2] - vt[0]));
-            if (dot3(n, vt[0] - inPt) < 0.0) n = n * -1.0;
-            fc.normal = n;
-            faces.push_back(fc);
-        };
-
-        if (v == 2) {
-            // 2: Canteiro urbano com mureta + folhagem volumétrica
-            const double boxH = qMin(0.65, h * 0.42);
-            appendBoxGeometry(obj, idx, 0.0, 0.0, 0.0, w, boxH, d, faces, edges, ToneLimestone);
-            appendBoxGeometry(obj, idx, 0.0, boxH, 0.0, w * 0.88, (h - boxH) * 0.78, d * 0.86, faces, edges, ToneFoliage);
-            appendBoxGeometry(obj, idx, -w * 0.16, boxH + (h - boxH) * 0.55, 0.0, w * 0.48, (h - boxH) * 0.45, d * 0.62, faces, edges, ToneFoliage);
-            return;
-        }
-
-        // Tronco central
-        const double trunkH = (v == 1) ? h * 0.28 : h * 0.44;
-        const double trunkR = qBound(0.10, qMin(w, d) * 0.09, 0.34);
-        appendBoxGeometry(obj, idx, 0.0, 0.0, 0.0, trunkR * 2.0, trunkH, trunkR * 2.0, faces, edges, ToneWoodCedar);
-
-        if (v == 1) {
-            // 1: Pinheiro (3 cones sobrepostos)
-            constexpr int SEG = 7;
-            for (int tier = 0; tier < 3; ++tier) {
-                const double t0 = trunkH * 0.80 + tier * (h - trunkH * 0.80) * 0.28;
-                const double t1 = (tier == 2) ? h : (t0 + (h - trunkH * 0.80) * 0.46);
-                const double rX = w * 0.5 * (1.0 - tier * 0.24);
-                const double rZ = d * 0.5 * (1.0 - tier * 0.24);
-                const Vec3 apex = localToWorld(obj, 0.0, t1, 0.0);
-                const Vec3 inPt = localToWorld(obj, 0.0, (t0 + t1) * 0.5, 0.0);
-                QVector<Vec3> ring(SEG);
-                for (int s = 0; s < SEG; ++s) {
-                    const double a = (2.0 * M_PI * s) / SEG;
-                    ring[s] = localToWorld(obj, std::cos(a) * rX, t0, std::sin(a) * rZ);
-                }
-                for (int s = 0; s < SEG; ++s) {
-                    const int sn = (s + 1) % SEG;
-                    pushPoly({ring[s], ring[sn], apex}, inPt, ToneFoliage);
-                    edges.push_back({ring[s], ring[sn], idx, false});
-                    edges.push_back({ring[s], apex, idx, true});
-                }
-                pushPoly(ring, inPt, ToneFoliage);
-            }
-        } else {
-            // 0: Copa urbana poliédrica (3 volumes orgânicos facetados em octaedro/domo)
-            auto addCrownBlob = [&](double ox, double oy, double oz, double rx, double ry, double rz) {
-                constexpr int SL = 6;
-                const Vec3 bot = localToWorld(obj, ox, oy - ry, oz);
-                const Vec3 top = localToWorld(obj, ox, oy + ry, oz);
-                const Vec3 midIn = localToWorld(obj, ox, oy, oz);
-                QVector<Vec3> eq(SL);
-                for (int s = 0; s < SL; ++s) {
-                    const double a = (2.0 * M_PI * s) / SL;
-                    eq[s] = localToWorld(obj, ox + std::cos(a) * rx, oy, oz + std::sin(a) * rz);
-                }
-                for (int s = 0; s < SL; ++s) {
-                    const int sn = (s + 1) % SL;
-                    pushPoly({bot, eq[s], eq[sn]}, midIn, ToneFoliage);
-                    pushPoly({eq[s], eq[sn], top}, midIn, ToneFoliage);
-                    edges.push_back({eq[s], eq[sn], idx, true});
-                    edges.push_back({eq[s], top, idx, s % 2 == 1});
-                }
-            };
-            const double cy = trunkH + (h - trunkH) * 0.50;
-            const double ry = (h - trunkH) * 0.50;
-            addCrownBlob(0.0, cy, 0.0, w * 0.44, ry, d * 0.44);
-            addCrownBlob(-w * 0.22, cy - ry * 0.14, d * 0.12, w * 0.30, ry * 0.72, d * 0.30);
-            addCrownBlob( w * 0.22, cy - ry * 0.08, -d * 0.10, w * 0.30, ry * 0.76, d * 0.30);
-        }
+        SceneStreet(obj, idx, faces, edges, groups).tree();
         return;
     }
-
     if (obj.kind == KindPowerPole) {
-        // Poste urbano com cruzetas, transformador e isoladores (fios em catenária conectados automaticamente em paintScene!)
-        const double h = obj.h;
-        const double r = qBound(0.10, obj.d * 0.45, 0.24);
-        const double armW = qBound(1.2, obj.w, 3.0);
-        appendBoxGeometry(obj, idx, 0.0, 0.0, 0.0, r * 2.0, h, r * 2.0, faces, edges, ToneWoodCedar);
-        // Cruzeta superior + cruzeta média + isoladores
-        const double yTop = h - 0.35;
-        const double yMid = h - 1.15;
-        appendBoxGeometry(obj, idx, 0.0, yTop, 0.0, armW, 0.12, 0.12, faces, edges, ToneSteelDark);
-        appendBoxGeometry(obj, idx, 0.0, yMid, 0.0, armW * 0.82, 0.11, 0.11, faces, edges, ToneSteelDark);
-        // Mãos-francesas da cruzeta
-        edges.push_back({localToWorld(obj, 0.0, yTop - 0.55, 0.0), localToWorld(obj, -armW * 0.36, yTop, 0.0), idx, true});
-        edges.push_back({localToWorld(obj, 0.0, yTop - 0.55, 0.0), localToWorld(obj,  armW * 0.36, yTop, 0.0), idx, true});
-        // Transformador cilíndrico/caixa lateral
-        appendBoxGeometry(obj, idx, r + 0.28, h - 2.15, 0.0, 0.46, 0.78, 0.46, faces, edges, ToneSteelDark);
-        for (double sx : {-0.44, 0.0, 0.44}) {
-            appendBoxGeometry(obj, idx, sx * armW, yTop + 0.12, 0.0, 0.10, 0.16, 0.10, faces, edges, ToneBillboard);
-        }
+        SceneStreet(obj, idx, faces, edges, groups).powerPole();
         return;
     }
-
     if (obj.kind == KindViaduct) {
-        // Viaduto / Metrô elevado em aço (pilares duplos, vigas transversais, tabuleiro, guarda-corpo e trilhos)
-        const double w = obj.w;
-        const double h = obj.h;
-        const double d = obj.d;
-        const double deckY = qMax(2.2, h - 1.15);
-        const double deckH = 0.65;
-        // Tabuleiro principal + vigas laterais
-        const int fDeck = appendBoxGeometry(obj, idx, 0.0, deckY, 0.0, w, deckH, d, faces, edges, ToneSteelDark);
-        // Guarda-corpos laterais
-        appendBoxGeometry(obj, idx, -w * 0.5 + 0.12, deckY + deckH, 0.0, 0.16, 0.68, d, faces, edges, ToneSteelDark);
-        appendBoxGeometry(obj, idx,  w * 0.5 - 0.12, deckY + deckH, 0.0, 0.16, 0.68, d, faces, edges, ToneSteelDark);
-        // Trilhos no topo do tabuleiro
-        const double railY = deckY + deckH + 0.03;
-        for (double rx : {-w * 0.28, -w * 0.12, w * 0.12, w * 0.28}) {
-            addDetIdx(fDeck + 4, localToWorld(obj, rx, railY, -d * 0.5), localToWorld(obj, rx, railY, d * 0.5), false);
-        }
-        // Treliças laterais no tabuleiro
-        const int bays = qBound(3, qRound(d / 2.2), 14);
-        const double bayD = d / bays;
-        for (int b = 0; b < bays; ++b) {
-            const double z0 = -d * 0.5 + b * bayD;
-            const double z1 = z0 + bayD;
-            for (int side = 0; side < 2; ++side) {
-                const double lx = (side == 0 ? -1.0 : 1.0) * (w * 0.5 + 0.01);
-                addDetIdx(fDeck + 2 + side, localToWorld(obj, lx, deckY, z0), localToWorld(obj, lx, deckY + deckH, z1), true);
-                addDetIdx(fDeck + 2 + side, localToWorld(obj, lx, deckY + deckH, z0), localToWorld(obj, lx, deckY, z1), true);
-            }
-        }
-        // Pilares em pórtico ao longo do comprimento
-        const int portals = qBound(2, qRound(d / 6.5) + 1, 5);
-        for (int p = 0; p < portals; ++p) {
-            const double pz = (portals == 1) ? 0.0 : (-d * 0.42 + (d * 0.84 * p) / (portals - 1));
-            const double px = w * 0.36;
-            appendBoxGeometry(obj, idx, -px, 0.0, pz, 0.55, deckY, 0.55, faces, edges, ToneSteelDark);
-            appendBoxGeometry(obj, idx,  px, 0.0, pz, 0.55, deckY, 0.55, faces, edges, ToneSteelDark);
-            appendBoxGeometry(obj, idx, 0.0, deckY - 0.58, pz, w * 0.84, 0.58, 0.52, faces, edges, ToneSteelDark);
-            // Mãos-francesas metálicas sob a viga
-            edges.push_back({localToWorld(obj, -px, deckY - 1.45, pz), localToWorld(obj, -px + 1.05, deckY - 0.58, pz), idx, false});
-            edges.push_back({localToWorld(obj,  px, deckY - 1.45, pz), localToWorld(obj,  px - 1.05, deckY - 0.58, pz), idx, false});
-        }
+        SceneStreet(obj, idx, faces, edges, groups).viaduct();
         return;
     }
 }
@@ -1064,6 +267,7 @@ struct SceneGeometryCache {
     bool valid = false;
     QVector<Face3D> faces;
     QVector<Edge3D> edges;
+    QVector<SceneGroup> groups;
 
     static quint64 computeSignature(const QVector<SceneObject> &objs)
     {
@@ -1097,8 +301,9 @@ struct SceneGeometryCache {
         if (valid && sig == signature) return;
         faces.clear();
         edges.clear();
+        groups.clear();
         for (int i = 0; i < objs.size(); ++i) {
-            buildObjectGeometry(objs[i], i, faces, edges);
+            buildObjectGeometry(objs[i], i, faces, edges, &groups);
         }
         signature = sig;
         valid = true;
@@ -1376,13 +581,15 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
 
         QVector<Face3D> localFaces;
         QVector<Edge3D> localEdges;
+        QVector<SceneGroup> localGroups;
         const bool useCache = (opt.geomCache && opt.geomCache->valid);
         if (!useCache) {
             for (int i = 0; i < objects.size(); ++i) {
                 if (hiddenWall[i]) continue;
-                buildObjectGeometry(objects[i], i, localFaces, localEdges);
+                buildObjectGeometry(objects[i], i, localFaces, localEdges, &localGroups);
             }
         }
+        const QVector<SceneGroup> &allGroups = useCache ? opt.geomCache->groups : localGroups;
         const QVector<Face3D> &allFaces = useCache ? opt.geomCache->faces : localFaces;
         const QVector<Edge3D> &allEdges = useCache ? opt.geomCache->edges : localEdges;
 
@@ -1430,6 +637,36 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
                     shadowPath.addPolygon(sp);
                 }
             }
+            // copas e tubos: a sombra de cada tufo é uma elipse deitada, a de cada tubo é uma faixa
+            const Vec3 side = norm3(cross3(sunDir, Vec3(0.0, 1.0, 0.0)));
+            const Vec3 across = cross3(side, sunDir);
+            for (const SceneGroup &gr : allGroups) {
+                if (gr.puffs.isEmpty() && gr.limbs.isEmpty()) continue;
+                if (gr.objIndex < 0 || gr.objIndex >= objects.size() || hiddenWall[gr.objIndex]) continue;
+                const double oy = objects[gr.objIndex].y;
+                if (oy < -0.5) continue;
+                const double planeY = (oy > 0.04 && oy <= 0.28) ? oy + 0.003 : 0.003;
+                auto drop = [&](const Vec3 &p) {
+                    const double t = qMax(0.0, p.y - planeY) / sunDir.y;
+                    return Vec3(p.x - sunDir.x * t, planeY, p.z - sunDir.z * t);
+                };
+                QPolygonF sp;
+                double dummyZ = 0.0;
+                for (const Puff &p : gr.puffs) {
+                    projVerts.clear();
+                    for (int k = 0; k < 11; ++k) { // sentido igual ao das faces, para as áreas somarem
+                        const double a = -2.0 * M_PI * k / 11.0, rr = p.r * (k % 2 ? 0.86 : 1.0);
+                        projVerts.push_back(drop(p.c + side * (std::cos(a) * rr) + across * (std::sin(a) * rr)));
+                    }
+                    if (pf.clipPolygon(projVerts, sp, dummyZ)) shadowPath.addPolygon(sp);
+                }
+                for (const Limb &l : gr.limbs) {
+                    if (qMax(l.ra, l.rb) < 0.012) continue;
+                    const Vec3 w = norm3(cross3(l.b - l.a, sunDir));
+                    projVerts = {drop(l.a + w * l.ra), drop(l.b + w * l.rb), drop(l.b - w * l.rb), drop(l.a - w * l.ra)};
+                    if (pf.clipPolygon(projVerts, sp, dummyZ)) shadowPath.addPolygon(sp);
+                }
+            }
         }
 
         struct DrawFace {
@@ -1446,6 +683,7 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
             quint8 border = 0x0F;   // arestas do pedaço que pertencem ao contorno da face original
             Vec3 tv[4];             // cantos do pedaço (3D)
             double u0 = 0.0, u1 = 1e9, v0 = 0.0, v1 = 1e9; // parede: trecho deste pedaço, em metros
+            int group = -1;         // objeto montado em peças: vale por todas as faces dele
         };
         QVector<DrawFace> drawFaces;
         drawFaces.reserve(allFaces.size());
@@ -1454,8 +692,9 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
         for (int fi = 0; fi < allFaces.size(); ++fi) {
             const Face3D &fc = allFaces[fi];
             if (fc.objIndex >= 0 && fc.objIndex < hiddenWall.size() && hiddenWall[fc.objIndex]) continue;
+            if (fc.group >= 0) continue; // entra pelo grupo, logo abaixo
             const Vec3 toCamVec = pf.camPos - fc.verts[0];
-            if (!fc.linesOnly && dot3(fc.normal, toCamVec) <= 0.0) continue;
+            if ((!fc.linesOnly || fc.oneSided) && dot3(fc.normal, toCamVec) <= 0.0) continue;
             QPolygonF sp;
             double avgZ = 0.0;
             if (!pf.clipPolygon(fc.verts, sp, avgZ)) continue;
@@ -1481,7 +720,7 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
             // em pedaços: pela profundidade média da face inteira elas passavam à frente de objetos mais
             // próximos. O tamanho do pedaço cresce com a distância, então faces longe quase não se dividem.
             int nu = 1, nv = 1;
-            if (fc.verts.size() == 4 && !fc.linesOnly) {
+            if (fc.verts.size() == 4 && !fc.linesOnly && !slab) {
                 double z[4];
                 double zMin = 1e18;
                 for (int k = 0; k < 4; ++k) {
@@ -1548,6 +787,42 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
             }
         }
 
+        // Objetos montados em peças: uma caixa cada
+        auto groupCorners = [](const SceneGroup &gr, Vec3 *out) {
+            for (int k = 0; k < 8; ++k) {
+                out[k] = gr.o + gr.ax * (k & 1 ? gr.hi.x : gr.lo.x) + gr.ay * (k & 2 ? gr.hi.y : gr.lo.y) + gr.az * (k & 4 ? gr.hi.z : gr.lo.z);
+            }
+        };
+        for (int gi = 0; gi < allGroups.size(); ++gi) {
+            const SceneGroup &gr = allGroups[gi];
+            if (gr.parts.isEmpty() || gr.objIndex < 0 || gr.objIndex >= objects.size() || hiddenWall[gr.objIndex]) continue;
+            Vec3 c[8];
+            groupCorners(gr, c);
+            QRectF br;
+            double zSum = 0.0;
+            int behind = 0;
+            for (const Vec3 &p : c) {
+                const Vec3 q = pf.toCam(p);
+                if (q.z < ProjectedFrame::NEAR_Z) {
+                    ++behind;
+                    continue;
+                }
+                zSum += q.z;
+                const QPointF sp = pf.camToScreen(q);
+                br = br.isNull() ? QRectF(sp, QSizeF(0.01, 0.01)) : br.united(QRectF(sp, QSizeF(0.01, 0.01)));
+            }
+            if (behind == 8) continue;
+            if (behind) br = stage;
+            if (!cullRect.intersects(br)) continue;
+            DrawFace item;
+            item.group = gi;
+            item.objIndex = gr.objIndex;
+            item.screenPoly = QPolygonF(br);
+            item.depth = item.styleDepth = zSum / (8 - behind);
+            item.tier = objects[gr.objIndex].y < -0.25 ? 0 : 2;
+            drawFaces.push_back(item);
+        }
+
         std::sort(drawFaces.begin(), drawFaces.end(), [](const DrawFace &a, const DrawFace &b) {
             if (a.tier != b.tier) return a.tier < b.tier;
             // Lajes quase no mesmo plano (faixa sobre o asfalto): a de topo mais alto vem por cima
@@ -1571,6 +846,7 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
                     const DrawFace &df = drawFaces[t2Begin + k];
                     box[k] = df.screenPoly.boundingRect();
                     byLeft[k] = k;
+                    if (df.group >= 0) continue;
                     // cornijas e colunas são pintadas com a parede e passam do contorno dela
                     const Face3D &wf = allFaces[df.faceIndex];
                     if (wf.bulge > 0.05) {
@@ -1585,6 +861,10 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
                 }
                 std::sort(byLeft.begin(), byLeft.end(), [&](int a, int b) { return box[a].left() < box[b].left(); });
                 auto vertsOf = [&](const DrawFace &df, Vec3 *out) -> int {
+                    if (df.group >= 0) {
+                        groupCorners(allGroups[df.group], out);
+                        return 8;
+                    }
                     if (df.tiled) {
                         for (int k = 0; k < 4; ++k) out[k] = df.tv[k];
                         return 4;
@@ -1597,8 +877,39 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
                 // +1: 'other' inteira do lado da câmera do plano de 'pl'; -1: inteira do outro lado; 0: indefinido
                 auto planeSide = [&](const DrawFace &pl, const DrawFace &other) -> int {
                     Vec3 pv[16], ov[16];
-                    vertsOf(pl, pv);
                     const int oc = vertsOf(other, ov);
+                    if (pl.group >= 0) {
+                        // caixa: basta um dos seis lados dela separar as duas coisas
+                        const SceneGroup &gr = allGroups[pl.group];
+                        const Vec3 eye = pf.camPos - gr.o;
+                        const Vec3 *axis[3] = {&gr.ax, &gr.ay, &gr.az};
+                        const double lo[3] = {gr.lo.x, gr.lo.y, gr.lo.z}, hi[3] = {gr.hi.x, gr.hi.y, gr.hi.z};
+                        double bestGap = -kPlaneTol;
+                        int res = 0;
+                        bool clearFront = false, clearBack = false;
+                        for (int a = 0; a < 3; ++a) {
+                            double mn = 1e18, mx = -1e18;
+                            for (int k = 0; k < oc; ++k) {
+                                const double d = dot3(ov[k] - gr.o, *axis[a]);
+                                mn = qMin(mn, d);
+                                mx = qMax(mx, d);
+                            }
+                            const double e = dot3(eye, *axis[a]);
+                            if (mn - hi[a] > -1e-3) (e > hi[a] ? clearFront : clearBack) = true;
+                            if (lo[a] - mx > -1e-3) (e < lo[a] ? clearFront : clearBack) = true;
+                            if (mn - hi[a] > bestGap) {
+                                bestGap = mn - hi[a];
+                                res = e > hi[a] ? 1 : -1;
+                            }
+                            if (lo[a] - mx > bestGap) {
+                                bestGap = lo[a] - mx;
+                                res = e < lo[a] ? 1 : -1;
+                            }
+                        }
+                        // dois lados separam e discordam: nenhuma das duas consegue tapar a outra
+                        return clearFront && clearBack ? 2 : res;
+                    }
+                    vertsOf(pl, pv);
                     const Vec3 &nrm = allFaces[pl.faceIndex].normal;
                     const double sg = (dot3(nrm, pf.camPos - pv[0]) >= 0.0) ? 1.0 : -1.0;
                     bool allFront = true, allBack = true;
@@ -1626,7 +937,7 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
                         if (ov.width() <= 0.5 || ov.height() <= 0.5) continue;
                         const DrawFace &fi = drawFaces[t2Begin + i];
                         const DrawFace &fj = drawFaces[t2Begin + j];
-                        if (fi.faceIndex == fj.faceIndex) {
+                        if (fi.group < 0 && fi.faceIndex == fj.faceIndex) {
                             // Pedaços da mesma parede só se tapam pelos relevos: o mais longe do pé da
                             // câmera na parede vem antes (primeiro por andar, depois por vão)
                             const Face3D &wf = allFaces[fi.faceIndex];
@@ -1644,6 +955,7 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
                         }
                         const int sji = planeSide(fi, fj); // j em relação ao plano de i
                         const int sij = planeSide(fj, fi); // i em relação ao plano de j
+                        if (sji == 2 || sij == 2) continue;
                         bool iFirst = (sji == 1 || sij == -1);
                         bool jFirst = (sij == 1 || sji == -1);
                         if (!iFirst && !jFirst && pf.fisheye <= 0.005) {
@@ -1653,6 +965,24 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
                             const Vec3 ray = pf.right * ((c.x() - pf.viewRect.center().x()) / pf.pxPerUnit)
                                            + pf.up * (-(c.y() - pf.viewRect.center().y()) / pf.pxPerUnit) + pf.fwd;
                             auto planeDepth = [&](const DrawFace &df) -> double {
+                                if (df.group >= 0) { // entrada do raio na caixa
+                                    const SceneGroup &gr = allGroups[df.group];
+                                    const Vec3 eye = pf.camPos - gr.o;
+                                    const Vec3 *axis[3] = {&gr.ax, &gr.ay, &gr.az};
+                                    const double lo[3] = {gr.lo.x, gr.lo.y, gr.lo.z}, hi[3] = {gr.hi.x, gr.hi.y, gr.hi.z};
+                                    double t0 = 0.0, t1 = 1e18;
+                                    for (int a = 0; a < 3; ++a) {
+                                        const double d = dot3(ray, *axis[a]), e = dot3(eye, *axis[a]);
+                                        if (std::abs(d) < 1e-9) {
+                                            if (e < lo[a] || e > hi[a]) return -1.0;
+                                            continue;
+                                        }
+                                        const double p = (lo[a] - e) / d, q = (hi[a] - e) / d;
+                                        t0 = qMax(t0, qMin(p, q));
+                                        t1 = qMin(t1, qMax(p, q));
+                                    }
+                                    return t0 < t1 ? t0 : -1.0;
+                                }
                                 const Vec3 &nrm = allFaces[df.faceIndex].normal;
                                 const Vec3 p0 = df.tiled ? df.tv[0] : allFaces[df.faceIndex].verts[0];
                                 const double den = dot3(nrm, ray);
@@ -1728,6 +1058,36 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
             case ToneCopper:     return QColor(c( 92 + sh * 44), c(138 + sh * 50), c(122 + sh * 46));
             case ToneTar:        return QColor(c(104 + sh * 40), c(102 + sh * 40), c(100 + sh * 40));
             case ToneCurtain:    return QColor(c(206 + sh * 38), c(198 + sh * 38), c(178 + sh * 38));
+            case ToneCarRed:     return QColor(c(130 + sh * 78), c( 44 + sh * 30), c( 40 + sh * 28));
+            case ToneCarBlue:    return QColor(c( 50 + sh * 50), c( 78 + sh * 60), c(118 + sh * 72));
+            case ToneCarGraphite:return QColor(c( 58 + sh * 56), c( 62 + sh * 58), c( 70 + sh * 60));
+            case ToneCarWhite:   return QColor(c(190 + sh * 58), c(194 + sh * 55), c(200 + sh * 50));
+            case ToneCarGreen:   return QColor(c( 48 + sh * 42), c( 82 + sh * 50), c( 72 + sh * 44));
+            case ToneCarSand:    return QColor(c(158 + sh * 58), c(144 + sh * 54), c(120 + sh * 48));
+            case ToneRubber:     return QColor(c( 34 + sh * 34), c( 36 + sh * 35), c( 42 + sh * 37));
+            case ToneChrome:     return QColor(c(154 + sh * 72), c(162 + sh * 70), c(172 + sh * 66));
+            case ToneSignGreen:  return QColor(c( 20 + sh * 22), c( 88 + sh * 40), c( 60 + sh * 30));
+            case ToneMailBlue:   return QColor(c( 34 + sh * 36), c( 62 + sh * 50), c(120 + sh * 66));
+            case ToneLeafDark:   return QColor(c( 70 + sh * 34), c(110 + sh * 40), c( 78 + sh * 30));
+            case ToneLeafLight:  return QColor(c(140 + sh * 50), c(178 + sh * 44), c(112 + sh * 40));
+            case ToneBark:       return QColor(c(104 + sh * 48), c( 90 + sh * 44), c( 78 + sh * 40));
+            case ToneFabric:     return QColor(c( 92 + sh * 52), c(112 + sh * 54), c(136 + sh * 56));
+            case ToneFabricWarm: return QColor(c(160 + sh * 54), c(108 + sh * 46), c( 84 + sh * 38));
+            case ToneLinen:      return QColor(c(212 + sh * 36), c(210 + sh * 36), c(204 + sh * 38));
+            case ToneFloorWood:  return QColor(c(168 + sh * 48), c(136 + sh * 44), c(102 + sh * 38));
+            case ToneTile:       return QColor(c(206 + sh * 42), c(212 + sh * 38), c(212 + sh * 38));
+            case ToneBoard:      return QColor(c( 36 + sh * 28), c( 66 + sh * 34), c( 56 + sh * 30));
+            case ToneGlow:       return QColor(255, 244, c(196 + sh * 20));
+            case ToneOrange:     return QColor(c(206 + sh * 44), c( 98 + sh * 40), c( 34 + sh * 26));
+            case ToneRoadWhite:  return QColor(c(208 + sh * 34), c(208 + sh * 33), c(202 + sh * 33));
+            case ToneRoadYellow: return QColor(c(206 + sh * 34), c(164 + sh * 32), c( 62 + sh * 26));
+            case ToneHole:       return QColor(c( 30 + sh * 18), c( 32 + sh * 18), c( 38 + sh * 20));
+            case ToneDayGlass:   return QColor(c(186 + sh * 34), c(212 + sh * 26), c(232 + sh * 18));
+            case TonePlaster:    return QColor(c(198 + sh * 46), c(190 + sh * 46), c(172 + sh * 46));
+            case ToneWoodDark:   return QColor(c(100 + sh * 44), c( 72 + sh * 36), c( 54 + sh * 30));
+            case ToneSoil:       return QColor(c( 92 + sh * 36), c( 76 + sh * 32), c( 62 + sh * 28));
+            case TonePavement:   return QColor(c(176 + sh * 42), c(174 + sh * 41), c(168 + sh * 40));
+            case ToneRust:       return QColor(c(128 + sh * 46), c( 78 + sh * 34), c( 58 + sh * 28));
             case ToneNeutral:
             default:             return QColor(c(192 + sh * 50), c(189 + sh * 48), c(183 + sh * 46));
             }
@@ -1775,11 +1135,9 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
                 return fastDrag ? QPen(c, 1, Qt::SolidLine, Qt::FlatCap, Qt::MiterJoin)
                                 : QPen(c, width, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
             };
-            for (const DrawFace &df : drawFaces) {
-                if (!shadowsDrawn && df.tier == 2) {
-                    emitCastShadows();
-                    shadowsDrawn = true;
-                }
+            // inkMul: peças de um grupo têm traço mais leve que a silhueta dele; detPx: pixels por metro, para
+            // largar o que não cabe no papel
+            auto paintFace = [&](const DrawFace &df, double inkMul, double detPx) {
                 const bool isSelObj = (!opt.draftStamp && df.objIndex == opt.selectedIndex);
                 const Face3D &srcFace = allFaces[df.faceIndex];
                 // Piso, calçada ou asfalto selecionado: só o contorno da face de cima. Tingir uma laje
@@ -1791,7 +1149,8 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
                 const double fogT   = qBound(0.0, (df.styleDepth - 14.0) / 48.0, 0.46);
                 // Pedaços de uma face subdividida: preenchimento sem antialias para não surgir fresta entre eles
                 // (o contorno, desenhado com antialias por cima, cobre a borda serrilhada)
-                const bool tileNoAA = df.tiled && !fastDrag;
+                const bool curvedFace = !srcFace.nb.isEmpty(); // superfície curva: emendas internas sem risco e sem fresta
+                const bool tileNoAA = (df.tiled || curvedFace) && !fastDrag;
                 if (tileNoAA) g.setRenderHint(QPainter::Antialiasing, false);
 
                 if (srcFace.linesOnly) {
@@ -1822,9 +1181,62 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
                 }
                 if (tileNoAA) g.setRenderHint(QPainter::Antialiasing, true);
 
+                // Figuras chapadas (vidros, faixas pintadas, faróis): por cima da cor, por baixo dos traços
+                if (!srcFace.decals.isEmpty()) {
+                    QPolygonF dp;
+                    double dz = 0.0;
+                    QVector<P2d> clipWin;
+                    if (df.tiled) for (const QPointF &q : df.screenPoly) clipWin.push_back({q.x(), q.y()});
+                    for (const Decal &dc : srcFace.decals) {
+                        if (!pf.clipPolygon(dc.p, dp, dz)) continue;
+                        const QRectF br = dp.boundingRect();
+                        const double unit = opt.draftStamp ? strokeScale / weightMul : 1.0;
+                        const double size = qMin(br.width(), br.height()) / unit, span = qMax(br.width(), br.height()) / unit;
+                        if (span < 2.0 || size < 0.5 || !cullRect.intersects(br)) continue;
+                        QPolygonF seen = dp;
+                        if (df.tiled) {
+                            seen = clipConvex(dp, clipWin);
+                            if (seen.size() < 3) continue;
+                            g.setRenderHint(QPainter::Antialiasing, false);
+                        }
+                        g.setPen(Qt::NoPen);
+                        if (opt.draftStamp) {
+                            const bool dark = drawShadowsPass && (opt.draftShading || activePass == PassShadowsOnly) && df.shade < 0.54;
+                            g.setCompositionMode(QPainter::CompositionMode_Source);
+                            g.setBrush(dark ? QColor(draftShade.red(), draftShade.green(), draftShade.blue(), qBound(20, qRound((0.54 - df.shade) * 145.0), 105)) : QColor(0, 0, 0, 0));
+                            g.drawPolygon(seen);
+                            g.setCompositionMode(QPainter::CompositionMode_SourceOver);
+                        } else {
+                            QColor fill = materialColor(dc.tone, df.shade);
+                            if (fogT > 0.01) fill = NanquimTheme::mixColor(fill, skyHaze, fogT);
+                            if (tintSel) fill = NanquimTheme::mixColor(fill, selCol, 0.28);
+                            g.setBrush(fill);
+                            g.drawPolygon(seen);
+                        }
+                        if (df.tiled && !fastDrag) g.setRenderHint(QPainter::Antialiasing, true);
+                        // tinta branca no asfalto não leva contorno na prévia, e na página é só ele que aparece
+                        const bool paint = dc.tone == ToneRoadWhite || dc.tone == ToneRoadYellow;
+                        if (!drawLinesPass || dc.ink == 0 || size < 2.2 || (paint && !opt.draftStamp)) continue;
+                        QColor c = tintSel ? selCol : (dc.ink > 1 ? blueMain : blueSub);
+                        if (dc.ink == 1 && !tintSel) c.setAlpha(qMin(255, c.alpha() + 60));
+                        if (!tintSel && fogT > 0.05) c.setAlpha(qRound(c.alpha() * (1.0 - fogT * 0.46)));
+                        g.setPen(softPen(c, (dc.ink > 1 ? 1.35 : 0.95) * depthW * strokeScale * qBound(0.6, size / 14.0, 1.0)));
+                        g.setBrush(Qt::NoBrush);
+                        if (!df.tiled) {
+                            g.drawPolygon(dp);
+                        } else {
+                            for (int k = 0; k < dp.size(); ++k) {
+                                QPointF p0 = dp[k], p1 = dp[(k + 1) % dp.size()];
+                                if (clipLineConvex(p0, p1, clipWin)) g.drawLine(p0, p1);
+                            }
+                        }
+                    }
+                }
+
                 // Janelas, vergas e o mais que fica preso na parede, depois dos traços dela
                 auto paintAttached = [&]() {
                     if (!srcFace.wall || (srcFace.openings.isEmpty() && srcFace.reliefs.isEmpty())) return;
+                    if (detPx * qMax(srcFace.ww, srcFace.wh) < 7.0) return;
                     WallStyle ws;
                     ws.lines = drawLinesPass;
                     ws.stamp = opt.draftStamp;
@@ -1853,7 +1265,7 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
                 };
                 if (!drawLinesPass) {
                     paintAttached();
-                    continue;
+                    return;
                 }
 
                 // Contorno principal com peso encorpado estilo arte-final de HQ
@@ -1861,11 +1273,30 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
                 if (!isSel && fogT > 0.05) {
                     edgeC.setAlpha(qRound(edgeC.alpha() * (1.0 - fogT * 0.40)));
                 }
-                const double penW = (isSel ? 2.45 : 1.85 * depthW) * strokeScale;
+                const double penW = (isSel ? 2.45 : 1.85 * depthW) * strokeScale * inkMul;
                 g.setPen(softPen(edgeC, penW));
                 g.setBrush(Qt::NoBrush);
+                if (srcFace.finish.kind != FinNone && !srcFace.linesOnly && !opt.guidesOnly) {
+                    const double unit = opt.draftStamp ? strokeScale / weightMul : 1.0;
+                    QColor c = tintSel ? selCol : blueSub;
+                    c.setAlpha(qRound(c.alpha() * (fogT > 0.05 ? 1.0 - fogT * 0.5 : 1.0)));
+                    paintFinish(g, pf, srcFace, df.screenPoly, unit, softPen(c, 0.80 * depthW * strokeScale), fastDrag,
+                                [&](FaceTone tn) {
+                                    QColor q = materialColor(tn, df.shade);
+                                    return fogT > 0.01 ? NanquimTheme::mixColor(q, skyHaze, fogT) : q;
+                                }, opt.draftStamp, df.u0, df.u1, df.v0, df.v1);
+                    g.setPen(softPen(edgeC, penW));
+                    g.setBrush(Qt::NoBrush);
+                }
                 if (srcFace.linesOnly) {
                     // sem contorno: só os traços da grade
+                } else if (curvedFace) {
+                    for (int k = 0; k < srcFace.verts.size(); ++k) {
+                        const Vec3 &ea = srcFace.verts[k], &eb = srcFace.verts[(k + 1) % srcFace.verts.size()], &nb = srcFace.nb[k];
+                        if (nb.y > 1.5) continue;
+                        if (dot3(nb, nb) > 0.5 && dot3(nb, pf.camPos - ea) > 0.0) continue;
+                        pf.drawWorldSegment(g, ea, eb, fastDrag ? 3 : 6);
+                    }
                 } else if (!df.tiled) {
                     g.drawPolygon(df.screenPoly);
                 } else {
@@ -1931,6 +1362,10 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
                         batchBright.clear();
                         for (const DetailSeg &ds : dets) {
                             if (ds.subtle && df.styleDepth > subtleCutDepth) continue;
+                            if (detPx < 1e8) { // risco que daria menos de 3 px não ajuda em nada
+                                const Vec3 dv = ds.b - ds.a;
+                                if (dot3(dv, dv) * detPx * detPx < (ds.subtle ? 30.0 : 9.0)) continue;
+                            }
                             QPointF s0, s1;
                             if (!pf.clipSegment(ds.a, ds.b, s0, s1)) continue;
                             if (!opt.draftStamp && !tintSel && ds.bright) {
@@ -1944,13 +1379,13 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
                         if (!batchMain.isEmpty()) {
                             QColor dc = tintSel ? selCol : blueMain;
                             if (!tintSel && fogT > 0.05) dc.setAlpha(qRound(dc.alpha() * (1.0 - fogT * 0.46)));
-                            g.setPen(softPen(dc, 1.25 * depthW * strokeScale));
+                            g.setPen(softPen(dc, 1.25 * depthW * strokeScale * (0.4 + 0.6 * inkMul)));
                             g.drawLines(batchMain.constData(), batchMain.size());
                         }
                         if (!batchSubtle.isEmpty()) {
                             QColor dc = tintSel ? selCol : blueSub;
                             if (!tintSel && fogT > 0.05) dc.setAlpha(qRound(dc.alpha() * (1.0 - fogT * 0.46)));
-                            g.setPen(softPen(dc, 0.85 * depthW * strokeScale));
+                            g.setPen(softPen(dc, 0.85 * depthW * strokeScale * (0.4 + 0.6 * inkMul)));
                             g.drawLines(batchSubtle.constData(), batchSubtle.size());
                         }
                         if (!batchBright.isEmpty()) {
@@ -1976,6 +1411,51 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
                     }
                 }
                 paintAttached();
+            };
+            for (const DrawFace &df : drawFaces) {
+                if (!shadowsDrawn && df.tier == 2) {
+                    emitCastShadows();
+                    shadowsDrawn = true;
+                }
+                if (df.group < 0) {
+                    paintFace(df, 1.0, 1e9);
+                    continue;
+                }
+                const SceneGroup &gr = allGroups[df.group];
+                const bool sel = !opt.draftStamp && gr.objIndex == opt.selectedIndex;
+                const double fogT = qBound(0.0, (df.styleDepth - 14.0) / 48.0, 0.46);
+                WallStyle gs;
+                gs.lines = drawLinesPass;
+                gs.stamp = opt.draftStamp;
+                gs.fast = fastDrag;
+                gs.shade = drawShadowsPass && (opt.draftShading || activePass == PassShadowsOnly);
+                gs.unit = opt.draftStamp ? strokeScale / weightMul : 1.0;
+                gs.stroke = qBound(0.56, 1.18 - df.styleDepth * 0.013, 1.15) * strokeScale;
+                gs.detail = sceneDetailed() ? 1.35 : 0.85;
+                gs.main = sel ? selCol : blueMain;
+                gs.sub = sel ? selCol : blueSub;
+                if (!sel && fogT > 0.05) {
+                    gs.main.setAlpha(qRound(gs.main.alpha() * (1.0 - fogT * 0.40)));
+                    gs.sub.setAlpha(qRound(gs.sub.alpha() * (1.0 - fogT * 0.46)));
+                }
+                gs.shadeColor = draftShade;
+                gs.sun = sunDir;
+                gs.color = [&](FaceTone tn, double sh) {
+                    QColor c = materialColor(tn, sh);
+                    if (fogT > 0.01) c = NanquimTheme::mixColor(c, skyHaze, fogT);
+                    if (sel) c = NanquimTheme::mixColor(c, selCol, 0.28);
+                    return c;
+                };
+                GroupPainter(g, pf, gs, gr, allFaces, cullRect).paint([&](int fi, const QPolygonF &poly, double depth, double inkMul, double detPx) {
+                    DrawFace part;
+                    part.screenPoly = poly;
+                    part.depth = depth;
+                    part.styleDepth = df.styleDepth;
+                    part.objIndex = gr.objIndex;
+                    part.faceIndex = fi;
+                    part.shade = qBound(0.0, dot3(allFaces[fi].normal, sunDir) * 0.54 + 0.46, 1.0);
+                    paintFace(part, inkMul, detPx);
+                });
             }
             if (!shadowsDrawn) {
                 emitCastShadows();

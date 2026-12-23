@@ -24,15 +24,15 @@
 namespace NanquimScene3d
 {
 
-void buildObjectGeometry(const SceneObject &obj, int idx, QVector<Face3D> &faces, QVector<Edge3D> &edges);
+void buildObjectGeometry(const SceneObject &obj, int idx, QVector<Face3D> &faces, QVector<Edge3D> &edges, QVector<SceneGroup> *groups = nullptr);
 
 constexpr int CITY_BUILDING_STYLES = 16;
 
 class CityBuilding
 {
 public:
-    CityBuilding(const SceneObject &object, int index, QVector<Face3D> &faceList, QVector<Edge3D> &edgeList)
-        : obj(object), idx(index), F(faceList), E(edgeList)
+    CityBuilding(const SceneObject &object, int index, QVector<Face3D> &faceList, QVector<Edge3D> &edgeList, QVector<SceneGroup> *groupList)
+        : obj(object), idx(index), F(faceList), E(edgeList), G(groupList)
     {
         W = obj.w;
         H = obj.h;
@@ -70,6 +70,7 @@ private:
     int idx;
     QVector<Face3D> &F;
     QVector<Edge3D> &E;
+    QVector<SceneGroup> *G;
     double W = 6, H = 12, D = 10;
     int floors = 4, roof = 1;
     bool det = false;
@@ -580,7 +581,7 @@ private:
         t.y = p.y;
         t.z = p.z;
         t.rotY = obj.rotY + 20.0;
-        buildObjectGeometry(t, idx, F, E);
+        buildObjectGeometry(t, idx, F, E, G);
     }
 
     // Guarita da escada, com porta e laje
@@ -1692,7 +1693,7 @@ private:
             const Vec3 p = at(-W * 0.08, m.deck, D * 0.22);
             b.x = p.x; b.y = p.y; b.z = p.z;
             b.rotY = obj.rotY + (rnd(7) - 0.5) * 24.0;
-            buildObjectGeometry(b, idx, F, E);
+            buildObjectGeometry(b, idx, F, E, G);
         }
     }
 
@@ -1906,9 +1907,9 @@ private:
     }
 };
 
-inline void buildCityBuilding(const SceneObject &obj, int idx, QVector<Face3D> &faces, QVector<Edge3D> &edges)
+inline void buildCityBuilding(const SceneObject &obj, int idx, QVector<Face3D> &faces, QVector<Edge3D> &edges, QVector<SceneGroup> *groups)
 {
-    CityBuilding(obj, idx, faces, edges).build();
+    CityBuilding(obj, idx, faces, edges, groups).build();
 }
 
 } // namespace NanquimScene3d

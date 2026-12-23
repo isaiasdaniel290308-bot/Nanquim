@@ -79,8 +79,10 @@ enum ObjectKind {
     KindFurniture = 16, // Móvel paramétrico (variant: 0=Mesa, 1=Cadeira, 2=Cama, 3=Estante, 4=Balcão)
     KindTree = 17,      // Árvore / vegetação volumétrica (variant: 0=Copa Urbana, 1=Pinheiro, 2=Canteiro)
     KindPowerPole = 18, // Poste urbano de madeira/concreto com isoladores e fiação automática em catenária
-    KindViaduct = 19    // Viaduto / metrô elevado em aço (pilares, vigas, tabuleiro e trilhos)
+    KindViaduct = 19,   // Viaduto / metrô elevado em aço (pilares, vigas, tabuleiro e trilhos)
+    KindProp = 20       // Peça de rua ou de telhado (variant: ver propSpecs em NanquimSceneStreet.h)
 };
+constexpr int SCENE_KINDS = 21;
 
 struct SceneObject {
     ObjectKind kind = KindBox;
@@ -384,7 +386,37 @@ enum FaceTone {
     ToneAwningRed = 21,
     ToneCopper = 22,     // Cobre azinhavrado das cornijas
     ToneTar = 23,        // Manta asfáltica dos telhados
-    ToneCurtain = 24     // Persiana e cortina
+    ToneCurtain = 24,    // Persiana e cortina
+    ToneCarRed = 25,
+    ToneCarBlue = 26,
+    ToneCarGraphite = 27,
+    ToneCarWhite = 28,
+    ToneCarGreen = 29,
+    ToneCarSand = 30,
+    ToneRubber = 31,     // Pneu, borracha, saco de lixo
+    ToneChrome = 32,     // Inox, calota, para-choque
+    ToneSignGreen = 33,  // Placa de rua
+    ToneMailBlue = 34,   // Caixa de correio
+    ToneLeafDark = 35,
+    ToneLeafLight = 36,
+    ToneBark = 37,       // Casca de árvore
+    ToneFabric = 38,     // Tecido azul-acinzentado
+    ToneFabricWarm = 39,
+    ToneLinen = 40,      // Lençol, papel
+    ToneFloorWood = 41,
+    ToneTile = 42,       // Azulejo branco
+    ToneBoard = 43,      // Quadro-negro
+    ToneGlow = 44,       // Luz acesa
+    ToneOrange = 45,     // Cone, barreira
+    ToneRoadWhite = 46,  // Pintura do asfalto
+    ToneRoadYellow = 47,
+    ToneHole = 48,       // Vão escuro, bueiro, interior
+    ToneDayGlass = 49,   // Janela vista de dentro, com o dia lá fora
+    TonePlaster = 50,    // Parede interna pintada
+    ToneWoodDark = 51,
+    ToneSoil = 52,
+    TonePavement = 53,   // Concreto de piso, mais claro que a calçada
+    ToneRust = 54
 };
 
 struct DetailSeg {
@@ -447,6 +479,30 @@ struct Relief {
     FaceTone tone = ToneLimestone;
 };
 
+// Figura chapada sobre uma face (vidro do carro, faixa pintada, farol): polígono convexo no plano dela
+struct Decal {
+    QVector<Vec3> p;
+    FaceTone tone = ToneNeutral;
+    quint8 ink = 1;         // contorno: 0 = nenhum, 1 = fino, 2 = normal
+};
+
+// Textura de uma parede ou piso, traçada na hora com o espaço que houver no papel
+enum FinishKind : quint8 {
+    FinNone = 0,
+    FinTiles,       // quadros du x dv
+    FinBond,        // azulejo e bloco em amarração
+    FinBricks,      // punhados de tijolo aqui e ali
+    FinBoards,      // tábuas ao longo de u, largura dv, emendas a cada du
+    FinRibs,        // frisos verticais a cada du
+    FinCheck        // xadrez du x dv
+};
+
+struct Finish {
+    FinishKind kind = FinNone;
+    float du = 1.0f, dv = 1.0f;
+    FaceTone tone = ToneHole; // FinCheck: a outra cor
+};
+
 struct Face3D {
     QVector<Vec3> verts;
     Vec3 normal;
@@ -463,6 +519,50 @@ struct Face3D {
     QVector<Relief> reliefs;
     QVector<float> cutsU, cutsV;    // onde a parede pode ser dividida sem cortar uma janela
     double bulge = 0.0;             // quanto o relevo mais saliente avança sobre a rua
+    Finish finish;
+
+    // Superfície curva: normal da face vizinha em cada aresta. Vetor nulo = quina, sempre traçada;
+    // y > 1,5 = emenda, nunca traçada; o resto só aparece quando a vizinha está virada para trás.
+    QVector<Vec3> nb;
+    QVector<Decal> decals;
+    bool oneSided = false;          // com linesOnly: só vale para quem olha pela frente
+    int group = -1;                 // índice em SceneGroup, ou -1 = entra sozinha na ordenação
+};
+
+// Peças que se desenham pela silhueta, juntas: o contorno sai em volta do conjunto, sem emendas
+struct Limb {               // tubo, galho, cano, poste redondo
+    Vec3 a, b;
+    double ra = 0.05, rb = 0.05;
+    FaceTone tone = ToneSteelDark;
+    bool capA = false, capB = false; // ponta arredondada
+};
+struct Puff {               // tufo de folhas
+    Vec3 c;
+    double r = 0.5;
+    double light = 0.5;     // 0 = lado de baixo da copa, 1 = topo
+    quint8 style = 0;       // 0 = folha larga, 1 = agulha, 2 = arbusto aparado
+    quint32 seed = 0;
+};
+
+// Uma peça convexa de um grupo, ou um feixe de tubos ou de folhas
+struct ScenePart {
+    int first = 0, count = 0;       // faces, em SceneGroup::faceBase + first
+    int limb0 = 0, limbs = 0;
+    int puff0 = 0, puffs = 0;
+    Vec3 lo{1e9, 1e9, 1e9}, hi{-1e9, -1e9, -1e9}; // caixa no espaço do objeto, usada para ordenar
+    bool convex = true;             // senão, as faces dela são ordenadas pela distância
+};
+
+// Objeto (ou pedaço dele) que entra na ordenação da cena como uma caixa só
+struct SceneGroup {
+    int objIndex = -1;
+    int firstFace = 0;
+    Vec3 o, ax, ay, az;             // espaço do objeto -> mundo
+    Vec3 lo{1e9, 1e9, 1e9}, hi{-1e9, -1e9, -1e9};
+    QVector<ScenePart> parts;
+    QVector<Limb> limbs;
+    QVector<Puff> puffs;
+    double ink = 0.62;              // espessura dos traços de dentro em relação à silhueta (negativo: sem silhueta)
 };
 
 struct Edge3D {

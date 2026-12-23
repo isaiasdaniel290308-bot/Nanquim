@@ -498,6 +498,10 @@ private:
                 const double a = u0 + wd * k / leaves, b = a + wd / leaves, in = (b - a) * 0.18;
                 frame(a + in, b - in, v0 + (tr - v0) * 0.08, v0 + (tr - v0) * 0.40, w, rim, rn, false);
                 frame(a + in, b - in, v0 + (tr - v0) * 0.48, v0 + (tr - v0) * 0.93, w, rim, rn, false);
+                if (tr - v0 > 1.6) { // maçaneta, do lado de dentro do par ou à direita
+                    const double kx = leaves == 2 && k == 0 ? b - 0.07 : leaves == 2 ? a + 0.07 : b - 0.09, ky = v0 + 0.98;
+                    frame(kx - 0.022, kx + 0.022, ky - 0.05, ky + 0.05, w, rim, rn, false);
+                }
             }
             break;
         }
