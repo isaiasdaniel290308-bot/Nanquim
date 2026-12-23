@@ -197,6 +197,26 @@ inline void paintFinish(QPainter &g, const ProjectedFrame &pf, const Face3D &f, 
     g.drawLines(lines.constData(), lines.size());
 }
 
+// Contorno convexo (anti-horário) de um punhado de pontos da tela
+inline QVector<QPointF> convexOutline(QVector<QPointF> p)
+{
+    std::sort(p.begin(), p.end(), [](const QPointF &a, const QPointF &b) { return a.x() < b.x() || (a.x() == b.x() && a.y() < b.y()); });
+    if (p.size() < 3) return p;
+    auto turn = [](const QPointF &a, const QPointF &b, const QPointF &c) { return (b.x() - a.x()) * (c.y() - a.y()) - (b.y() - a.y()) * (c.x() - a.x()); };
+    QVector<QPointF> h;
+    h.reserve(p.size() + 1);
+    for (int pass = 0; pass < 2; ++pass) {
+        const int base = h.size();
+        for (const QPointF &q : qAsConst(p)) {
+            while (h.size() >= base + 2 && turn(h[h.size() - 2], h.last(), q) <= 0.0) h.removeLast();
+            h.push_back(q);
+        }
+        h.removeLast();
+        std::reverse(p.begin(), p.end());
+    }
+    return h;
+}
+
 class GroupPainter
 {
 public:
@@ -231,14 +251,18 @@ public:
         // silhueta: tudo riscado grosso, e o preenchimento de cada peça apaga o que caiu para dentro
         if (st.lines && !st.fast && size >= 26.0 && gr.ink > 0.0) {
             const double w = qBound(0.9, 0.9 + size / 260.0, 2.6) * st.stroke * 1.5;
-            g.setPen(QPen(st.main, w, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+            g.setPen(inkPen(st.main, w));
             g.setBrush(Qt::NoBrush);
             for (int i = 0; i < n; ++i) {
                 if (!seen[i]) continue;
                 const ScenePart &p = gr.parts[i];
+                QVector<QPointF> rim; // peça convexa: basta riscar o contorno dela
                 for (const Seen &f : qAsConst(faces[i])) {
-                    if (!F[f.face].linesOnly) g.drawPolygon(f.poly);
+                    if (F[f.face].linesOnly) continue;
+                    if (p.convex) rim += f.poly;
+                    else strokeLoop(g, f.poly);
                 }
+                if (rim.size() > 2) strokeLoop(g, convexOutline(rim));
                 if (p.limbs) limbOutlines(p, w * 0.5);
             }
         }
@@ -454,16 +478,16 @@ private:
             }
         }
         if (st.lines && !thin.isEmpty()) {
-            g.setPen(st.fast ? QPen(st.main, 1) : QPen(st.main, qMax(0.8 * st.unit, 1.25 * st.stroke * inkMul), Qt::SolidLine, Qt::RoundCap));
+            g.setPen(st.fast ? QPen(st.main, 1) : inkPen(st.main, qMax(0.8 * st.unit, 1.25 * st.stroke * inkMul)));
             g.drawLines(thin.constData(), thin.size());
         }
         if (ts.isEmpty()) return;
         if (st.lines) {
             const double w = 1.85 * st.stroke * qBound(0.42, inkMul * (0.7 + wide / st.unit / 40.0), 1.0);
-            g.setPen(st.fast ? QPen(st.main, 2) : QPen(st.main, w * 2.0, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+            g.setPen(st.fast ? QPen(st.main, 2) : inkPen(st.main, w * 2.0));
             g.setBrush(Qt::NoBrush);
             for (const Tube &t : qAsConst(ts)) {
-                g.drawPolygon(t.q, 4);
+                strokeLoop(g, t.q, 4);
                 if (t.capA) g.drawEllipse(t.a, t.ra, t.ra);
                 if (t.capB) g.drawEllipse(t.b, t.rb, t.rb);
             }
@@ -579,13 +603,13 @@ private:
         const double big = ts.last().px;
         const double w = 1.85 * st.stroke * qBound(0.40, 0.34 + big / 70.0, 1.0);
         if (st.lines) {
-            g.setPen(st.fast ? QPen(st.main, 2) : QPen(st.main, w * 2.0, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+            g.setPen(st.fast ? QPen(st.main, 2) : inkPen(st.main, w * 2.0));
             g.setBrush(Qt::NoBrush);
-            for (const Tuft &t : qAsConst(ts)) g.drawPolygon(t.rim);
+            for (const Tuft &t : qAsConst(ts)) strokeLoop(g, t.rim);
         }
         const double sx = dot3(st.sun, pf.right), sy = dot3(st.sun, pf.up);
         const double lit = std::atan2(sy, sx);
-        const QPen inner(st.sub, qMax(0.7 * st.unit, 1.05 * st.stroke * qBound(0.5, 0.4 + big / 60.0, 1.0)), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+        const QPen inner = inkPen(st.sub, qMax(0.7 * st.unit, 1.05 * st.stroke * qBound(0.5, 0.4 + big / 60.0, 1.0)));
         for (const Tuft &t : qAsConst(ts)) {
             const double l = t.p->light;
             g.setPen(Qt::NoPen);
@@ -600,7 +624,7 @@ private:
             const double skip = hashOf(t.p->seed, 7);
             QPolygonF run;
             auto flush = [&]() {
-                if (run.size() > 1) g.drawPolyline(run);
+                if (run.size() > 1) strokeLoop(g, run, false);
                 run.clear();
             };
             for (int i = 0; i < n; ++i) {
@@ -630,7 +654,7 @@ private:
                 } else {
                     QPolygonF leaf;
                     leaf << pt(-1.5, 0.15) << pt(-1.05, -0.35) << pt(-0.5, -0.45) << pt(-0.05, 0.05) << pt(0.4, -0.45) << pt(0.95, -0.4) << pt(1.4, 0.15);
-                    g.drawPolyline(leaf);
+                    strokeLoop(g, leaf, false);
                 }
             }
         }

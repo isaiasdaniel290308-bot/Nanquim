@@ -69,7 +69,7 @@ public:
             else if (v == 2) finish(f + 4, FinTiles, 0.40, 0.40);
             else if (v == 1) finish(f + 4, FinBond, 0.22, 0.11);
             else if (v == 5) finish(f + 4, FinRibs, 0.20, 1);
-            else finish(f + 4, FinTiles, 2.4, 2.4);
+            else for (int k : {4, 5}) finish(f + k, FinTiles, 2.4, 2.4);
             return;
         }
         if (v == 7) { // mureta: tijolo, reboco por dentro e pedra por cima
@@ -109,6 +109,16 @@ public:
     }
 
 private:
+    // friso comprido: sai em pedaços nas divisas da parede, para cada trecho ser pintado na sua vez
+    void strip(int fi, double u0, double u1, double v0, double v1, double depth, FaceTone tone)
+    {
+        QVector<double> at{u0};
+        for (float c : qAsConst(F[fi].cutsU)) if (c > u0 + 0.02 && c < u1 - 0.02) at.push_back(c);
+        at.push_back(u1);
+        std::sort(at.begin(), at.end());
+        for (int i = 0; i + 1 < at.size(); ++i) if (at[i + 1] - at[i] > 1e-3) rel(fi, at[i], at[i + 1], v0, v1, depth, tone, ReBox, true);
+    }
+
     void sidewalk() // placas de cimento e meio-fio de granito
     {
         const double hx = W * 0.5, hz = D * 0.5;
@@ -142,13 +152,13 @@ private:
 
 public:
     // ============================================================================================
-    // PAREDE COM VÃO: 0 = porta e janela, 1 = porta, 2 = janela, 3 = vitrine
+    // PAREDE COM VÃO: 0 = porta e janela, 1 = porta, 2 = janela, 3 = vitrine, 4 = lisa
     // Acabamento em subParam: 0 reboco, 1 tijolo aparente, 2 azulejo até o teto, 3 lambri
     // ============================================================================================
     void wallOpen()
     {
         const double hx = W * 0.5, hz = D * 0.5;
-        const int v = qBound(0, obj.variant, 3), fin = qBound(0, obj.subParam, 3);
+        const int v = qBound(0, obj.variant, 4), fin = qBound(0, obj.subParam, 3);
         solo();
         const FaceTone tone = fin == 1 ? ToneBrickRed : fin == 2 ? ToneTile : fin == 3 ? ToneWoodCedar : TonePlaster;
         const int f = box(-hx, hx, 0, H, -hz, hz, tone);
@@ -182,6 +192,13 @@ public:
             if (fin == 1) finish(fi, FinBricks, 0.24, 0.08);
             if (fin == 2) finish(fi, FinBond, 0.15, 0.075);
             if (fin == 3) finish(fi, FinRibs, 0.14, 1);
+            QVector<QPair<double, double>> solid; // vão e guarnição não podem ser cortados
+            for (const Bay &b : qAsConst(bays)) solid.push_back({U(b.c) - b.w * 0.5 - 0.15, U(b.c) + b.w * 0.5 + 0.15});
+            if (v != 3) for (double u = 0.5; u < W - 0.3; u += 0.5) {
+                bool ok = true;
+                for (const auto &q : qAsConst(solid)) ok = ok && (u < q.first || u > q.second);
+                if (ok) F[fi].cutsU.push_back(float(u));
+            }
             for (const Bay &b : qAsConst(bays)) { F[fi].cutsU.push_back(float(U(b.c - b.w * 0.5 - 0.14))); F[fi].cutsU.push_back(float(U(b.c + b.w * 0.5 + 0.14))); }
             if (v == 3) {
                 const double m = W * 0.05, top = qMin(H * 0.88, 2.75);
@@ -200,7 +217,7 @@ public:
             doors.push_back({W, W});
             const double base = fin == 2 ? 0.0 : qMin(0.14, H * 0.06);
             for (const auto &d : qAsConst(doors)) {
-                if (base > 0.03 && d.first - from > 0.02) rel(fi, from, d.first, 0, base, 0.016, trim, ReBox, true);
+                if (base > 0.03 && d.first - from > 0.02) strip(fi, from, d.first, 0, base, 0.016, trim);
                 from = d.second;
             }
             for (const Bay &b : qAsConst(bays)) {
@@ -220,7 +237,7 @@ public:
                     rel(fi, u0 - c, u1 + c, sill - 0.12, sill - 0.04, 0.02, trim);
                 }
             }
-            if (fin == 0 && H > 2.3 && det) rel(fi, 0, W, H - 0.10, H, 0.03, trim, ReBox, true); // moldura do teto
+            if (fin == 0 && H > 2.3 && det) strip(fi, 0, W, H - 0.10, H, 0.03, trim); // moldura do teto
         }
         for (int k : {2, 3}) F[f + k].tone = fin ? tone : TonePlaster;
     }

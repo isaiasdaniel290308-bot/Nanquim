@@ -59,6 +59,15 @@ public:
 
     // Desenha as peças do pedaço [u0,u1) x [v0,v1) da parede. Uma peça que passa de um pedaço para
     // outro fica com o mais perto da câmera, que é pintado por último e senão a cobriria.
+    // Uma parede grande é pintada em pedaços, e cada vão ou relevo sai inteiro no pedaço mais perto do
+    // pé da câmera na parede
+    static bool owns(double camU, double camV, double u0, double u1, double v0, double v1, double a0, double a1, double b0, double b1)
+    {
+        const double u = qBound(qMin(a0 + 0.01, a1), camU, qMax(a1 - 0.01, a0 + 0.01));
+        const double v = qBound(qMin(b0 + 0.01, b1), camV, qMax(b1 - 0.01, b0 + 0.01));
+        return u >= u0 && u < u1 && v >= v0 && v < v1;
+    }
+
     void paint(double u0, double u1, double v0, double v1)
     {
         const double big = 1e6;
@@ -66,11 +75,7 @@ public:
         if (v0 <= 0.001) v0 = -big;
         if (u1 >= f.ww - 0.001) u1 = big;
         if (v1 >= f.wh - 0.001) v1 = big;
-        auto inside = [&](double a0, double a1, double b0, double b1) {
-            const double u = qBound(qMin(a0 + 0.01, a1), camU, qMax(a1 - 0.01, a0 + 0.01));
-            const double v = qBound(qMin(b0 + 0.01, b1), camV, qMax(b1 - 0.01, b0 + 0.01));
-            return u >= u0 && u < u1 && v >= v0 && v < v1;
-        };
+        auto inside = [&](double a0, double a1, double b0, double b1) { return owns(camU, camV, u0, u1, v0, v1, a0, a1, b0, b1); };
 
         mainLines.clear();
         subLines.clear();
@@ -224,7 +229,7 @@ private:
     {
         if (st.fast) return QPen(c, 1, Qt::SolidLine, Qt::FlatCap, Qt::MiterJoin);
         const double w = width * st.stroke;
-        return w > 2.4 ? QPen(c, w, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin) : QPen(c, w, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin);
+        return inkPen(c, w);
     }
 
     void outline(const P2 *p, int n, double width)
@@ -233,8 +238,7 @@ private:
         QPointF q[MAXP * 2];
         for (int i = 0; i < n; ++i) q[i] = QPointF(p[i].x, p[i].y);
         g.setPen(pen(st.main, width));
-        g.setBrush(Qt::NoBrush);
-        g.drawPolygon(q, n);
+        strokeLoop(g, q, n);
     }
 
     void flushLines()

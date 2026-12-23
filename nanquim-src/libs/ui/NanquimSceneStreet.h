@@ -115,6 +115,7 @@ private:
         limb(top, {crownC.x, crownC.y, 0}, tr * 0.7, tr * 0.3, ToneBark, true, true);
         done();
         group(0.9);
+        G[curGroup].overPrev = true;
         part();
         const double rm = qMin(qMin(crownR.x, crownR.z), crownR.y);
         const int n = 30;
@@ -170,6 +171,7 @@ private:
         limb({0, 0, 0}, {0, H * 0.30, 0}, tr * 1.15, tr * 0.85, ToneBark);
         done();
         group(0.9);
+        G[curGroup].overPrev = true;
         part();
         limb({0, H * 0.18, 0}, {0, H * 0.94, 0}, tr * 0.8, tr * 0.12, ToneBark);
         done();
@@ -477,10 +479,28 @@ public:
             track(h);
             return;
         }
-        const int f = box(-hx, hx, 0, h, -hz, hz, ToneAsphalt);
+        if (obj.variant == 2) { // faixa pintada, como a amarela da beira da plataforma
+            const int f = box(-hx, hx, 0, qMin(H, 0.05), -hz, hz, ToneRoadYellow);
+            if (D > W) finish(f + 4, FinTiles, qMax(0.1, W), 0.60);
+            return;
+        }
+        const bool stripes = D <= 5.5 && obj.variant == 0;
+        const int f = stripes ? face({{-hx, h, hz}, {hx, h, hz}, {hx, h, -hz}, {-hx, h, -hz}}, {0, 0, 0}, ToneAsphalt, false) - 4 : box(-hx, hx, 0, h, -hz, hz, ToneAsphalt);
         const int top = f + 4;
+        // a pista emenda na próxima e no cruzamento: só as bordas compridas levam traço
+        auto bare = [&](int fi, bool all) {
+            Face3D &q = F[fi];
+            q.nb.fill(Vec3(0, 0, 0), q.verts.size());
+            for (int k = 0; k < q.verts.size(); ++k) {
+                const Vec3 e = q.verts[(k + 1) % q.verts.size()] - q.verts[k];
+                const Vec3 ax = localToWorld(obj, 1, 0, 0) - localToWorld(obj, 0, 0, 0);
+                if (all || std::abs(dot3(e, ax)) > 0.01) q.nb[k] = Vec3(0, 2, 0);
+            }
+        };
+        if (stripes) bare(top, true);
+        else for (int k = 0; k < 5; ++k) bare(f + k, k < 2 || obj.variant == 3);
         auto quad = [&](double x0, double x1, double z0, double z1, FaceTone t, int k = 1) { decal(top, {{x0, y, z1}, {x1, y, z1}, {x1, y, z0}, {x0, y, z0}}, t, k); };
-        if (D <= 5.5) { // faixa de pedestre: barras de 60 cm a cada 1,20 m, e linha de retenção
+        if (stripes) { // faixa de pedestre: barras de 60 cm a cada 1,20 m, e linha de retenção
             const int n = qBound(3, qRound(W * 0.95 / 1.20), 34);
             const double pitch = W * 0.95 / n;
             for (int i = 0; i < n; ++i) {
@@ -490,16 +510,15 @@ public:
             return;
         }
         // eixo amarelo duplo, faixas tracejadas e, nas bordas, a linha da sarjeta
-        const bool lanes = W >= 9.0;
-        for (int s : {-1, 1}) quad(s * 0.14 - 0.055, s * 0.14 + 0.055, -hz, hz, ToneRoadYellow);
+        const bool plain = obj.variant == 3; // sem pintura: miolo de cruzamento, beco, pátio
+        const bool lanes = W >= 9.0 && !plain;
+        if (!plain) for (int s : {-1, 1}) quad(s * 0.14 - 0.055, s * 0.14 + 0.055, -hz, hz, ToneRoadYellow);
         const int dashes = qBound(2, int(D / 9.0), 40);
         const double step = D / dashes;
         if (lanes) {
             for (double x : {-hx * 0.5, hx * 0.5}) for (int i = 0; i < dashes; ++i) quad(x - 0.06, x + 0.06, -hz + step * (i + 0.18), -hz + step * (i + 0.18) + 3.0, ToneRoadWhite);
         }
-        for (int s : {-1, 1}) {
-            line(top, {s * (hx - 0.42), y, -hz}, {s * (hx - 0.42), y, hz});
-        }
+        if (!plain) for (int s : {-1, 1}) line(top, {s * (hx - 0.42), y, -hz}, {s * (hx - 0.42), y, hz});
         // bueiros, remendos e rachaduras, sempre nos mesmos lugares
         const int holes = qBound(1, int(D / 14.0), 6);
         for (int i = 0; i < holes; ++i) {
@@ -522,7 +541,7 @@ public:
                 p = q;
             }
         }
-        for (int s : {-1, 1}) { // bocas de lobo na sarjeta
+        if (!plain) for (int s : {-1, 1}) { // bocas de lobo na sarjeta
             const double cz = (rnd(300 + s) - 0.5) * D * 0.6, cx = s * (hx - 0.30);
             quad(cx - 0.24, cx + 0.24, cz - 0.45, cz + 0.45, ToneHole);
             for (int i = 1; i < 6; ++i) line(top, {cx - 0.24, y + 0.001, cz - 0.45 + 0.15 * i}, {cx + 0.24, y + 0.001, cz - 0.45 + 0.15 * i}, false);
@@ -1594,7 +1613,7 @@ private:
     void clothesline()
     {
         const double hx = W * 0.5;
-        for (int s : {-1, 1}) {
+        if (obj.y < 1.5) for (int s : {-1, 1}) { // no alto, a corda vai de prédio a prédio
             part();
             limb({s * hx, 0, 0}, {s * hx, H, 0}, 0.032, 0.028, ToneWoodCedar, false, true);
             limb({s * hx, H - 0.12, -D * 0.5}, {s * hx, H - 0.12, D * 0.5}, 0.020, 0.020, ToneWoodCedar, true, true);

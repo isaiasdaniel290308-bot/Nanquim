@@ -12,6 +12,7 @@
 #include <QPolygonF>
 #include <QRectF>
 #include <QString>
+#include <QVarLengthArray>
 #include <QVector>
 #include <QtMath>
 #include <algorithm>
@@ -177,6 +178,28 @@ struct Camera {
     }
 };
 
+// Traço fino com ponta quadrada: na tela é igual ao redondo e custa bem menos para pintar
+inline QPen inkPen(const QColor &c, double w)
+{
+    return w > 3.0 ? QPen(c, w, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin) : QPen(c, w, Qt::SolidLine, Qt::SquareCap, Qt::BevelJoin);
+}
+// Contorno com a pena atual. Com ponta quadrada vai lado a lado: o Qt tem um caminho direto para
+// segmentos soltos, de cinco a oito vezes mais rápido que montar o contorno do polígono
+inline void strokeLoop(QPainter &g, const QPointF *p, int n, bool closed = true)
+{
+    if (n < 2) return;
+    if (g.pen().capStyle() != Qt::SquareCap) {
+        g.setBrush(Qt::NoBrush);
+        if (closed) g.drawPolygon(p, n);
+        else g.drawPolyline(p, n);
+        return;
+    }
+    QVarLengthArray<QLineF, 48> l;
+    for (int i = 0; i + (closed ? 0 : 1) < n; ++i) l.append(QLineF(p[i], p[i + 1 == n ? 0 : i + 1]));
+    g.drawLines(l.constData(), l.size());
+}
+inline void strokeLoop(QPainter &g, const QVector<QPointF> &p, bool closed = true) { strokeLoop(g, p.constData(), p.size(), closed); }
+
 struct ProjectedFrame {
     Vec3 camPos, right, up, fwd;
     QRectF viewRect;
@@ -245,13 +268,9 @@ struct ProjectedFrame {
             g.drawLine(camToScreen(a), camToScreen(b));
             return;
         }
-        QPainterPath path;
-        path.moveTo(camToScreen(a));
-        for (int i = 1; i <= curveSteps; ++i) {
-            const double t = double(i) / curveSteps;
-            path.lineTo(camToScreen(a + (b - a) * t));
-        }
-        g.drawPath(path);
+        QVarLengthArray<QPointF, 16> path;
+        for (int i = 0; i <= curveSteps; ++i) path.append(camToScreen(a + (b - a) * (double(i) / curveSteps)));
+        strokeLoop(g, path.constData(), path.size(), false);
     }
 
     // Recorta polígono convexo contra z = NEAR_Z (subdivide arestas em Olho de Peixe para curvar sólidos)
@@ -563,6 +582,7 @@ struct SceneGroup {
     QVector<Limb> limbs;
     QVector<Puff> puffs;
     double ink = 0.62;              // espessura dos traços de dentro em relação à silhueta (negativo: sem silhueta)
+    bool overPrev = false;          // sempre por cima do grupo anterior (a copa sobre o tronco dela)
 };
 
 struct Edge3D {
