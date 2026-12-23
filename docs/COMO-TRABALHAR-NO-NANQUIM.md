@@ -41,7 +41,7 @@ Guia para qualquer pessoa ou IA que for mexer no código do Nanquim nesta arquit
 
 O servidor do KDE recusa as máquinas do GitHub (erro 403) desde 22/12/2026. As builds usam a nossa cópia dos scripts e dos pacotes de dependências, no release `deps-kde` do repositório (`scripts/clonar.sh deps`). Sem o release, elas ainda tentam o KDE por até 2 horas.
 
-- **Quando refazer a cópia:** ao trocar o `KRITA_REF`. No Windows, rode `scripts/baixar-deps-kde.ps1` (a linha de uso está no começo dele), apague os arquivos antigos do release e envie os novos.
+- **Quando refazer a cópia:** ao trocar o `KRITA_REF`. No Windows, rode `scripts/baixar-deps-kde.ps1` (a linha de uso está no começo dele), apague os arquivos antigos do release `deps-kde` e envie os novos.
 - **Mexeu no programa ou no `clonar.sh`?** `python testes/deps_kde.py`, no Windows, ensaia tudo com um servidor de mentira.
 
 ## Como alterar um arquivo do Krita (`patches/`)
