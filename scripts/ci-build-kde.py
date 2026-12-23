@@ -31,6 +31,7 @@ class SemServidor:
 if os.environ.get("NANQUIM_DEPS_GUARDADAS") == "1":
     print("## Pacotes do KDE: usando a copia do release deps-kde", flush=True)
     gitlab.Gitlab = SemServidor
+    os.environ["KDECI_ALLOW_PACKAGE_OVERRIDE_BY_CACHE"] = "1"  # opção do próprio script do KDE
 script = os.path.abspath(sys.argv[1])
 sys.argv = sys.argv[1:]
 sys.path.insert(0, os.path.dirname(script))
