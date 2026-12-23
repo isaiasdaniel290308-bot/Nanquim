@@ -23,7 +23,7 @@ echo "== Escala visual (cantos, fontes e pesos)"
 python3 testes/escala.py
 
 echo "== Compilando os cabeçalhos que só dependem do Qt"
-for h in NanquimTheme.h NanquimScene3dGeometry.h NanquimWallPainter.h NanquimCityBuildings.h NanquimScene3d.h NanquimModel3d.h NanquimSlider.h NanquimSubView.h NanquimWheel.h NanquimTabletUi.h NanquimSutImport.h NanquimAnimMeter.h NanquimWindowFit.h NanquimPageLight.h NanquimFileThumb.h NanquimTextPanel.h; do
+for h in NanquimTheme.h NanquimScene3dGeometry.h NanquimWallPainter.h NanquimSceneParts.h NanquimGroupPainter.h NanquimSceneVehicles.h NanquimSceneStreet.h NanquimSceneInterior.h NanquimScenePresets.h NanquimCityBuildings.h NanquimScene3d.h NanquimModel3d.h NanquimSlider.h NanquimSubView.h NanquimWheel.h NanquimTabletUi.h NanquimSutImport.h NanquimAnimMeter.h NanquimWindowFit.h NanquimPageLight.h NanquimFileThumb.h NanquimTextPanel.h; do
     printf '#include <QApplication>\n#include "%s"\nint main() { return 0; }\n' "$h" > "$SAIDA/h.cpp"
     # shellcheck disable=SC2086
     $CXX "${COMUM[@]}" -fsyntax-only "$SAIDA/h.cpp" $QT_FLAGS

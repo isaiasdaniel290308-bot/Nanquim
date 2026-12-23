@@ -23,17 +23,38 @@ using namespace NanquimScene3d;
 
 static const char *kKindName[] = {"Caixa", "Parede c/ vão", "Escada", "Cilindro", "Telhado", "Humano", "Prédio",
                                   "Rampa", "Arco", "Cúpula", "Veículo", "Escada de incêndio", "Caixa d'água",
-                                  "Outdoor", "Poste", "Faixa", "Móvel", "Árvore", "Poste de fiação", "Viaduto"};
+                                  "Outdoor", "Poste", "Piso de rua", "Móvel", "Árvore", "Poste de fiação", "Viaduto", "Peça de rua"};
+
+// Quantas variantes cada tipo tem
+static int variants(int kind)
+{
+    switch (kind) {
+    case KindBuilding: return CITY_BUILDING_STYLES;
+    case KindVehicle: return VEHICLE_TYPES;
+    case KindFurniture: return FURNITURE_TYPES;
+    case KindTree: return TREE_TYPES;
+    case KindProp: return PROP_TYPES;
+    case KindBox: return 8;
+    case KindHuman: return 6;
+    case KindWallOpen: return 5;
+    case KindStreetLamp: case KindCrosswalk: return 4;
+    case KindStairs: case KindCylinder: return 3;
+    default: return 1;
+    }
+}
 
 struct ZBuf {
     int W, H;
     std::vector<double> z;
     std::vector<int> id;
+    std::vector<char> front;
+    std::vector<double> z2; // face virada para a câmera mais próxima
 };
 
 // Rasteriza a face com profundidade exata (plano da face no espaço da câmera)
 static void raster(const ProjectedFrame &pf, const Face3D &f, int id, ZBuf &b)
 {
+    const char front = dot3(f.normal, pf.camPos - f.verts[0]) > 0.0;
     QPolygonF sp;
     double avg = 0.0;
     if (!pf.clipPolygon(f.verts, sp, avg)) return;
@@ -60,17 +81,36 @@ static void raster(const ProjectedFrame &pf, const Face3D &f, int id, ZBuf &b)
                 const double t = pc / den;
                 if (t < ProjectedFrame::NEAR_Z) continue;
                 const int p = y * b.W + x;
-                if (t < b.z[p] - 1e-6) { b.z[p] = t; b.id[p] = id; }
+                if (front) b.z2[p] = qMin(b.z2[p], t);
+                if (t < b.z[p] - 1e-6) { b.z[p] = t; b.id[p] = id; b.front[p] = front; }
+                else if (front && !b.front[p] && t < b.z[p] + 1e-6 + t * 1e-5) { b.id[p] = id; b.front[p] = 1; } // frente e verso no mesmo lugar
             }
         }
     }
 }
 
 // Pixels cuja face mais próxima o motor descartaria (dot(normal, câmera - vértice) <= 0)
-static void holes(const Camera &cam, const QVector<Face3D> &F, long &pix, long &hole, int W = 160, int H = 160)
+static void holes(const Camera &cam, const QVector<Face3D> &faces, const QVector<SceneGroup> &groups, long &pix, long &hole, double slack, int W = 160, int H = 160)
 {
+    // tubos e folhas tapam como as faces: cada um entra como um quadro virado para a câmera
+    QVector<Face3D> F = faces;
+    const Vec3 eye = makeFrame(cam, QRectF(0, 0, W, H)).camPos;
+    auto card = [&](const Vec3 &a, const Vec3 &b, double ra, double rb) {
+        Vec3 along = b - a;
+        if (dot3(along, along) < 1e-9) along = Vec3(0, 1e-3, 0);
+        const Vec3 w = norm3(cross3(along, eye - a));
+        Face3D f;
+        f.verts = {a + w * ra, b + w * rb, b - w * rb, a - w * ra};
+        f.normal = norm3(cross3(f.verts[1] - f.verts[0], f.verts[3] - f.verts[0]));
+        if (dot3(f.normal, eye - a) < 0.0) f.normal = f.normal * -1.0;
+        F.push_back(f);
+    };
+    for (const SceneGroup &g : groups) {
+        for (const Limb &l : g.limbs) card(l.a, l.b, l.ra, l.rb);
+        for (const Puff &p : g.puffs) card(p.c - Vec3(0, p.r * 0.8, 0), p.c + Vec3(0, p.r * 0.8, 0), p.r * 0.8, p.r * 0.8);
+    }
     const ProjectedFrame pf = makeFrame(cam, QRectF(0, 0, W, H));
-    ZBuf all{W, H, std::vector<double>(W * H, 1e30), std::vector<int>(W * H, -1)};
+    ZBuf all{W, H, std::vector<double>(W * H, 1e30), std::vector<int>(W * H, -1), std::vector<char>(W * H, 0), std::vector<double>(W * H, 1e30)};
     for (int i = 0; i < F.size(); ++i) {
         if (!F[i].linesOnly) raster(pf, F[i], i, all); // grade e corrimão não tapam nada
     }
@@ -78,7 +118,8 @@ static void holes(const Camera &cam, const QVector<Face3D> &F, long &pix, long &
         if (all.id[p] < 0) continue;
         ++pix;
         const Face3D &f = F[all.id[p]];
-        if (dot3(f.normal, pf.camPos - f.verts[0]) <= 0.0) ++hole;
+        // peça fina ou face um pouco empenada: a de trás aparece no lugar e ninguém nota
+        if (dot3(f.normal, pf.camPos - f.verts[0]) <= 0.0 && all.z2[p] > all.z[p] + slack) ++hole;
     }
 }
 
@@ -108,14 +149,12 @@ int main(int argc, char **argv)
     const QVector<int> presets = presetIds();
 
     // ---- 1. Objetos isolados
-    std::printf("== 1. Faces que somem, por objeto (limite 0,1%%) ==\n");
+    std::printf("== 1. Faces que somem, por objeto (limite 0,1%%; peças de cantos moles 0,45%%) ==\n");
     for (int lvl = 0; lvl < 2; ++lvl) {
     sceneDetailLevel() = lvl;
     std::printf("-- detalhe %s\n", lvl ? "Detalhado" : "Normal");
-    for (int k = 0; k <= 19; ++k) {
-        if (lvl == 1 && k != KindBuilding) continue;
-        const int nv = (k == KindBuilding) ? CITY_BUILDING_STYLES : (k == KindWallOpen || k == KindVehicle) ? 4 : (k == KindHuman) ? 6
-                     : (k == KindFurniture) ? 5 : (k == KindTree) ? 3 : 1;
+    for (int k = 0; k < SCENE_KINDS; ++k) {
+        const int nv = variants(k);
         for (int var = 0; var < nv; ++var) {
             const int roofs = (k == KindBuilding) ? 6 : 1;
             for (int rf = 0; rf < roofs; ++rf) {
@@ -123,30 +162,33 @@ int main(int argc, char **argv)
                 o.variant = var;
                 if (k == KindBuilding) { o.w = 6; o.h = 20; o.d = 8; o.subParam = 6; o.extraFlag = rf; }
                 if (k == KindHuman) { o.w = 0.5; o.h = 1.75; o.d = 0.3; }
-                if (k == KindVehicle) { o.w = 2; o.h = 1.5; o.d = 4.5; }
+                if (const ObjectSpec *spec = specOf(o.kind, var)) { o.w = spec->w; o.h = spec->h; o.d = spec->d; }
                 if (k == KindWaterTower) { o.w = 2.4; o.h = 5; o.d = 2.4; }
                 if (k == KindBillboard) { o.w = 4; o.h = 3; o.d = 0.24; }
                 if (k == KindViaduct) { o.w = 4; o.h = 6; o.d = 12; }
                 QVector<Face3D> F;
                 QVector<Edge3D> E;
-                buildObjectGeometry(o, 0, F, E);
+                QVector<SceneGroup> G;
+                buildObjectGeometry(o, 0, F, E, &G);
                 const double R = std::max({o.w, o.h, o.d}) * 1.6 + 1.5;
                 long pix = 0, hole = 0;
                 for (int yaw = 0; yaw < 360; yaw += 30) {
                     for (int pitch = -60; pitch <= 75; pitch += 15) {
+                        if (k == KindCrosswalk && pitch < 0) continue; // pintura no chão: só se vê de cima
                         Camera cam;
                         cam.yawDeg = yaw;
                         cam.pitchDeg = pitch;
                         cam.dist = R;
                         cam.focalMm = 28;
                         cam.target = Vec3(0, o.h * 0.5, 0);
-                        holes(cam, F, pix, hole);
+                        holes(cam, F, G, pix, hole, k == KindBuilding ? 0.0 : 0.08);
                     }
                 }
                 const double pct = 100.0 * hole / qMax(1L, pix);
-                const bool bad = pct > 0.1;
+                // peças de cantos moles têm quadros um pouco empenados, e o teste usa o plano de um canto só
+                const bool bad = pct > (k == KindBuilding || G.isEmpty() ? 0.1 : 0.45);
                 if (bad || var == 0) {
-                    std::printf("  %-20s var %d cob %d  faces %4d  somem %6.3f%% %s\n", kKindName[k], var, rf, int(F.size()), pct, bad ? "<-- FALHOU" : "");
+                    std::printf("  %-20s var %2d cob %d  faces %4d  somem %6.3f%% %s\n", kKindName[k], var, rf, int(F.size()), pct, bad ? "<-- FALHOU" : "");
                 }
                 failures += bad;
             }
@@ -256,7 +298,8 @@ int main(int argc, char **argv)
         if (objs.isEmpty()) continue;
         QVector<Face3D> F;
         QVector<Edge3D> E;
-        for (int i = 0; i < objs.size(); ++i) buildObjectGeometry(objs[i], i, F, E);
+        QVector<SceneGroup> G;
+        for (int i = 0; i < objs.size(); ++i) buildObjectGeometry(objs[i], i, F, E, &G);
         // caixas de cada objeto (câmera dentro de um objeto não conta)
         std::vector<std::array<double, 6>> bb(objs.size(), {1e9, 1e9, 1e9, -1e9, -1e9, -1e9});
         for (const Face3D &f : F) for (const Vec3 &q : f.verts) {
@@ -279,7 +322,7 @@ int main(int argc, char **argv)
                     if (pf.camPos.x > b[0] - 0.2 && pf.camPos.x < b[3] + 0.2 && pf.camPos.y > b[1] - 0.2 && pf.camPos.y < b[4] + 0.2
                         && pf.camPos.z > b[2] - 0.2 && pf.camPos.z < b[5] + 0.2) inside = true;
                 }
-                if (!inside) holes(cam, F, pix, hole, 200, 150);
+                if (!inside) holes(cam, F, G, pix, hole, 0.08, 200, 150);
             }
         }
         const double pct = 100.0 * hole / qMax(1L, pix);
@@ -296,8 +339,8 @@ int main(int argc, char **argv)
         int wrong = 0;
         for (int lvl = 0; lvl < 2; ++lvl) {
         sceneDetailLevel() = lvl;
-        for (int kind = 0; kind <= 19; ++kind) {
-            for (int var = 0; var < (kind == KindBuilding ? CITY_BUILDING_STYLES : 8); ++var) {
+        for (int kind = 0; kind < SCENE_KINDS; ++kind) {
+            for (int var = 0; var < variants(kind); ++var) {
                 for (int extra = 0; extra < 6; ++extra) {
                     const SceneObject o = makeObj(ObjectKind(kind), QStringLiteral("t"), 1.0, 0.0, 2.0, 4.0, 12.0, 5.0, 25.0, var, 4, extra);
                     SceneObject o2 = o;
@@ -321,6 +364,13 @@ int main(int argc, char **argv)
                             }
                         }
                         for (int i = 0; i < a.edges.size(); ++i) worst = qMax(worst, off(a.edges[i].a, b.edges[i].a));
+                        for (int i = 0; i < a.faces.size(); ++i) for (int k = 0; k < a.faces[i].decals.size(); ++k)
+                            worst = qMax(worst, off(a.faces[i].decals[k].p[0], b.faces[i].decals[k].p[0]));
+                        for (int i = 0; i < a.groups.size(); ++i) {
+                            worst = qMax(worst, off(a.groups[i].o, b.groups[i].o));
+                            for (int k = 0; k < a.groups[i].limbs.size(); ++k) worst = qMax(worst, off(a.groups[i].limbs[k].a, b.groups[i].limbs[k].a));
+                            for (int k = 0; k < a.groups[i].puffs.size(); ++k) worst = qMax(worst, off(a.groups[i].puffs[k].c, b.groups[i].puffs[k].c));
+                        }
                     }
                     if (worst > 1e-6) {
                         if (wrong < 8) std::printf("  FALHOU tipo %d, variante %d, extra %d: erro de %.2f m\n", kind, var, extra, worst);
@@ -332,6 +382,161 @@ int main(int argc, char **argv)
         }
         sceneDetailLevel() = 0;
         std::printf("  %d combinações de tipo/variante fora do lugar\n", wrong);
+        if (wrong) ++failures;
+    }
+
+    // ---- 2c. Objetos montados em peças: contas fechadas, números válidos e tamanho perto do pedido
+    std::printf("\n== 2c. Peças: contagem, números e tamanho ==\n");
+    {
+        int wrong = 0, total = 0;
+        for (int lvl = 0; lvl < 2; ++lvl) for (int kind = 0; kind < SCENE_KINDS; ++kind) for (int var = 0; var < variants(kind); ++var) for (int look = 0; look < 7; ++look) for (double k : {0.5, 1.0, 2.2}) {
+            if (kind == KindBuilding || kind == KindHuman) continue;
+            sceneDetailLevel() = lvl;
+            SceneObject o = makeObj(ObjectKind(kind), QStringLiteral("t"), 0, 0, 0, 3, 3, 3, 0, var);
+            if (const ObjectSpec *s = specOf(o.kind, var)) { o.w = s->w; o.h = s->h; o.d = s->d; }
+            o.w *= k;
+            o.h *= k;
+            o.d *= k;
+            if (kind == KindCrosswalk) o.h = 0.05; // piso tem altura própria
+            if (kind == KindViaduct) { o.w = 7.6 * k; o.h = qMax(3.2, 6.2 * k); o.d = 14 * k; } // tem altura mínima, para passar gente
+            o.look = look;
+            SceneGeometryCache c;
+            c.ensureBuilt({o});
+            ++total;
+            QString why;
+            Vec3 lo(1e9, 1e9, 1e9), hi(-1e9, -1e9, -1e9);
+            auto see = [&](const Vec3 &p, double r) {
+                if (!std::isfinite(p.x + p.y + p.z + r)) why = QStringLiteral("número inválido");
+                lo = {qMin(lo.x, p.x - r), qMin(lo.y, p.y - r), qMin(lo.z, p.z - r)};
+                hi = {qMax(hi.x, p.x + r), qMax(hi.y, p.y + r), qMax(hi.z, p.z + r)};
+            };
+            QVector<int> used(c.faces.size(), 0);
+            for (int gi = 0; gi < c.groups.size(); ++gi) {
+                const SceneGroup &g = c.groups[gi];
+                int limbs = 0, puffs = 0;
+                for (const ScenePart &p : g.parts) {
+                    limbs += p.limbs;
+                    puffs += p.puffs;
+                    if (p.count + p.limbs + p.puffs == 0) why = QStringLiteral("peça vazia");
+                    if (p.lo.x > p.hi.x || p.lo.y > p.hi.y || p.lo.z > p.hi.z) why = QStringLiteral("peça sem caixa");
+                    for (int q = 0; q < p.count; ++q) {
+                        const int fi = g.firstFace + p.first + q;
+                        if (fi < 0 || fi >= c.faces.size() || c.faces[fi].group != gi) why = QStringLiteral("face fora do grupo");
+                        else ++used[fi];
+                    }
+                }
+                if (limbs != g.limbs.size() || puffs != g.puffs.size()) why = QStringLiteral("tubo ou folha sem peça");
+                for (const Limb &l : g.limbs) { see(l.a, l.ra); see(l.b, l.rb); }
+                for (const Puff &p : g.puffs) see(p.c, p.r);
+            }
+            // nas peças convexas, toda face olha para longe do meio da peça
+            for (const SceneGroup &g : c.groups) for (const ScenePart &p : g.parts) {
+                if (!p.convex || p.count < 4) continue;
+                Vec3 mid(0, 0, 0);
+                int n = 0;
+                for (int q = 0; q < p.count; ++q) if (!c.faces[g.firstFace + p.first + q].linesOnly) for (const Vec3 &v : c.faces[g.firstFace + p.first + q].verts) { mid = mid + v; ++n; }
+                if (!n) continue;
+                mid = mid * (1.0 / n);
+                double in = 0.0, all = 0.0, out = 0.0;
+                const Vec3 size = p.hi - p.lo;
+                for (int q = 0; q < p.count; ++q) {
+                    const Face3D &f = c.faces[g.firstFace + p.first + q];
+                    if (f.linesOnly) continue;
+                    Vec3 a(0, 0, 0);
+                    for (int j = 0; j < f.verts.size(); ++j) a = a + cross3(f.verts[j] - f.verts[0], f.verts[(j + 1) % f.verts.size()] - f.verts[0]);
+                    const double area = std::sqrt(dot3(a, a)) * 0.5;
+                    all += area;
+                    if (dot3(f.normal, f.verts[0] - mid) < -1e-6) in += area;
+                    for (int r = 0; r < p.count; ++r) for (const Vec3 &v : c.faces[g.firstFace + p.first + r].verts) out = qMax(out, dot3(f.normal, v - f.verts[0]));
+                }
+                // o contorno e a sombra dela são os da forma convexa: se não for, o traço passa longe da peça
+                if (out > 0.02 * k + 0.12 * std::sqrt(dot3(size, size))) why = QStringLiteral("peça %1 marcada como convexa, mas passa %2 m do plano (tamanho %3 x %4 x %5)").arg(int(&p - g.parts.constData())).arg(out).arg(size.x).arg(size.y).arg(size.z);
+                if (in > all * 0.35) why = QStringLiteral("peça convexa com faces viradas para dentro");
+            }
+            for (int i = 0; i < c.faces.size(); ++i) {
+                if (c.faces[i].group >= 0 && used[i] != 1) why = QStringLiteral("face em nenhuma peça ou em duas");
+                if (c.faces[i].verts.size() < 3) why = QStringLiteral("face sem área");
+                for (const Vec3 &p : c.faces[i].verts) see(p, 0.0);
+            }
+            // folga para o que sobra de propósito: puxador, beiral, saco de lixo ao lado da caçamba
+            const double slack = 0.95 + 0.35 * k;
+            if (why.isEmpty() && (hi.x - lo.x > o.w + 2 * slack || hi.z - lo.z > o.d + 2 * slack + (kind == KindBillboard ? 0.7 * o.h : 0.0) || hi.y > o.h + slack + (kind == KindStairs || kind == KindFireEscape ? 1.2 : 0.0) + (kind == KindViaduct ? 1.0 : 0.0) || hi.y < o.h * 0.55))
+                why = QStringLiteral("tamanho %1 x %2 x %3 para %4 x %5 x %6").arg(hi.x - lo.x).arg(hi.y).arg(hi.z - lo.z).arg(o.w).arg(o.h).arg(o.d);
+            if (!why.isEmpty()) {
+                ++wrong;
+                static int last = -1; // uma linha por tipo e variante
+                if (last != kind * 100 + var) std::printf("  FALHOU %s, variante %d, sorteio %d, escala %.1f, nível %d: %s\n", kKindName[kind], var, look, k, lvl, qPrintable(why));
+                last = kind * 100 + var;
+            }
+        }
+        sceneDetailLevel() = 0;
+        std::printf("  %d objetos, %d com problema\n", total, wrong);
+        if (wrong) ++failures;
+    }
+
+    // ---- 2d. A geometria guardada por objeto dá o mesmo que montar tudo de novo, depois de mexer, apagar e trocar a ordem
+    std::printf("\n== 2d. Geometria guardada por objeto ==\n");
+    {
+        int wrong = 0;
+        auto same = [](const SceneGeometryCache &a, const SceneGeometryCache &b) {
+            if (a.faces.size() != b.faces.size() || a.edges.size() != b.edges.size() || a.groups.size() != b.groups.size()) return false;
+            for (int i = 0; i < a.faces.size(); ++i) {
+                const Vec3 d = a.faces[i].verts[0] - b.faces[i].verts[0];
+                if (a.faces[i].objIndex != b.faces[i].objIndex || a.faces[i].group != b.faces[i].group || dot3(d, d) > 1e-12) return false;
+            }
+            for (int i = 0; i < a.groups.size(); ++i) if (a.groups[i].firstFace != b.groups[i].firstFace || a.groups[i].objIndex != b.groups[i].objIndex) return false;
+            return true;
+        };
+        for (int p : {0, 9, 16}) {
+            QVector<SceneObject> objs;
+            Camera cam;
+            loadPreset(p, objs, cam);
+            SceneGeometryCache kept;
+            kept.ensureBuilt(objs);
+            auto check = [&](const char *what) {
+                SceneGeometryCache fresh;
+                kept.ensureBuilt(objs);
+                fresh.ensureBuilt(objs);
+                if (!same(kept, fresh)) { ++wrong; std::printf("  FALHOU preset %d ao %s\n", p, what); }
+            };
+            objs[3].x += 1.0;
+            check("mover");
+            objs.removeAt(1);
+            check("apagar");
+            std::swap(objs[0], objs[objs.size() - 1]);
+            check("trocar a ordem");
+            objs.push_back(objs[2]);
+            check("duplicar");
+            sceneDetailLevel() = 1;
+            check("mudar o detalhe");
+            sceneDetailLevel() = 0;
+            check("voltar o detalhe");
+        }
+        std::printf("  %d diferenças\n", wrong);
+        if (wrong) ++failures;
+    }
+
+    // ---- 2e. As fichas do painel: cada uma leva ao seu tipo e volta marcada, também depois de salvar
+    std::printf("\n== 2e. Fichas de tipo ==\n");
+    {
+        int wrong = 0;
+        for (int kind = 0; kind < SCENE_KINDS; ++kind) {
+            if (kind == KindBuilding || kind == KindHuman) continue;
+            for (int id = 0; id <= variants(kind); ++id) {
+                const bool special = id == variants(kind);
+                if (special && kind != KindVehicle && kind != KindCrosswalk) continue;
+                if (kind == KindStreetLamp && id == 0) continue; // só existe em cena antiga
+                const int chip = special ? CHIP_SPECIAL : id;
+                SceneObject o = makeObj(ObjectKind(kind), QStringLiteral("t"), 0, 0, 0, 2, 2, 2);
+                applyVariant(o, chip);
+                Camera cam;
+                QVector<SceneObject> back;
+                const bool ok = deserializeScene(serializeScene(cam, {o}), cam, back) && back.size() == 1 && back[0].kind == o.kind
+                    && std::abs(back[0].h - o.h) < 1e-6 && std::abs(back[0].d - o.d) < 1e-6 && variantChip(back[0]) == chip;
+                if (!ok || variantChip(o) != chip) { ++wrong; std::printf("  FALHOU %s, ficha %d\n", kKindName[kind], chip); }
+            }
+        }
+        std::printf("  %d fichas erradas\n", wrong);
         if (wrong) ++failures;
     }
 

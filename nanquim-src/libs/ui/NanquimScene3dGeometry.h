@@ -62,7 +62,7 @@ inline Vec3 norm3(const Vec3 &v)
 
 enum ObjectKind {
     KindBox = 0,        // Caixa / bloco / calçada
-    KindWallOpen = 1,   // Parede com vão (variant: 0=Porta+Janela, 1=Só porta, 2=Só janela, 3=Vitrine)
+    KindWallOpen = 1,   // Parede com vão (variant: 0=Porta+Janela, 1=Só porta, 2=Só janela, 3=Vitrine, 4=Lisa)
     KindStairs = 2,     // Lance de escada 3D com degraus e corrimão
     KindCylinder = 3,   // Coluna / poste / cilindro (decágono 3D)
     KindRoof = 4,       // Telhado de duas águas (prisma triangular)
@@ -71,17 +71,17 @@ enum ObjectKind {
     KindRamp = 7,       // Rampa / declive / telhado 1 água
     KindArch = 8,       // Arco / portal / ponte
     KindDome = 9,       // Esfera / cúpula guia de volume e luz
-    KindVehicle = 10,   // Veículo (variant: 0=Carro, 1=Van/Ônibus, 2=Moto, 3=Táxi NY)
+    KindVehicle = 10,   // Veículo (variant: ver vehicleSpec em NanquimSceneVehicles.h)
     KindFireEscape = 11,// Escada de incêndio metálica de NY (grades, mãos-francesas e escada retrátil)
     KindWaterTower = 12,// Caixa d'água de madeira de NY (treliça em X, aros metálicos, cone e escada)
     KindBillboard = 13, // Outdoor urbano com treliça, passarela e refletores superiores
     KindStreetLamp = 14,// Poste / Semáforo em balanço estilo Nova York com placas de rua
     KindCrosswalk = 15, // Asfalto urbano com faixa de pedestres, linhas tracejadas e bueiro de NY
-    KindFurniture = 16, // Móvel paramétrico (variant: 0=Mesa, 1=Cadeira, 2=Cama, 3=Estante, 4=Balcão)
-    KindTree = 17,      // Árvore / vegetação volumétrica (variant: 0=Copa Urbana, 1=Pinheiro, 2=Canteiro)
+    KindFurniture = 16, // Móvel (variant: ver FurnitureType em NanquimSceneInterior.h)
+    KindTree = 17,      // Árvore / vegetação volumétrica (variant: ver treeSpec em NanquimSceneStreet.h)
     KindPowerPole = 18, // Poste urbano de madeira/concreto com isoladores e fiação automática em catenária
     KindViaduct = 19,   // Viaduto / metrô elevado em aço (pilares, vigas, tabuleiro e trilhos)
-    KindProp = 20       // Peça de rua ou de telhado (variant: ver propSpecs em NanquimSceneStreet.h)
+    KindProp = 20       // Peça de rua ou de telhado (variant: ver PropType em NanquimSceneStreet.h)
 };
 constexpr int SCENE_KINDS = 21;
 
@@ -98,15 +98,17 @@ struct SceneObject {
     double tiltX = 0.0;   // inclinação frontal/traseira em graus (-45..45)
 
     // Personalização contextual conforme o tipo:
-    int variant = 0;      // WallOpen:  0=Porta+Janela, 1=Só porta, 2=Só janela, 3=Vitrine
+    int variant = 0;      // WallOpen:  0=Porta+Janela, 1=Só porta, 2=Só janela, 3=Vitrine, 4=Lisa
+                          // Box:       0=Liso/calçada, 1=Tijolo, 2=Azulejo, 3=Tábuas, 4=Concreto, 5=Chapa, 6=Xadrez, 7=Mureta
+                          // Stairs:    0=Concreto, 1=Madeira, 2=Metal; Cylinder: 0=Lisa, 1=Clássica, 2=Aço
+                          // StreetLamp: 0=pela largura (cena antiga), 1=Luminária, 2=Antigo, 3=Semáforo
+                          // Crosswalk: 0=Rua (faixa de pedestre se for curta), 1=Trilho, 2=Linha amarela, 3=Asfalto liso
                           // Building:  0=Pós-guerra, 1=Escritório de vidro, 2=Lojas, 3=Brownstone,
                           //            4=Art Déco escalonado, 5=Cunha (Flatiron), 6=Armazém, 7=Torre curva,
                           //            8=Cortiço, 9=Casa, 10=Ferro fundido (SoHo), 11=Garagem,
                           //            12=Pré-guerra, 13=Torre fina, 14=Conjunto, 15=Teatro
                           // Human:     0=Em pé, 1=Caminhando, 2=Correndo, 3=Sentado, 4=Agachado, 5=Apontando
-                          // Vehicle:   0=Carro, 1=Van/Ônibus, 2=Moto, 3=Táxi NY
-                          // Furniture: 0=Mesa, 1=Cadeira, 2=Cama, 3=Estante, 4=Balcão
-                          // Tree:      0=Copa Urbana, 1=Pinheiro, 2=Canteiro/Arbusto
+                          // Vehicle, Furniture, Tree e Prop: tabelas vehicleSpec, furnitureSpec, treeSpec e propSpec
     int subParam = 0;     // Building: número de andares (1..35; 0 = automático por h/3.2)
                           // Human:    silhueta (0=Padrão, 1=Esguio, 2=Robusto)
                           // Stairs:   degraus fixos (0 = automático)

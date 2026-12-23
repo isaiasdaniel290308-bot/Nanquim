@@ -7,7 +7,13 @@ Guia para qualquer pessoa ou IA que for mexer no código do Nanquim nesta arquit
 - **`KRITA_REF`**: commit estável do Krita no servidor oficial (`https://invent.kde.org/graphics/krita.git`). Hoje: `1706bc8e0469b330017001fe9ddf89ddbfe15950` (Krita 5.3.5 final).
 - **`nanquim-src/`**: arquivos 100% próprios do Nanquim (espelhando o caminho dentro do Krita).
   - C++: `libs/ui/NanquimTabletUi.cpp`, `NanquimTabletUi.h`, `NanquimSutImport.cpp`, `NanquimSutImport.h`, `NanquimWheel.h`, `libs/global/NanquimStepTimer.h`, além dos cabeçalhos das peças grandes (`NanquimScene3d.h`, `NanquimModel3d.h`, `NanquimTheme.h`, `NanquimSubView.h`, `NanquimSlider.h`, `NanquimActionRuler.h`, `NanquimWindowFit.h`, `NanquimPageLight.h`, `NanquimFileThumb.h`, `NanquimTextPanel.h`).
-  - **Cenário 3D em quatro cabeçalhos**: `NanquimScene3dGeometry.h` (vetores, objeto, câmera, faces), `NanquimWallPainter.h` (pinta janelas fundas e relevos por cima da parede), `NanquimCityBuildings.h` (os 16 tipos de prédio) e `NanquimScene3d.h` (os outros objetos, a ordem de pintura e os cenários prontos).
+  - **Cenário 3D em dez cabeçalhos** (`libs/ui/`):
+    - `NanquimScene3dGeometry.h`: vetores, objeto, câmera, faces, peças e materiais.
+    - `NanquimSceneParts.h`: `PartBuilder`, a caixa de ferramentas para montar objetos (caixa, torno, tubo, folhagem, figura chapada, acabamento).
+    - `NanquimWallPainter.h`: pinta janelas fundas e relevos por cima da parede. `NanquimGroupPainter.h`: pinta os objetos feitos de peças (ordem entre elas, silhueta, tubos, folhas).
+    - `NanquimCityBuildings.h` (16 tipos de prédio), `NanquimSceneVehicles.h` (10 veículos), `NanquimSceneStreet.h` (postes, árvores, piso de rua, viaduto e 25 peças de calçada e telhado), `NanquimSceneInterior.h` (paredes, escadas, colunas, blocos e 26 móveis).
+    - `NanquimScenePresets.h`: as 20 cenas prontas, o quarteirão e as fichas do painel.
+    - `NanquimScene3d.h`: a ordem de pintura da cena, sombras, fios, visor e cenas salvas.
   - **A interface de tablet fica dividida por área em arquivos `.inc.h`** (`NanquimGallery.inc.h`, `NanquimBrushes.inc.h`, `NanquimFocusMode.inc.h`, `NanquimStudio.inc.h`...). O `NanquimTabletUi.cpp` só os inclui, na ordem, dentro do namespace anônimo, e guarda `install()` e `applyLayout()`. Para mexer numa área, edite o `.inc.h` dela. Um `.inc.h` novo entra com uma linha `#include` no `.cpp`, no ponto em que as declarações de que ele depende já existem, sem mexer em `patches/` nem no CMake. O mapa de funções por arquivo está em `docs/MAPA-codigo-nanquim.txt`.
   - Android/Java e recursos: `packaging/android/apk/...`, `krita/pics/nanquim/...`, `krita/data/themes/Nanquim.colors`, `krita/data/splash/...`.
   - **Edite esses arquivos diretamente em `nanquim-src/`** — sem gerar `.patch`!
@@ -36,6 +42,16 @@ Guia para qualquer pessoa ou IA que for mexer no código do Nanquim nesta arquit
 - Duas peças que se atravessam não têm ordem certa de pintura. Faça uma nascer na superfície da outra (veja `gableChimney`).
 - Sorteio só por `rnd(chave)`: o prédio precisa sair igual toda vez que a cena abre. `look` é a variação que o usuário sorteia no painel.
 - `testes/cena3d.cpp` confere os 16 tipos em 6 tamanhos e 6 alturas: janela fora da parede, janela em cima de janela, faixa sem emenda, número inválido e face que some.
+
+### Criar ou mudar um objeto do Cenário 3D (veículo, móvel, peça de rua...)
+
+- Um objeto é feito de grupos, e um grupo é feito de peças. A cena ordena os grupos como caixas; dentro do grupo, cada peça vem antes ou depois pela caixa dela.
+- Abra um grupo novo (`group()`) para cada parte que pode ter alguém na frente e atrás ao mesmo tempo: assento e encosto, tampo e pés, pilar e viga.
+- Peça sem reentrância fica como convexa (o padrão): a silhueta e a sombra dela saem do contorno convexo. Peça com reentrância leva `false` em `part()`, `loft()` ou `lathe()`; o teste acusa quem esquecer.
+- `sortBox()` corrige a caixa de uma peça que atravessa outra (roda no para-lama, puxador na porta).
+- Piso, parede e bloco grande usam `solo()`: cada face entra sozinha na ordem da cena, em pedaços. Friso comprido em parede sai cortado nas divisas (`strip()`), senão passa por cima dos móveis.
+- Tipo novo de móvel, veículo ou peça: linha na tabela `...Spec` (nome e medidas de fábrica), função, `case` e a ficha em `NanquimScene3dSheet.inc.h`.
+- Traço fino vai com `inkPen()` e `strokeLoop()`. O contorno com ponta redonda custa de cinco a oito vezes mais.
 
 ## Dependências do Krita (release `deps-kde`)
 

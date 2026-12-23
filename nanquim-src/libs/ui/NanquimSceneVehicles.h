@@ -132,7 +132,7 @@ private:
             for (int i = h.size() - 1; i >= 0; --i) ring.push_back({-h[i].x, h[i].y, s.z});
             sec.push_back(ring);
         }
-        loft(sec, true, tone);
+        loft(sec, true, tone, true, true, false); // capô, cintura e porta-malas fazem degrau
     }
 
     // A parte do pneu que fica por dentro da lataria. Montada antes dela: só aparece por baixo do carro.
@@ -909,6 +909,7 @@ private:
                 part();
                 const int fi = face(disc({s * 0.075, R + t, z}, AxX, 0.125, 14), {0, R + t, z}, ToneChrome);
                 decal(fi, disc({s * 0.077, R + t, z}, AxX, 0.06, 10), ToneSteelDark, 1);
+                face(disc({s * 0.073, R + t, z}, AxX, 0.125, 14), {s * 0.2, R + t, z}, ToneChrome); // verso
                 done();
             }
         }
@@ -954,7 +955,7 @@ private:
                 const Vec3 p(0, R + t + std::sin(b) * rr, z + std::cos(b) * rr), n(0, std::sin(b), std::cos(b));
                 sec.push_back({p + Vec3(-0.085, 0, 0) - n * 0.03, p + n * 0.012, p + Vec3(0.085, 0, 0) - n * 0.03, p - n * 0.02});
             }
-            loft(sec, true, tone);
+            loft(sec, true, tone, true, true, false);
             sortBox(-0.08, 0.08, 2 * (R + t), 2 * (R + t) + 0.1, z - 0.3, z + 0.3);
         }
         // motor: cárter, cilindros em V com aletas
@@ -1055,8 +1056,7 @@ private:
         part(); // pedivela
         const int fi = face(disc({0.045, 0.29, -0.06}, AxX, 0.085, 14), {0, 0.29, -0.06}, ToneSteelDark);
         decal(fi, disc({0.047, 0.29, -0.06}, AxX, 0.055, 10), ToneChrome, 1);
-        const int fb = face(disc({-0.045, 0.29, -0.06}, AxX, 0.03, 10), {0, 0.29, -0.06}, ToneSteelDark);
-        Q_UNUSED(fb);
+        face(disc({0.043, 0.29, -0.06}, AxX, 0.085, 14), {0.2, 0.29, -0.06}, ToneSteelDark); // verso
         done();
         for (int s : {-1, 1}) {
             part();

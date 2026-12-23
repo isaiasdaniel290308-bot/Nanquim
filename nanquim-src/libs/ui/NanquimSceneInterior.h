@@ -196,7 +196,7 @@ public:
             for (const Bay &b : qAsConst(bays)) solid.push_back({U(b.c) - b.w * 0.5 - 0.15, U(b.c) + b.w * 0.5 + 0.15});
             if (v != 3) for (double u = 0.5; u < W - 0.3; u += 0.5) {
                 bool ok = true;
-                for (const auto &q : qAsConst(solid)) ok = ok && (u < q.first || u > q.second);
+                for (const auto &q : qAsConst(solid)) ok = ok && (u < q.first - 0.35 || u > q.second + 0.35);
                 if (ok) F[fi].cutsU.push_back(float(u));
             }
             for (const Bay &b : qAsConst(bays)) { F[fi].cutsU.push_back(float(U(b.c - b.w * 0.5 - 0.14))); F[fi].cutsU.push_back(float(U(b.c + b.w * 0.5 + 0.14))); }
@@ -268,6 +268,7 @@ public:
             const Vec3 in(0, yt * 0.5, z0 + sd * 0.5);
             face({{-hx, low, z0}, {hx, low, z0}, {hx, yt, z0}, {-hx, yt, z0}}, in, body);
             if (i + 1 == n) face({{-hx, 0, z1}, {hx, 0, z1}, {hx, yt, z1}, {-hx, yt, z1}}, in, body);
+            F[face({{-hx, 0, z0}, {hx, 0, z0}, {hx, 0, z1}, {-hx, 0, z1}}, in, body, false)].nb.fill(Vec3(0, 2, 0), 4);
             for (int s : {-1, 1}) {
                 const int f = face({{s * hx, 0, z0}, {s * hx, 0, z1}, {s * hx, yt, z1}, {s * hx, yt, z0}}, in, body, false);
                 const QVector<Vec3> q = F[f].verts;
@@ -567,7 +568,10 @@ private:
 
     void cushion(double x0, double x1, double y0, double y1, double z0, double z1, FaceTone tone, double r = 0.05) // almofada de cantos moles
     {
-        r = qMin(r, (y1 - y0) * 0.45);
+        if (x1 < x0) std::swap(x0, x1);
+        if (y1 < y0) std::swap(y0, y1);
+        if (z1 < z0) std::swap(z0, z1);
+        r = qMin(r, qMin((y1 - y0) * 0.45, qMin(x1 - x0, z1 - z0) * 0.28));
         QVector<QVector<Vec3>> sec;
         auto ring = [&](double y, double in) {
             QVector<Vec3> v;
@@ -984,7 +988,7 @@ private:
         done();
         lathe({0, H - 0.03, 0}, AxY, {{0.05, 0}, {0.05, 0.03}}, ToneSteelDark, 10);
         const FaceTone c = oneOf(13, {ToneAwningGreen, ToneSteelDark, ToneAwningRed});
-        lathe({0, 0.02, 0}, AxY, {{r, 0}, {r * 0.92, sh * 0.30}, {r * 0.55, sh * 0.72}, {r * 0.20, sh * 0.92}, {0.028, sh + 0.05}}, c, 18, true, 0.4);
+        lathe({0, 0.02, 0}, AxY, {{r, 0}, {r * 0.92, sh * 0.30}, {r * 0.55, sh * 0.72}, {r * 0.20, sh * 0.92}, {0.028, sh + 0.05}}, c, 18, false, 0.4);
         for (int i = F.size() - 2; i < F.size(); ++i) if (F[i].normal.y < -0.5) decal(i, disc({0, 0.017, 0}, AxY, r * 0.94, 18), ToneGlow, 1);
         ball({0, 0.0, 0}, 0.045, 0.05, 0.045, ToneGlow, 10);
         sortBox(-0.05, 0.05, -0.05, 0.0, -0.05, 0.05);
@@ -1170,9 +1174,10 @@ private:
             }
             for (int q : {-1, 1}) { // frente e avesso
                 const int first = F.size();
-                for (int j = 0; j < 2; ++j) for (int i = 0; i < n; ++i) {
-                    const Vec3 m = (sec[j][i] + sec[j + 1][i + 1]) * 0.5;
-                    face({sec[j][i], sec[j][i + 1], sec[j + 1][i + 1], sec[j + 1][i]}, m - Vec3(0, 0, q * 1.0), c, false);
+                for (int j = 0; j < 2; ++j) for (int i = 0; i < n; ++i) { // em triângulos: a dobra torce na altura do laço
+                    const Vec3 back = (sec[j][i] + sec[j + 1][i + 1]) * 0.5 - Vec3(0, 0, q * 1.0);
+                    face({sec[j][i], sec[j][i + 1], sec[j + 1][i + 1]}, back, c, false);
+                    face({sec[j][i], sec[j + 1][i + 1], sec[j + 1][i]}, back, c, false);
                 }
                 weld(first, F.size(), 0.55);
             }

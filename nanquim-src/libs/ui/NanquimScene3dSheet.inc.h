@@ -179,27 +179,29 @@ void showScene3dSheet(KisMainWindow *mw)
         const char *name;
         int variant, subParam, extraFlag;
     };
+    // medida 0 = a de fábrica do tipo (vehicleSpec, treeSpec, furnitureSpec e propSpec)
     const SpawnDef spawns[] = {
         {"+ Prédio",      NanquimScene3d::KindBuilding,   7.6, 18.6,18.0, "Cortiço",       8, 6, 5},
         {"+ Manequim",    NanquimScene3d::KindHuman,      0.45, 1.70,0.28,"Manequim",      0, 0, 0},
-        {"+ Móvel",       NanquimScene3d::KindFurniture,  1.4,  0.78,0.80,"Mesa",          0, 0, 0},
-        {"+ Veículo",     NanquimScene3d::KindVehicle,    1.85, 1.52,4.4, "Táxi NY",       3, 0, 0},
+        {"+ Veículo",     NanquimScene3d::KindVehicle,    0.0,  0.0, 0.0, "",              3, 0, 0},
+        {"+ Peça de rua", NanquimScene3d::KindProp,       0.0,  0.0, 0.0, "",              0, 0, 0},
+        {"+ Árvore",      NanquimScene3d::KindTree,       0.0,  0.0, 0.0, "",              0, 0, 0},
+        {"+ Móvel",       NanquimScene3d::KindFurniture,  0.0,  0.0, 0.0, "",              0, 0, 0},
         {"+ Parede/Vão",  NanquimScene3d::KindWallOpen,   3.2,  2.7, 0.18,"Parede",        0, 0, 0},
-        {"+ Árvore",      NanquimScene3d::KindTree,       2.8,  5.0, 2.8, "Árvore",        0, 0, 0},
+        {"+ Escada",      NanquimScene3d::KindStairs,     1.4,  2.2, 3.0, "Escada",        0, 0, 0},
+        {"+ Caixa/Piso",  NanquimScene3d::KindBox,        1.2,  1.0, 1.2, "Caixa",         0, 0, 0},
+        {"+ Rua/Trilho",  NanquimScene3d::KindCrosswalk,  9.0,  0.04,24.0,"Rua",           0, 0, 0},
+        {"+ Poste/Sinal", NanquimScene3d::KindStreetLamp, 4.2,  6.2, 0.24,"Semáforo",      3, 0, 0},
         {"+ Poste Fios",  NanquimScene3d::KindPowerPole,  2.0,  7.6, 0.28,"Poste Fios",    0, 0, 0},
-        {"+ Viaduto",     NanquimScene3d::KindViaduct,    7.4,  6.2,18.0, "Viaduto",       0, 0, 0},
-        {"+ Caixa",       NanquimScene3d::KindBox,        1.2,  1.0, 1.2, "Caixa",         0, 0, 0},
-        {"+ Escada",      NanquimScene3d::KindStairs,     1.8,  2.0, 2.8, "Escada",        0, 0, 0},
-        {"+ Coluna",      NanquimScene3d::KindCylinder,   0.35, 3.2, 0.35,"Coluna",        0, 0, 0},
-        {"+ Telhado",     NanquimScene3d::KindRoof,       2.4,  1.1, 3.0, "Telhado",       0, 0, 0},
-        {"+ Rampa",       NanquimScene3d::KindRamp,       2.2,  1.4, 3.0, "Rampa",         0, 0, 0},
-        {"+ Arco",        NanquimScene3d::KindArch,       2.6,  3.0, 0.55,"Arco",          0, 0, 0},
+        {"+ Viaduto",     NanquimScene3d::KindViaduct,    7.6,  6.2,20.0, "Viaduto",       0, 0, 0},
+        {"+ Outdoor",     NanquimScene3d::KindBillboard,  4.6,  3.8, 0.25,"Outdoor",       0, 0, 0},
+        {"+ Cx. d'Água",  NanquimScene3d::KindWaterTower, 2.7,  5.8, 2.7, "Caixa d'água",  0, 0, 0},
+        {"+ Esc. Incênd.",NanquimScene3d::KindFireEscape, 3.0, 12.0, 1.0, "Esc. incêndio", 0, 0, 0},
+        {"+ Coluna",      NanquimScene3d::KindCylinder,   0.60, 3.2, 0.60,"Coluna",        1, 0, 0},
+        {"+ Telhado",     NanquimScene3d::KindRoof,       3.4,  1.4, 4.0, "Telhado",       0, 0, 0},
+        {"+ Arco",        NanquimScene3d::KindArch,       2.8,  3.2, 0.70,"Arco",          0, 0, 0},
+        {"+ Rampa",       NanquimScene3d::KindRamp,       2.2,  1.2, 3.0, "Rampa",         0, 0, 0},
         {"+ Esfera",      NanquimScene3d::KindDome,       1.4,  1.4, 1.4, "Esfera",        0, 0, 0},
-        {"+ Esc. Incênd.",NanquimScene3d::KindFireEscape, 2.6, 11.4, 0.92,"Esc. incêndio", 0, 0, 0},
-        {"+ Cx. d'Água",  NanquimScene3d::KindWaterTower, 2.6,  5.6, 2.6, "Caixa d'água",  0, 0, 0},
-        {"+ Outdoor",     NanquimScene3d::KindBillboard,  4.2,  3.2, 0.25,"Outdoor",       0, 0, 0},
-        {"+ Semáforo NY", NanquimScene3d::KindStreetLamp, 2.8,  5.6, 0.24,"Semáforo NY",   0, 0, 0},
-        {"+ Faixa/Rua",   NanquimScene3d::KindCrosswalk,  9.0,  0.05,3.2, "Faixa pedestre",0, 0, 0},
     };
     constexpr int spawnCount = int(sizeof(spawns) / sizeof(spawns[0]));
     for (int i = 0; i < spawnCount; ++i) {
@@ -218,6 +220,12 @@ void showScene3dSheet(KisMainWindow *mw)
             obj.h = sp.h;
             obj.d = sp.dep;
             obj.variant = sp.variant;
+            if (const NanquimScene3d::ObjectSpec *spec = NanquimScene3d::specOf(sp.kind, sp.variant)) {
+                obj.name = QString::fromUtf8(spec->name);
+                obj.w = spec->w;
+                obj.h = spec->h;
+                obj.d = spec->d;
+            }
             obj.subParam = sp.subParam;
             obj.extraFlag = sp.extraFlag;
             obj.look = vp->objects.size() * 5 + 1;
@@ -356,17 +364,6 @@ void showScene3dSheet(KisMainWindow *mw)
                                               {"SoHo", 10}, {"Armazém", 6}, {"Teatro", 15}, {"Garagem", 11}});
     styleGrid(i18n("Tipo: altos"), {{"Pré-guerra", 12}, {"Pós-guerra", 0}, {"Conjunto", 14}, {"Cunha", 5},
                                     {"Art Déco", 4}, {"Escritório", 1}, {"Curva", 7}, {"Torre fina", 13}});
-    QPushButton *lookBtn = nqButton(i18n("Sortear detalhes"), buildingBox);
-    lookBtn->setStyleSheet(QStringLiteral("min-height: 34px; font-size: 12px;"));
-    lookBtn->setToolTip(i18n("Troca tijolo, vergas, lojas e telhado. Tamanho e tipo continuam os mesmos."));
-    QObject::connect(lookBtn, &QPushButton::clicked, d, [vp]() {
-        if (vp->selectedIndex < 0 || vp->selectedIndex >= vp->objects.size()) return;
-        vp->pushUndo();
-        vp->objects[vp->selectedIndex].look += 1;
-        vp->update();
-    });
-    bldLay->addWidget(lookBtn);
-
     bldLay->addWidget(nqLabel(i18n("Cobertura / topo"), "nqSmall", buildingBox));
     QButtonGroup *bldRoofGroup = new QButtonGroup(buildingBox);
     QGridLayout *bldRoofGrid = new QGridLayout();
@@ -435,62 +432,114 @@ void showScene3dSheet(KisMainWindow *mw)
     makeSliderRow(humanBox, humLay, i18n("Braços"),     0, 140, QStringLiteral("0°"), QStringLiteral("°"), 0.0, slArmRaise, vlArmRaise);
     blkLay->addWidget(humanBox);
 
-    // --- Painel contextual: PAREDE/VÃO ---
-    QWidget *wallBox = new QWidget(blkHost);
-    QVBoxLayout *wallLay = new QVBoxLayout(wallBox);
-    wallLay->setContentsMargins(0, 4, 0, 4);
-    wallLay->setSpacing(6);
-    wallLay->addWidget(nqLabel(i18n("Abertura da parede"), "nqItem", wallBox));
-    QButtonGroup *wallVarGroup = new QButtonGroup(wallBox);
-    wallLay->addLayout(chipRow(wallBox, wallVarGroup, {
-        i18n("Porta+Jan"), i18n("Só porta"), i18n("Só jan."), i18n("Vitrine")
-    }, 0));
-    blkLay->addWidget(wallBox);
+    // --- Painéis contextuais dos outros tipos: um título e fichas de 4 em 4. Ficha com id a partir de
+    // 100 é um tamanho especial da variante (ver applyVariant) ---
+    struct KindPanel {
+        NanquimScene3d::ObjectKind kind;
+        QWidget *box;
+        QButtonGroup *group;
+    };
+    struct ChipSection {
+        QString title;
+        QVector<StyleChip> chips;
+    };
+    auto panels = std::make_shared<QVector<KindPanel>>();
+    auto kindPanel = [&](NanquimScene3d::ObjectKind kind, const QVector<ChipSection> &sections) {
+        QWidget *box = new QWidget(blkHost);
+        QVBoxLayout *lay = new QVBoxLayout(box);
+        lay->setContentsMargins(0, 4, 0, 4);
+        lay->setSpacing(6);
+        QButtonGroup *group = new QButtonGroup(box);
+        for (int k = 0; k < sections.size(); ++k) {
+            lay->addWidget(nqLabel(sections[k].title, k ? "nqSmall" : "nqItem", box));
+            QGridLayout *grid = new QGridLayout();
+            grid->setSpacing(5);
+            for (int c = 0; c < 4; ++c) grid->setColumnStretch(c, 1);
+            for (int i = 0; i < sections[k].chips.size(); ++i) {
+                QPushButton *chip = nqChip(i18n(sections[k].chips[i].label), box, group, sections[k].chips[i].id);
+                chip->setStyleSheet(QStringLiteral("min-height: 32px; padding: 0 4px; font-size: 11px;"));
+                grid->addWidget(chip, i / 4, i % 4);
+            }
+            lay->addLayout(grid);
+        }
+        blkLay->addWidget(box);
+        panels->push_back({kind, box, group});
+        return box;
+    };
 
-    // --- Painel contextual: VEÍCULO ---
-    QWidget *vehBox = new QWidget(blkHost);
-    QVBoxLayout *vehLay = new QVBoxLayout(vehBox);
-    vehLay->setContentsMargins(0, 4, 0, 4);
-    vehLay->setSpacing(6);
-    vehLay->addWidget(nqLabel(i18n("Tipo de veículo"), "nqItem", vehBox));
-    QButtonGroup *vehVarGroup = new QButtonGroup(vehBox);
-    vehLay->addLayout(chipRow(vehBox, vehVarGroup, {
-        i18n("Carro"), i18n("Ônibus"), i18n("Moto"), i18n("Táxi NY")
-    }, 0));
-    blkLay->addWidget(vehBox);
+    kindPanel(NanquimScene3d::KindVehicle, {{i18n("Tipo de veículo"), {
+        {"Carro", 0}, {"SUV", 4}, {"Picape", 5}, {"Táxi NY", 3},
+        {"Viatura", 9}, {"Van", 1}, {"Caminhão", 6}, {"Ônibus", 100},
+        {"Moto", 2}, {"Bicicleta", 8}, {"Metrô", 7}}}});
+    kindPanel(NanquimScene3d::KindProp, {
+        {i18n("Peça de calçada"), {
+            {"Hidrante", 0}, {"Lixeira", 1}, {"Correio", 2}, {"Banco", 3},
+            {"Sacos lixo", 4}, {"Caçamba", 5}, {"Jornais", 10}, {"Parquím.", 9},
+            {"Telefone", 14}, {"Bicicletário", 15}, {"Placa", 16}, {"Carrinho", 13},
+            {"Entr. metrô", 11}, {"Ponto ônib.", 12}, {"Cone", 7}, {"Cavalete", 8},
+            {"Caixote", 6}, {"Tambor", 24}}},
+        {i18n("Peça de telhado"), {
+            {"Ar-cond.", 17}, {"Exaustor", 18}, {"Guarita", 19}, {"Claraboia", 20},
+            {"Antenas", 21}, {"Dutos", 22}, {"Varal", 23}}}});
+    kindPanel(NanquimScene3d::KindFurniture, {
+        {i18n("Móvel: sala e quarto"), {
+            {"Sofá", 5}, {"Poltrona", 21}, {"Mesa", 0}, {"Cadeira", 1},
+            {"Cama", 2}, {"Cômoda", 16}, {"Guarda-r.", 9}, {"Estante", 3},
+            {"Abajur", 14}, {"Tapete", 17}, {"Quadro", 18}, {"TV", 19},
+            {"Cortina", 25}}},
+        {i18n("Móvel: cozinha e café"), {
+            {"Pia/fogão", 12}, {"Geladeira", 11}, {"Balcão", 4}, {"Banqueta", 13},
+            {"Mesa bar", 20}, {"Expresso", 22}, {"Prateleira", 23}, {"Luminária", 15}}},
+        {i18n("Móvel: escola e escritório"), {
+            {"Carteira", 7}, {"Lousa", 10}, {"Armários", 8}, {"Escrivan.", 6},
+            {"Banco", 24}}}});
+    kindPanel(NanquimScene3d::KindTree, {{i18n("Tipo de vegetação"), {
+        {"Copa", 0}, {"Inverno", 3}, {"Pinheiro", 1}, {"Cerca viva", 4},
+        {"Canteiro", 2}, {"Vaso", 5}}}});
+    kindPanel(NanquimScene3d::KindStreetLamp, {{i18n("Tipo de poste"), {{"Luminária", 1}, {"Antigo", 2}, {"Semáforo", 3}}}});
+    kindPanel(NanquimScene3d::KindCrosswalk, {{i18n("Tipo de piso"), {
+        {"Rua", 100}, {"Faixa ped.", 0}, {"Asfalto liso", 3}, {"Trilho", 1},
+        {"Linha amarela", 2}}}});
+    kindPanel(NanquimScene3d::KindBox, {{i18n("Acabamento"), {
+        {"Liso/calçada", 0}, {"Tijolo", 1}, {"Azulejo", 2}, {"Tábuas", 3},
+        {"Concreto", 4}, {"Chapa", 5}, {"Xadrez", 6}, {"Mureta", 7}}}});
+    kindPanel(NanquimScene3d::KindStairs, {{i18n("Tipo de escada"), {{"Concreto", 0}, {"Madeira", 1}, {"Metal", 2}}}});
+    kindPanel(NanquimScene3d::KindCylinder, {{i18n("Tipo de coluna"), {{"Lisa", 0}, {"Clássica", 1}, {"Aço", 2}}}});
+    QWidget *wallBox = kindPanel(NanquimScene3d::KindWallOpen, {{i18n("Abertura da parede"), {
+        {"Porta+Jan", 0}, {"Só porta", 1}, {"Só jan.", 2}, {"Vitrine", 3},
+        {"Lisa", 4}}}});
+    QButtonGroup *wallFinGroup = new QButtonGroup(wallBox);
+    static_cast<QVBoxLayout *>(wallBox->layout())->addWidget(nqLabel(i18n("Acabamento"), "nqSmall", wallBox));
+    QGridLayout *wallFinGrid = new QGridLayout();
+    wallFinGrid->setSpacing(5);
+    const QStringList wallFinLabels = {i18n("Reboco"), i18n("Tijolo"), i18n("Azulejo"), i18n("Lambri")};
+    for (int i = 0; i < wallFinLabels.size(); ++i) {
+        QPushButton *chip = nqChip(wallFinLabels[i], wallBox, wallFinGroup, i);
+        chip->setStyleSheet(QStringLiteral("min-height: 32px; padding: 0 4px; font-size: 11px;"));
+        wallFinGrid->addWidget(chip, 0, i);
+        wallFinGrid->setColumnStretch(i, 1);
+    }
+    static_cast<QVBoxLayout *>(wallBox->layout())->addLayout(wallFinGrid);
 
-    // --- Painel contextual: MÓVEL PARAMÉTRICO ---
-    QWidget *furnBox = new QWidget(blkHost);
-    QVBoxLayout *furnLay = new QVBoxLayout(furnBox);
-    furnLay->setContentsMargins(0, 4, 0, 4);
-    furnLay->setSpacing(6);
-    furnLay->addWidget(nqLabel(i18n("Tipo de móvel"), "nqItem", furnBox));
-    QButtonGroup *furnVarGroup = new QButtonGroup(furnBox);
-    furnLay->addLayout(chipRow(furnBox, furnVarGroup, {
-        i18n("Mesa"), i18n("Cadeira"), i18n("Cama"), i18n("Estante"), i18n("Balcão")
-    }, 0));
-    blkLay->addWidget(furnBox);
-
-    // --- Painel contextual: ÁRVORE / VEGETAÇÃO ---
-    QWidget *treeBox = new QWidget(blkHost);
-    QVBoxLayout *treeLay = new QVBoxLayout(treeBox);
-    treeLay->setContentsMargins(0, 4, 0, 4);
-    treeLay->setSpacing(6);
-    treeLay->addWidget(nqLabel(i18n("Tipo de vegetação"), "nqItem", treeBox));
-    QButtonGroup *treeVarGroup = new QButtonGroup(treeBox);
-    treeLay->addLayout(chipRow(treeBox, treeVarGroup, {
-        i18n("Copa"), i18n("Pinheiro"), i18n("Canteiro")
-    }, 0));
-    blkLay->addWidget(treeBox);
+    QPushButton *lookBtn = nqButton(i18n("Sortear detalhes"), blkHost);
+    lookBtn->setStyleSheet(QStringLiteral("min-height: 34px; font-size: 12px;"));
+    lookBtn->setToolTip(i18n("Troca cor e detalhes. Tamanho e tipo continuam os mesmos."));
+    QObject::connect(lookBtn, &QPushButton::clicked, d, [vp]() {
+        if (vp->selectedIndex < 0 || vp->selectedIndex >= vp->objects.size()) return;
+        vp->pushUndo();
+        vp->objects[vp->selectedIndex].look += 1;
+        vp->update();
+    });
+    blkLay->addWidget(lookBtn);
 
     blkLay->addWidget(nqDivider(blkHost));
 
     // --- Dimensões, Elevação, Rotação livre e Inclinação ---
     QSlider *slW = nullptr, *slH = nullptr, *slD = nullptr, *slY = nullptr, *slRot = nullptr, *slTilt = nullptr;
     QLabel *vlW = nullptr, *vlH = nullptr, *vlD = nullptr, *vlY = nullptr, *vlRot = nullptr, *vlTilt = nullptr;
-    makeSliderRow(blkHost, blkLay, i18n("Largura"),   10,  4000, QStringLiteral("1,0 m"), QStringLiteral(" m"), 0.01, slW, vlW);
-    makeSliderRow(blkHost, blkLay, i18n("Altura"),     3, 11000, QStringLiteral("1,0 m"), QStringLiteral(" m"), 0.01, slH, vlH);
-    makeSliderRow(blkHost, blkLay, i18n("Profund."),  10,  4000, QStringLiteral("1,0 m"), QStringLiteral(" m"), 0.01, slD, vlD);
+    makeSliderRow(blkHost, blkLay, i18n("Largura"),    3,  4000, QStringLiteral("1,0 m"), QStringLiteral(" m"), 0.01, slW, vlW);
+    makeSliderRow(blkHost, blkLay, i18n("Altura"),     1, 11000, QStringLiteral("1,0 m"), QStringLiteral(" m"), 0.01, slH, vlH);
+    makeSliderRow(blkHost, blkLay, i18n("Profund."),   3,  4000, QStringLiteral("1,0 m"), QStringLiteral(" m"), 0.01, slD, vlD);
     makeSliderRow(blkHost, blkLay, i18n("Elevação"),-2000, 8000, QStringLiteral("0,0 m"), QStringLiteral(" m"), 0.01, slY, vlY);
     makeSliderRow(blkHost, blkLay, i18n("Rotação"),    0,   360, QStringLiteral("0°"),    QStringLiteral("°"),  0.0,  slRot, vlRot);
     makeSliderRow(blkHost, blkLay, i18n("Inclinar"), -45,    45, QStringLiteral("0°"),    QStringLiteral("°"),  0.0,  slTilt, vlTilt);
@@ -765,10 +814,9 @@ void showScene3dSheet(KisMainWindow *mw)
     // SINCRONIZAÇÃO E CONEXÕES
     // =========================================================================
     *syncInspector = [vp, selTitle, prevObjBtn, nextObjBtn, dupBtn, arrayBtn, rotBtn, delBtn,
-                      buildingBox, humanBox, wallBox, vehBox, furnBox, treeBox,
+                      buildingBox, humanBox, panels, wallFinGroup, lookBtn,
                       slFloors, vlFloors, bldStyleGroup, bldRoofGroup,
                       poseGroup, buildGroup, slHeadYaw, vlHeadYaw, slHeadPitch, vlHeadPitch, slArmRaise, vlArmRaise,
-                      wallVarGroup, vehVarGroup, furnVarGroup, treeVarGroup,
                       slW, slH, slD, slY, slRot, slTilt,
                       vlW, vlH, vlD, vlY, vlRot, vlTilt]() {
         const bool has = (vp->selectedIndex >= 0 && vp->selectedIndex < vp->objects.size());
@@ -786,10 +834,8 @@ void showScene3dSheet(KisMainWindow *mw)
             selTitle->setText(i18n("Toque num bloco para editar"));
             buildingBox->setVisible(false);
             humanBox->setVisible(false);
-            wallBox->setVisible(false);
-            vehBox->setVisible(false);
-            furnBox->setVisible(false);
-            treeBox->setVisible(false);
+            for (const KindPanel &p : qAsConst(*panels)) p.box->setVisible(false);
+            lookBtn->setVisible(false);
             return;
         }
 
@@ -801,10 +847,13 @@ void showScene3dSheet(KisMainWindow *mw)
 
         buildingBox->setVisible(o.kind == NanquimScene3d::KindBuilding);
         humanBox->setVisible(o.kind == NanquimScene3d::KindHuman);
-        wallBox->setVisible(o.kind == NanquimScene3d::KindWallOpen);
-        vehBox->setVisible(o.kind == NanquimScene3d::KindVehicle);
-        furnBox->setVisible(o.kind == NanquimScene3d::KindFurniture);
-        treeBox->setVisible(o.kind == NanquimScene3d::KindTree);
+        for (const KindPanel &p : qAsConst(*panels)) {
+            p.box->setVisible(p.kind == o.kind);
+            if (p.kind != o.kind) continue;
+            QSignalBlocker bg(p.group);
+            if (QAbstractButton *b = p.group->button(NanquimScene3d::variantChip(o))) b->setChecked(true);
+        }
+        lookBtn->setVisible(NanquimScene3d::hasRandomLook(o.kind));
 
         {
             QSignalBlocker bw(slW), bh(slH), bd(slD), by(slY), br(slRot), bt(slTilt);
@@ -842,17 +891,8 @@ void showScene3dSheet(KisMainWindow *mw)
             vlHeadPitch->setText(QStringLiteral("%1°").arg(qRound(o.headPitch)));
             vlArmRaise->setText(QStringLiteral("%1°").arg(qRound(o.armRaise)));
         } else if (o.kind == NanquimScene3d::KindWallOpen) {
-            QSignalBlocker bwg(wallVarGroup);
-            if (QAbstractButton *b = wallVarGroup->button(qBound(0, o.variant, 3))) b->setChecked(true);
-        } else if (o.kind == NanquimScene3d::KindVehicle) {
-            QSignalBlocker bvg(vehVarGroup);
-            if (QAbstractButton *b = vehVarGroup->button(qBound(0, o.variant, 3))) b->setChecked(true);
-        } else if (o.kind == NanquimScene3d::KindFurniture) {
-            QSignalBlocker bfg(furnVarGroup);
-            if (QAbstractButton *b = furnVarGroup->button(qBound(0, o.variant, 4))) b->setChecked(true);
-        } else if (o.kind == NanquimScene3d::KindTree) {
-            QSignalBlocker btg(treeVarGroup);
-            if (QAbstractButton *b = treeVarGroup->button(qBound(0, o.variant, 2))) b->setChecked(true);
+            QSignalBlocker bwg(wallFinGroup);
+            if (QAbstractButton *b = wallFinGroup->button(qBound(0, o.subParam, 3))) b->setChecked(true);
         }
     };
 
@@ -1032,48 +1072,21 @@ void showScene3dSheet(KisMainWindow *mw)
         vp->update();
     });
 
-    // Conexões contextuais de Parede, Veículo, Móvel e Árvore
-    QObject::connect(wallVarGroup, &QButtonGroup::idClicked, d, [vp](int id) {
+    // Troca de tipo nos painéis contextuais (veículo, peça de rua, móvel, árvore, parede, piso...)
+    for (const KindPanel &p : qAsConst(*panels)) {
+        QObject::connect(p.group, &QButtonGroup::idClicked, d, [vp, syncInspector](int id) {
+            if (vp->selectedIndex < 0 || vp->selectedIndex >= vp->objects.size()) return;
+            vp->pushUndo();
+            NanquimScene3d::applyVariant(vp->objects[vp->selectedIndex], id);
+            vp->update();
+            if (*syncInspector) (*syncInspector)();
+        });
+    }
+    QObject::connect(wallFinGroup, &QButtonGroup::idClicked, d, [vp](int id) {
         if (vp->selectedIndex < 0 || vp->selectedIndex >= vp->objects.size()) return;
         vp->pushUndo();
-        vp->objects[vp->selectedIndex].variant = qBound(0, id, 3);
+        vp->objects[vp->selectedIndex].subParam = qBound(0, id, 3);
         vp->update();
-    });
-    QObject::connect(vehVarGroup, &QButtonGroup::idClicked, d, [vp, syncInspector](int id) {
-        if (vp->selectedIndex < 0 || vp->selectedIndex >= vp->objects.size()) return;
-        vp->pushUndo();
-        NanquimScene3d::SceneObject &o = vp->objects[vp->selectedIndex];
-        o.variant = qBound(0, id, 3);
-        if (o.variant == 0)      { o.w = 1.85; o.h = 1.45; o.d = 4.2; o.name = i18n("Carro"); }
-        else if (o.variant == 1) { o.w = 2.35; o.h = 2.85; o.d = 7.2; o.name = i18n("Ônibus"); }
-        else if (o.variant == 2) { o.w = 0.78; o.h = 1.15; o.d = 2.1; o.name = i18n("Moto"); }
-        else                     { o.w = 1.85; o.h = 1.52; o.d = 4.4; o.name = i18n("Táxi NY"); }
-        vp->update();
-        if (*syncInspector) (*syncInspector)();
-    });
-    QObject::connect(furnVarGroup, &QButtonGroup::idClicked, d, [vp, syncInspector](int id) {
-        if (vp->selectedIndex < 0 || vp->selectedIndex >= vp->objects.size()) return;
-        vp->pushUndo();
-        NanquimScene3d::SceneObject &o = vp->objects[vp->selectedIndex];
-        o.variant = qBound(0, id, 4);
-        if (o.variant == 0)      { o.w = 1.40; o.h = 0.78; o.d = 0.80; o.name = i18n("Mesa"); }
-        else if (o.variant == 1) { o.w = 0.48; o.h = 0.88; o.d = 0.48; o.name = i18n("Cadeira"); }
-        else if (o.variant == 2) { o.w = 1.50; o.h = 0.95; o.d = 2.05; o.name = i18n("Cama"); }
-        else if (o.variant == 3) { o.w = 1.15; o.h = 2.00; o.d = 0.42; o.name = i18n("Estante"); }
-        else                     { o.w = 2.40; o.h = 1.05; o.d = 0.65; o.name = i18n("Balcão"); }
-        vp->update();
-        if (*syncInspector) (*syncInspector)();
-    });
-    QObject::connect(treeVarGroup, &QButtonGroup::idClicked, d, [vp, syncInspector](int id) {
-        if (vp->selectedIndex < 0 || vp->selectedIndex >= vp->objects.size()) return;
-        vp->pushUndo();
-        NanquimScene3d::SceneObject &o = vp->objects[vp->selectedIndex];
-        o.variant = qBound(0, id, 2);
-        if (o.variant == 0)      { o.w = 2.8; o.h = 5.0; o.d = 2.8; o.name = i18n("Árvore"); }
-        else if (o.variant == 1) { o.w = 2.4; o.h = 6.2; o.d = 2.4; o.name = i18n("Pinheiro"); }
-        else                     { o.w = 2.0; o.h = 1.1; o.d = 0.9; o.name = i18n("Canteiro"); }
-        vp->update();
-        if (*syncInspector) (*syncInspector)();
     });
 
     // Ações: Duplicar, Fila ×3 (Array), Girar 45°, Apagar

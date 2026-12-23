@@ -133,6 +133,7 @@ protected:
     {
         if (curGroup < 0) return;
         SceneGroup &g = G[curGroup];
+        if (!g.parts.isEmpty() && g.parts.last().count + g.parts.last().limbs + g.parts.last().puffs == 0) g.parts.removeLast(); // aberta e não usada
         ScenePart p;
         p.first = F.size() - g.firstFace;
         p.limb0 = g.limbs.size();
@@ -223,6 +224,9 @@ protected:
     enum { NoBottom = 1, NoTop = 2, NoBack = 4 };
     int box(double x0, double x1, double y0, double y1, double z0, double z1, FaceTone tone)
     {
+        if (x1 < x0) std::swap(x0, x1); // objeto encolhido até a peça virar do avesso
+        if (y1 < y0) std::swap(y0, y1);
+        if (z1 < z0) std::swap(z0, z1);
         const bool was = holding;
         if (curGroup >= 0 && !holding) part();
         const double w = x1 - x0, h = y1 - y0, d = z1 - z0;
@@ -251,7 +255,27 @@ protected:
         Vec3 in(0, 0, 0);
         for (const auto &s : sec) for (const Vec3 &p : s) in = in + p * (1.0 / (m * n));
         const int first = F.size();
-        QVector<int> at2(m * cols, -1); // face de cada quadro (triângulo degenerado também)
+        // Tubo fechado: o sinal do volume diz para que lado fica o lado de fora de todos os quadros de uma
+        // vez, também nos degraus e reentrâncias do perfil. Aberto: vale o eixo entre as duas seções.
+        double volume = 0.0;
+        auto wedge = [&](const Vec3 &a, const Vec3 &b, const Vec3 &c) { volume += dot3(a - in, cross3(b - in, c - in)); };
+        if (closed) {
+            for (int i = 0; i + 1 < m; ++i) for (int j = 0; j < n; ++j) {
+                const int k = (j + 1) % n;
+                wedge(sec[i][j], sec[i][k], sec[i + 1][k]);
+                wedge(sec[i][j], sec[i + 1][k], sec[i + 1][j]);
+            }
+            for (int j = 1; j + 1 < n; ++j) {
+                wedge(sec[0][0], sec[0][j + 1], sec[0][j]);
+                wedge(sec[m - 1][0], sec[m - 1][j], sec[m - 1][j + 1]);
+            }
+        }
+        const double way = volume < 0.0 ? -1.0 : 1.0;
+        auto behind = [&](const QVector<Vec3> &q, double side) { // um ponto por dentro desta face
+            Vec3 nn(0, 0, 0);
+            for (int i = 0; i < q.size(); ++i) nn = nn + cross3(q[i] - q[0], q[(i + 1) % q.size()] - q[0]);
+            return q[0] - norm3(nn) * (way * side);
+        };
         for (int i = 0; i + 1 < m; ++i) {
             for (int j = 0; j < cols; ++j) {
                 const int k = (j + 1) % n;
@@ -263,7 +287,7 @@ protected:
                 // dentro: o eixo entre as duas seções, que serve também para forma comprida e torta
                 Vec3 mid(0, 0, 0);
                 for (int s = 0; s < n; ++s) mid = mid + (sec[i][s] + sec[i + 1][s]) * (0.5 / n);
-                at2[i * cols + j] = face(q, convex ? in : mid, tone, false);
+                face(q, closed ? behind(q, 1.0) : convex ? in : mid, tone, false);
             }
         }
         for (int e = 0; e < 2; ++e) {
@@ -272,10 +296,7 @@ protected:
             QVector<Vec3> q;
             for (const Vec3 &p : s) if (q.isEmpty() || (dist2(q.last(), p) > 1e-10 && dist2(q.first(), p) > 1e-10)) q.push_back(p);
             if (q.size() < 3) continue;
-            Vec3 mid(0, 0, 0);
-            const QVector<Vec3> &other = sec[e ? m - 2 : 1];
-            for (int k = 0; k < n; ++k) mid = mid + other[k] * (1.0 / n);
-            face(q, mid, tone, false);
+            face(q, behind(q, e ? 1.0 : -1.0), tone, false);
         }
         // vizinhanças: acha, para cada aresta, a face que divide os mesmos dois pontos
         weld(first, F.size(), crease);

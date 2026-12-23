@@ -741,6 +741,13 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
             const QRectF br = sp.boundingRect();
             if (qMax(br.width(), br.height()) < 1.6 || !stage.intersects(br)) return;
             shadows.push_back(sp);
+            // todas no mesmo sentido: em um contorno só, sentidos opostos se anulam e abrem buraco
+            double area = 0.0;
+            for (int k = 0; k < sp.size(); ++k) {
+                const QPointF &a = sp[k], &b = sp[(k + 1) % sp.size()];
+                area += a.x() * b.y() - b.x() * a.y();
+            }
+            if (area < 0.0) std::reverse(shadows.last().begin(), shadows.last().end());
         };
         if (drawCastShadows) {
             QVector<Vec3> projVerts;
@@ -1338,7 +1345,7 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
             // contorno só levava dez vezes mais. Página muito grande continua no contorno, pela memória.
             const QTransform toDevice = g.deviceTransform();
             const QRect px = toDevice.mapRect(stage).toAlignedRect();
-            if (toDevice.type() <= QTransform::TxScale && qint64(px.width()) * px.height() <= 6000000) {
+            if (toDevice.type() <= QTransform::TxScale && qint64(px.width()) * px.height() <= 12000000) {
                 QImage mask(px.size(), QImage::Format_ARGB32_Premultiplied);
                 mask.fill(Qt::transparent);
                 QPainter m(&mask);

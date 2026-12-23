@@ -9,6 +9,7 @@
 
 #include <initializer_list>
 
+#include "NanquimCityBuildings.h"
 #include "NanquimSceneInterior.h"
 #include "NanquimSceneStreet.h"
 #include "NanquimSceneVehicles.h"
@@ -113,6 +114,58 @@ inline const ObjectSpec *specOf(ObjectKind kind, int variant)
     case KindFurniture: return &furnitureSpec(variant);
     case KindProp:      return &propSpec(variant);
     default:            return nullptr;
+    }
+}
+
+// Tipos em que "Sortear detalhes" muda alguma coisa
+inline bool hasRandomLook(ObjectKind kind)
+{
+    return kind == KindBuilding || kind == KindVehicle || kind == KindTree || kind == KindFurniture || kind == KindProp
+        || kind == KindCrosswalk || kind == KindViaduct;
+}
+
+// Ficha do painel que corresponde ao objeto. A partir de 100 são tamanhos especiais: van comprida é
+// ônibus, e a peça de asfalto comprida é rua (a curta é faixa de pedestre)
+constexpr int CHIP_SPECIAL = 100;
+inline int variantChip(const SceneObject &o)
+{
+    if (o.kind == KindVehicle && o.variant == 1 && o.d > 7.0) return CHIP_SPECIAL;
+    if (o.kind == KindCrosswalk && o.variant == 0 && o.d > 5.5) return CHIP_SPECIAL;
+    if (o.kind == KindStreetLamp && o.variant == 0) return o.w >= 1.8 ? 3 : 1; // cena antiga: decidido pela largura
+    return o.variant;
+}
+
+// Muda o tipo do objeto. Quem tem medida de fábrica passa para a do tipo novo
+inline void applyVariant(SceneObject &o, int chip)
+{
+    const int was = variantChip(o);
+    o.variant = chip == CHIP_SPECIAL ? (o.kind == KindVehicle ? 1 : 0) : chip;
+    if (const ObjectSpec *s = specOf(o.kind, o.variant)) {
+        o.name = QString::fromUtf8(s->name);
+        o.w = s->w;
+        o.h = s->h;
+        o.d = s->d;
+        if (o.kind == KindVehicle && chip == CHIP_SPECIAL) {
+            o.name = QStringLiteral("Ônibus");
+            o.w = 2.55;
+            o.h = 3.1;
+            o.d = 11.0;
+        }
+        return;
+    }
+    if (chip == was) return;
+    if (o.kind == KindCrosswalk) {
+        static const struct { int chip; const char *name; double w, d; } sizes[] = {
+            {CHIP_SPECIAL, "Rua", 9.0, 24.0}, {0, "Faixa de pedestre", 9.0, 3.2}, {3, "Asfalto", 9.0, 9.0}, {1, "Trilho", 3.3, 24.0}, {2, "Linha amarela", 0.5, 24.0}};
+        for (const auto &z : sizes) if (z.chip == chip) {
+            o.name = QString::fromUtf8(z.name);
+            o.w = z.w;
+            o.d = z.d;
+        }
+    } else if (o.kind == KindStreetLamp) {
+        o.name = chip == 3 ? QStringLiteral("Semáforo") : QStringLiteral("Poste");
+        o.w = chip == 3 ? 4.2 : chip == 2 ? 1.1 : 1.6;
+        o.h = chip == 2 ? 5.0 : 6.2;
     }
 }
 

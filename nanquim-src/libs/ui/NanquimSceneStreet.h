@@ -268,7 +268,7 @@ public:
         const FaceTone tone = kind == 1 ? ToneCarGreen : ToneSteelDark;
         group();
         // base de ferro fundido
-        lathe({0, 0, 0}, AxY, {{r * 3.0, 0}, {r * 3.0, 0.10}, {r * 2.3, 0.16}, {r * 2.1, 0.62}, {r * 1.4, 0.78}, {r * 1.25, 0.86}}, tone, 8, true, 0.80);
+        lathe({0, 0, 0}, AxY, {{r * 3.0, 0}, {r * 3.0, 0.10}, {r * 2.3, 0.16}, {r * 2.1, 0.62}, {r * 1.4, 0.78}, {r * 1.25, 0.86}}, tone, 8, false, 0.80);
         if (kind == 1) {
             crook(r, tone);
             return;
@@ -383,7 +383,7 @@ private:
         }
         done();
         for (int q : {-1, 1}) { // palas
-            part();
+            part(false);
             for (int i = 0; i < 3; ++i) {
                 const double cy = top - h + 0.17 + i * 0.34;
                 QVector<Vec3> a, b;
@@ -453,7 +453,7 @@ public:
         }
         // transformador
         const double ty = H - 2.35;
-        lathe({r + 0.34, ty, 0}, AxY, {{0.20, 0}, {0.23, 0.03}, {0.23, 0.74}, {0.24, 0.76}, {0.10, 0.84}}, ToneChrome, 14, true, 0.80);
+        lathe({r + 0.34, ty, 0}, AxY, {{0.20, 0}, {0.23, 0.03}, {0.23, 0.74}, {0.24, 0.76}, {0.10, 0.84}}, ToneChrome, 14, false, 0.80);
         part();
         for (double x : {0.24, 0.44}) limb({r + x, ty + 0.78, 0.05}, {r + x, ty + 0.98, 0.05}, 0.032, 0.022, ToneBillboard, false, true);
         limb({r + 0.24, ty + 0.98, 0.05}, {0.1 * arm, yMid + 0.10, r}, 0.008, 0.008, ToneSteelDark);
@@ -619,8 +619,8 @@ public:
                 box(x - 0.28, x + 0.28, 0.34, 0.50, z - 0.28, z + 0.28, tone);
                 sortBox(x - 0.28, x + 0.28, 0.34, 0.50, z - 0.28, z + 0.28);
                 for (int q : {-1, 1}) { // mão francesa curva
-                    part();
-                    prismZ({{x + q * 0.21, top - 0.95}, {x + q * 0.30, top - 0.55}, {x + q * 0.52, top - 0.22}, {x + q * 0.95, top}, {x + q * 0.21, top}}, z - 0.05, z + 0.05, tone, true, 0.6);
+                    part(false);
+                    prismZ({{x + q * 0.21, top - 0.95}, {x + q * 0.30, top - 0.55}, {x + q * 0.52, top - 0.22}, {x + q * 0.95, top}, {x + q * 0.21, top}}, z - 0.05, z + 0.05, tone, false, 0.6);
                     done();
                 }
             }
@@ -911,7 +911,7 @@ private:
     {
         const FaceTone c = oneOf(1, {ToneCarRed, ToneCarRed, ToneSteelDark, ToneRoadYellow}), cap = c == ToneSteelDark ? ToneChrome : ToneSteelDark;
         lathe({0, 0, 0}, AxY, {{0.17, 0}, {0.17, 0.045}, {0.115, 0.055}, {0.105, 0.50}, {0.135, 0.505}, {0.135, 0.545}}, c, 14, false);
-        lathe({0, 0.545, 0}, AxY, {{0.12, 0}, {0.115, 0.05}, {0.075, 0.12}, {0.03, 0.145}, {0.03, 0.20}}, cap, 14, true);
+        lathe({0, 0.545, 0}, AxY, {{0.12, 0}, {0.115, 0.05}, {0.075, 0.12}, {0.03, 0.145}, {0.03, 0.20}}, cap, 14, false);
         sortBox(-0.13, 0.13, 0.545, 0.80, -0.13, 0.13);
         lathe({0, 0.40, 0.10}, AxZ, {{0.075, 0}, {0.075, 0.05}, {0.088, 0.05}, {0.088, 0.09}, {0.03, 0.10}, {0.03, 0.125}}, cap, 12, false);
         sortBox(-0.08, 0.08, 0.3, 0.5, 0.115, 0.23);
@@ -1603,7 +1603,7 @@ private:
             box(x - 0.04, x + 0.04, 0, y, -hz, -hz + 0.06, ToneSteelDark);
             box(x - 0.04, x + 0.04, 0, y, hz - 0.06, hz, ToneSteelDark);
         }
-        part(); // joelho que entra na laje
+        part(false); // joelho que entra na laje
         const double r = hz;
         loft({{{hx, y, -r}, {hx, y, r}, {hx, H, r}, {hx, H, -r}}, {{hx + 0.28, y - 0.06, -r}, {hx + 0.28, y - 0.06, r}, {hx + 0.42, H - 0.16, r}, {hx + 0.42, H - 0.16, -r}},
               {{hx + 0.34, 0, -r}, {hx + 0.34, 0, r}, {hx + 0.34 + h * 0.9, 0, r}, {hx + 0.34 + h * 0.9, 0, -r}}}, true, ToneChrome, true, true, false);
@@ -1634,8 +1634,9 @@ private:
                 const double y0 = Y(x), y1 = Y(x + w), d = 0.03 * (i & 1 ? 1 : -1);
                 part();
                 QVector<Vec3> p;
-                if (k == 1) p = {{x, y0, z}, {x + w, y1, z}, {x + w + 0.10, y1 - 0.20, z + d}, {x + w - 0.03, y1 - 0.24, z + d}, {x + w - 0.05, y1 - h, z + d}, {x + 0.05, y0 - h, z + d}, {x + 0.03, y0 - 0.24, z + d}, {x - 0.10, y0 - 0.20, z + d}}; // camisa
-                else p = {{x, y0, z}, {x + w, y1, z}, {x + w + 0.02, y1 - h, z + d}, {x - 0.01, y0 - h + 0.05, z + d}};
+                if (k == 1) p = {{x, y0, z}, {x + w, y1, z}, {x + w + 0.10, y1 - 0.20, z}, {x + w - 0.03, y1 - 0.24, z}, {x + w - 0.05, y1 - h, z}, {x + 0.05, y0 - h, z}, {x + 0.03, y0 - 0.24, z}, {x - 0.10, y0 - 0.20, z}}; // camisa
+                else p = {{x, y0, z}, {x + w, y1, z}, {x + w + 0.02, y1 - h, z}, {x - 0.01, y0 - h + 0.05, z}};
+                for (Vec3 &q : p) q.z += d * (y0 + (y1 - y0) * (q.x - x) / w - q.y) / h; // balança com o vento, sem empenar
                 const FaceTone t = cloth[pick(60 + row * 10 + i, 6)];
                 for (int s : {-1, 1}) {
                     const int f = face(p, {x + w * 0.5, y0 - 0.3, z - s * 2.0}, t);
@@ -1651,7 +1652,7 @@ private:
     void barrel()
     {
         const FaceTone c = oneOf(11, {ToneRust, ToneMailBlue, ToneCarGreen, ToneSteelDark});
-        const int f = lathe({0, 0, 0}, AxY, {{0.28, 0}, {0.29, 0.02}, {0.28, 0.04}, {0.28, 0.29}, {0.297, 0.31}, {0.28, 0.33}, {0.28, 0.58}, {0.297, 0.60}, {0.28, 0.62}, {0.28, 0.86}, {0.29, 0.88}, {0.28, 0.90}}, c, 18, true, 0.90);
+        const int f = lathe({0, 0, 0}, AxY, {{0.28, 0}, {0.29, 0.02}, {0.28, 0.04}, {0.28, 0.29}, {0.297, 0.31}, {0.28, 0.33}, {0.28, 0.58}, {0.297, 0.60}, {0.28, 0.62}, {0.28, 0.86}, {0.29, 0.88}, {0.28, 0.90}}, c, 18, false, 0.90);
         Q_UNUSED(f);
         const int cap = F.size() - 1;
         decal(cap, disc({0, 0.902, 0}, AxY, 0.25, 18), c, 1);
