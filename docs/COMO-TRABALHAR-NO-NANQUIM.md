@@ -37,6 +37,13 @@ Guia para qualquer pessoa ou IA que for mexer no código do Nanquim nesta arquit
 - Sorteio só por `rnd(chave)`: o prédio precisa sair igual toda vez que a cena abre. `look` é a variação que o usuário sorteia no painel.
 - `testes/cena3d.cpp` confere os 16 tipos em 6 tamanhos e 6 alturas: janela fora da parede, janela em cima de janela, faixa sem emenda, número inválido e face que some.
 
+## Dependências do Krita (release `deps-kde`)
+
+O servidor do KDE recusa as máquinas do GitHub (erro 403) desde 22/12/2026. As builds usam a nossa cópia dos scripts e dos pacotes de dependências, no release `deps-kde` do repositório (`scripts/clonar.sh deps`). Sem o release, elas ainda tentam o KDE por até 2 horas.
+
+- **Quando refazer a cópia:** ao trocar o `KRITA_REF`. No Windows, rode `scripts/baixar-deps-kde.ps1` (a linha de uso está no começo dele), apague os arquivos antigos do release e envie os novos.
+- **Mexeu no programa ou no `clonar.sh`?** `python testes/deps_kde.py`, no Windows, ensaia tudo com um servidor de mentira.
+
 ## Como alterar um arquivo do Krita (`patches/`)
 
 Só mexa em `patches/` se precisar de um gancho novo no código do Krita:
