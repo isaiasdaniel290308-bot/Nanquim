@@ -1,0 +1,8 @@
+      - shell: powershell
+        run: |
+          $curl = Join-Path $env:SystemRoot 'System32\curl.exe'; $releases = 'https://github.com/isaiasdaniel290308-bot/Nanquim/releases'
+          $t = [IO.File]::ReadAllText("$PWD\scripts\baixar-deps-kde.ps1")
+          $a = $t.IndexOf('$existe ='); $b = $t.IndexOf('Start-Process explorer.exe')
+          Invoke-Expression $t.Substring($a, $b - $a)
+          "existe=$existe"; $novo
+          & $curl -s -L -o NUL -w '%{http_code}' "$releases/tag/build-196"

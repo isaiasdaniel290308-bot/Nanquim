@@ -16,7 +16,7 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
 $servidor = 'https://invent.kde.org'
-$envio = 'https://github.com/isaiasdaniel290308-bot/Nanquim/releases/edit/deps-kde'
+$releases = 'https://github.com/isaiasdaniel290308-bot/Nanquim/releases'
 $pasta = Join-Path $env:USERPROFILE 'Downloads\Nanquim-deps-kde'
 $teste = [bool]$env:NANQUIM_DEPS_TESTE
 if ($teste) { $servidor = $env:NANQUIM_DEPS_TESTE; $pasta = $env:NANQUIM_DEPS_PASTA }
@@ -225,10 +225,16 @@ try {
     Write-Host ''
     Write-Host 'Abri a pasta "para-enviar" e a página do GitHub.'
     Write-Host 'Arraste todos os arquivos da pasta para a caixa "Attach binaries", espere as barras'
-    Write-Host 'chegarem ao fim e aperte "Update release".'
+    Write-Host 'chegarem ao fim e aperte o botão verde no fim da página.'
     if (-not $teste) {
+        # a primeira vez cria o release com tudo preenchido; depois, só troca os arquivos dele
+        $existe = (& $curl -s -L -o NUL -w '%{http_code}' "$releases/tag/deps-kde") -eq '200'
+        $nota = 'Cópia, sem alteração, dos scripts e pacotes de dependências do Krita que as builds do Nanquim usam. ' +
+            'Não é para instalar. Receitas e fontes: https://invent.kde.org/packaging/krita-deps-management'
+        $novo = "$releases/new?tag=deps-kde&target=main&prerelease=1&title=" +
+            [uri]::EscapeDataString('Dependências do Krita (uso das builds)') + '&body=' + [uri]::EscapeDataString($nota)
         Start-Process explorer.exe $enviar
-        Start-Process $envio
+        Start-Process $(if ($existe) { "$releases/edit/deps-kde" } else { $novo })
     }
 } catch {
     Write-Host ''
