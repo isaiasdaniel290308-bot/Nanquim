@@ -147,6 +147,16 @@ jobs:
                 "$GITHUB_WORKSPACE/nanquim/fontes/Anton-Regular.ttf" "$FONTS/"
           ls -la "$FONTS"
 
+      - name: Dependências guardadas do KDE (para quando o servidor deles recusar)
+        id: depskde
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            C:\cache\artifacts
+            C:\cache\deps-scripts
+          key: kde-deps-windows-v1-nenhuma
+          restore-keys: kde-deps-windows-v1-
+
       - name: Preparar scripts de dependências do Krita (krita-deps-management)
         shell: pwsh
         working-directory: C:\k
@@ -156,9 +166,7 @@ jobs:
           # bash do Git: só "bash" no Windows do GitHub pode abrir o do WSL
           $bash = "C:\Program Files\Git\bin\bash.exe"
           $clonar = "$env:GITHUB_WORKSPACE/nanquim/scripts/clonar.sh".Replace("\", "/")
-          & $bash $clonar espera https://invent.kde.org/packaging/krita-deps-management.git krita-deps-management
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & $bash $clonar espera https://invent.kde.org/packaging/krita-ci-utilities.git krita-deps-management/ci-utilities
+          & $bash $clonar deps /c/cache/deps-scripts
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Add-Content -Path $env:GITHUB_ENV -Value "KDECI_REPO_METADATA_PATH=C:\k\krita-deps-management\repo-metadata"
 
@@ -186,12 +194,27 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           .\venv\Scripts\Activate.ps1
-          python -u krita-deps-management/ci-utilities/run-ci-build.py `
+          python -u "$env:GITHUB_WORKSPACE\nanquim\scripts\ci-build-kde.py" krita-deps-management/ci-utilities/run-ci-build.py `
             --project krita `
             --branch master `
             --platform Windows/Qt5/Shared `
             --skip-publishing 2>&1 | Tee-Object -FilePath "build-krita.log"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Identificar as dependências do KDE
+        id: deps
+        shell: bash
+        run: echo "chave=kde-deps-windows-v1-$(cat /c/cache/artifacts/*.json | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+
+      - name: Guardar as dependências do KDE (só quando mudam)
+        if: steps.deps.outputs.chave != steps.depskde.outputs.cache-matched-key
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            C:\cache\artifacts
+            C:\cache\deps-scripts
+          key: ${{ steps.deps.outputs.chave }}
 
       - name: Salvar cache de compilação (ccache)
         if: always() && steps.compile.outcome != 'skipped' && steps.compile.outcome != ''

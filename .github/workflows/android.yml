@@ -225,13 +225,22 @@ jobs:
             ccache-android-arm64-535-v1-
             ccache-android-arm64-v2-
 
+      - name: Dependências guardadas do KDE (para quando o servidor deles recusar)
+        id: depskde
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            /mnt/cache/artifacts
+            /mnt/cache/deps-scripts
+          key: kde-deps-android-v1-nenhuma
+          restore-keys: kde-deps-android-v1-
+
       - name: Compilar o Krita (pode levar algumas horas na primeira vez)
         id: compile
         shell: bash
         working-directory: krita
         run: |
-          ../nanquim/scripts/clonar.sh espera https://invent.kde.org/packaging/krita-deps-management.git krita-deps-management
-          ../nanquim/scripts/clonar.sh espera https://invent.kde.org/packaging/krita-ci-utilities.git krita-deps-management/ci-utilities
+          ../nanquim/scripts/clonar.sh deps /mnt/cache/deps-scripts
 
           python3 -m venv venv --upgrade-deps
           . venv/bin/activate
@@ -247,10 +256,21 @@ jobs:
             krita-deps-management/latest/krita-deps.yml -p -o branch-corrected-deps.yml -d master
           python3 -u krita-deps-management/tools/generate-deps-file.py \
             -s branch-corrected-deps.yml -o .kde-ci.yml
-          python3 -u krita-deps-management/ci-utilities/run-ci-build.py \
+          python3 -u ../nanquim/scripts/ci-build-kde.py krita-deps-management/ci-utilities/run-ci-build.py \
             --project krita --branch master \
             --platform "Android/${KDECI_ANDROID_ABI}/Qt5/Shared" \
             --only-build --skip-publishing 2>&1 | tee build-krita.log
+          echo "deps=kde-deps-android-v1-$(cat /mnt/cache/artifacts/*.json | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+
+      - name: Guardar as dependências do KDE (só quando mudam)
+        if: steps.compile.outputs.deps != steps.depskde.outputs.cache-matched-key
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            /mnt/cache/artifacts
+            /mnt/cache/deps-scripts
+          key: ${{ steps.compile.outputs.deps }}
 
       - name: Restaurar chave de assinatura do Nanquim
         id: keycache

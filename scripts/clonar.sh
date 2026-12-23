@@ -3,7 +3,8 @@
 # aconteceu em 22/12/2026.
 #
 #   scripts/clonar.sh krita DESTINO REF     o Krita, com o espelho oficial do GitHub de reserva
-#   scripts/clonar.sh espera URL DESTINO    só existe no servidor do KDE: tenta por até 2 horas
+#   scripts/clonar.sh deps PASTA_GUARDADA   os scripts de dependências, que só estão em dia no KDE: usa a
+#                                           cópia da última build boa ou, sem ela, tenta por até 2 horas
 set -uo pipefail
 
 if [ "${1:-}" = krita ]; then
@@ -24,17 +25,29 @@ if [ "${1:-}" = krita ]; then
     exit 1
 fi
 
-if [ "${1:-}" = espera ]; then
-    url=$2; dest=$3
+if [ "${1:-}" = deps ]; then
+    guardado=$2
+    baixar() {
+        rm -rf krita-deps-management
+        git clone -q -b master --depth=1 https://invent.kde.org/packaging/krita-deps-management.git \
+            && git clone -q -b master --depth=1 https://invent.kde.org/packaging/krita-ci-utilities.git krita-deps-management/ci-utilities
+    }
     for tentativa in $(seq 1 40); do
-        rm -rf "$dest"
-        git clone "$url" "$dest" -b master --depth=1 && exit 0
-        echo "## Tentativa $tentativa: $url recusou. Nova tentativa em 3 minutos."
+        if baixar; then
+            rm -rf "$guardado" && cp -a krita-deps-management "$guardado"
+            exit 0
+        fi
+        if [ -d "$guardado/ci-utilities" ]; then
+            echo "## O servidor do KDE recusou: usando os scripts guardados da última build que deu certo."
+            rm -rf krita-deps-management && cp -a "$guardado" krita-deps-management
+            exit 0
+        fi
+        echo "## Tentativa $tentativa: o servidor do KDE recusou. Nova tentativa em 3 minutos."
         sleep 180
     done
-    echo "::error::$url não respondeu em 2 horas."
+    echo "::error::O servidor do KDE não respondeu em 2 horas e não há cópia guardada."
     exit 1
 fi
 
-echo "uso: clonar.sh krita DESTINO REF | clonar.sh espera URL DESTINO" >&2
+echo "uso: clonar.sh krita DESTINO REF | clonar.sh deps PASTA_GUARDADA" >&2
 exit 2
