@@ -71,7 +71,9 @@ static void holes(const Camera &cam, const QVector<Face3D> &F, long &pix, long &
 {
     const ProjectedFrame pf = makeFrame(cam, QRectF(0, 0, W, H));
     ZBuf all{W, H, std::vector<double>(W * H, 1e30), std::vector<int>(W * H, -1)};
-    for (int i = 0; i < F.size(); ++i) raster(pf, F[i], i, all);
+    for (int i = 0; i < F.size(); ++i) {
+        if (!F[i].linesOnly) raster(pf, F[i], i, all); // grade e corrimão não tapam nada
+    }
     for (int p = 0; p < W * H; ++p) {
         if (all.id[p] < 0) continue;
         ++pix;
@@ -112,7 +114,7 @@ int main(int argc, char **argv)
     std::printf("-- detalhe %s\n", lvl ? "Detalhado" : "Normal");
     for (int k = 0; k <= 19; ++k) {
         if (lvl == 1 && k != KindBuilding) continue;
-        const int nv = (k == KindBuilding) ? 12 : (k == KindWallOpen || k == KindVehicle) ? 4 : (k == KindHuman) ? 6
+        const int nv = (k == KindBuilding) ? CITY_BUILDING_STYLES : (k == KindWallOpen || k == KindVehicle) ? 4 : (k == KindHuman) ? 6
                      : (k == KindFurniture) ? 5 : (k == KindTree) ? 3 : 1;
         for (int var = 0; var < nv; ++var) {
             const int roofs = (k == KindBuilding) ? 6 : 1;
@@ -153,6 +155,97 @@ int main(int argc, char **argv)
 
     }
     sceneDetailLevel() = 0;
+
+    // ---- 1b. Fachadas: toda janela cabe na parede, nenhuma encavala na outra e nenhum número estraga,
+    // em prédio estreito, largo, baixo ou alto (as cenas antigas têm prédios de 3,6 m de frente)
+    std::printf("\n== 1b. Janelas dentro da parede e sem encavalar ==\n");
+    {
+        int outside = 0, overlap = 0, broken = 0, crossing = 0, total = 0;
+        for (int lvl = 0; lvl < 2; ++lvl) {
+            sceneDetailLevel() = lvl;
+            for (int st = 0; st < CITY_BUILDING_STYLES; ++st) {
+                int badHere = 0;
+                for (const auto &size : {QPointF(3.6, 4.2), QPointF(5.6, 7.2), QPointF(8, 14), QPointF(17, 13), QPointF(24, 22), QPointF(40, 40)}) {
+                    for (int fl : {1, 2, 3, 6, 13, 35}) {
+                        for (int look = 0; look < 6; ++look) {
+                            SceneObject o = makeObj(KindBuilding, QStringLiteral("t"), 0, 0, 0, size.x(), qMin(110.0, fl * citySpec(st).storey), size.y(), 0, st, fl, look);
+                            o.look = look * 37;
+                            QVector<Face3D> F;
+                            QVector<Edge3D> E;
+                            buildObjectGeometry(o, 0, F, E);
+                            for (const Face3D &fc : F) {
+                                for (const Vec3 &v : fc.verts) if (!std::isfinite(v.x + v.y + v.z)) ++broken;
+                                // faixa comprida e saliente que atravessa um corte da parede taparia o que está na frente
+                                for (const Relief &q : fc.reliefs) {
+                                    if (q.kind != ReBox || q.depth < 0.04 || q.u1 - q.u0 < 4.0) continue;
+                                    for (float c : fc.cutsU) if (c > q.u0 + 0.5 && c < q.u1 - 0.5) { ++crossing; ++badHere; break; }
+                                }
+                                for (int i = 0; i < fc.openings.size(); ++i) {
+                                    const Opening &a = fc.openings[i];
+                                    ++total;
+                                    if (!std::isfinite(a.u0 + a.u1 + a.v0 + a.v1)) ++broken;
+                                    if (a.u0 < -0.02 || a.u1 > fc.ww + 0.02 || a.v0 < -0.02 || a.v1 > fc.wh + 0.02) { ++outside; ++badHere; }
+                                    for (int j = i + 1; j < fc.openings.size(); ++j) {
+                                        const Opening &b = fc.openings[j];
+                                        if (qMin(a.u1, b.u1) - qMax(a.u0, b.u0) > 0.03 && qMin(a.v1, b.v1) - qMax(a.v0, b.v0) > 0.03) { ++overlap; ++badHere; }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (badHere) std::printf("  tipo %2d (%s), %s: %d problemas\n", st, citySpec(st).name, lvl ? "Detalhado" : "Normal", badHere);
+            }
+        }
+        sceneDetailLevel() = 0;
+        std::printf("  %d aberturas: %d fora da parede, %d encavaladas, %d com número inválido; %d faixas sem emenda\n", total, outside, overlap, broken, crossing);
+        if (outside || overlap || broken || crossing) ++failures;
+    }
+
+    // ---- 1c. O sorteio muda o prédio, a cena salva guarda o sorteio e a cena antiga ganha um por prédio
+    std::printf("\n== 1c. Variação dos prédios ==\n");
+    {
+        auto print = [](int st, int look) {
+            SceneObject o = city(st, 0, 0, 0, citySpec(st).floors, citySpec(st).roof, look, citySpec(st).w, citySpec(st).d);
+            QVector<Face3D> F;
+            QVector<Edge3D> E;
+            buildObjectGeometry(o, 0, F, E);
+            QString sig;
+            for (const Face3D &fc : F) {
+                sig += QString::number(fc.tone) + QLatin1Char(',') + QString::number(fc.reliefs.size()) + QLatin1Char(';');
+                for (const Opening &q : fc.openings) sig += QString::number(q.kind * 100 + q.blind);
+            }
+            return sig;
+        };
+        int same = 0;
+        for (int st = 0; st < CITY_BUILDING_STYLES; ++st) {
+            if (st == 11) continue; // a garagem é igual em toda parte
+            if (print(st, 1) == print(st, 2) && print(st, 2) == print(st, 3)) { ++same; std::printf("  FALHOU tipo %d não varia\n", st); }
+        }
+        QVector<SceneObject> objs, back;
+        Camera cam, cam2;
+        loadPreset(9, objs, cam);
+        QJsonObject js = serializeScene(cam, objs);
+        const bool kept = deserializeScene(js, cam2, back) && back.size() == objs.size() && SceneGeometryCache::computeSignature(back) == SceneGeometryCache::computeSignature(objs);
+        QJsonArray arr = js[QStringLiteral("objects")].toArray();
+        for (int i = 0; i < arr.size(); ++i) {
+            QJsonObject o = arr[i].toObject();
+            o.remove(QStringLiteral("lk"));
+            arr[i] = o;
+        }
+        js[QStringLiteral("objects")] = arr;
+        const bool old = deserializeScene(js, cam2, back) && back.size() > 2 && back[0].look != back[1].look;
+        const QVector<SceneObject> block = cityBlock(0, 0, 2);
+        double gap = 0.0, right = -1e9;
+        for (const SceneObject &o : block) {
+            if (o.kind != KindBuilding) continue;
+            if (right > -1e8) gap = qMax(gap, std::abs(o.x - o.w / 2 - right));
+            right = o.x + o.w / 2;
+        }
+        std::printf("  tipos que não variam: %d; cena salva guarda: %s; cena antiga varia: %s; folga no quarteirão: %.3f m\n",
+                    same, kept ? "sim" : "NÃO", old ? "sim" : "NÃO", gap);
+        if (same || !kept || !old || gap > 0.01) ++failures;
+    }
 
     // ---- 2. Presets
     std::printf("\n== 2. Faces que somem, por preset (limite 0,05%%) ==\n");
@@ -204,7 +297,7 @@ int main(int argc, char **argv)
         for (int lvl = 0; lvl < 2; ++lvl) {
         sceneDetailLevel() = lvl;
         for (int kind = 0; kind <= 19; ++kind) {
-            for (int var = 0; var < (kind == KindBuilding ? 12 : 8); ++var) {
+            for (int var = 0; var < (kind == KindBuilding ? CITY_BUILDING_STYLES : 8); ++var) {
                 for (int extra = 0; extra < 6; ++extra) {
                     const SceneObject o = makeObj(ObjectKind(kind), QStringLiteral("t"), 1.0, 0.0, 2.0, 4.0, 12.0, 5.0, 25.0, var, 4, extra);
                     SceneObject o2 = o;

@@ -180,7 +180,7 @@ void showScene3dSheet(KisMainWindow *mw)
         int variant, subParam, extraFlag;
     };
     const SpawnDef spawns[] = {
-        {"+ Prédio",      NanquimScene3d::KindBuilding,   5.2, 16.0, 5.4, "Prédio",        0, 5, 1},
+        {"+ Prédio",      NanquimScene3d::KindBuilding,   7.6, 18.6,18.0, "Cortiço",       8, 6, 5},
         {"+ Manequim",    NanquimScene3d::KindHuman,      0.45, 1.70,0.28,"Manequim",      0, 0, 0},
         {"+ Móvel",       NanquimScene3d::KindFurniture,  1.4,  0.78,0.80,"Mesa",          0, 0, 0},
         {"+ Veículo",     NanquimScene3d::KindVehicle,    1.85, 1.52,4.4, "Táxi NY",       3, 0, 0},
@@ -220,6 +220,7 @@ void showScene3dSheet(KisMainWindow *mw)
             obj.variant = sp.variant;
             obj.subParam = sp.subParam;
             obj.extraFlag = sp.extraFlag;
+            obj.look = vp->objects.size() * 5 + 1;
             vp->objects.push_back(obj);
             vp->selectedIndex = vp->objects.size() - 1;
             vp->update();
@@ -229,48 +230,36 @@ void showScene3dSheet(KisMainWindow *mw)
     }
     blkLay->addLayout(addGrid);
 
-    // Botão rápido: cria prédios variados (alterna automaticamente estilo, cobertura, andares e proporção)
-    QPushButton *variedBldBtn = nqButton(i18n("+ Prédio Variado (alterna estilo e altura)"), blkHost, "nqPrimary");
+    // Botões rápidos: um prédio de cada tipo por toque, ou um quarteirão inteiro
+    QPushButton *variedBldBtn = nqButton(i18n("+ Prédio Variado (um tipo por toque)"), blkHost, "nqPrimary");
     variedBldBtn->setStyleSheet(QStringLiteral("min-height: 36px; font-size: 12px;"));
     auto variedIdx = std::make_shared<int>(0);
     QObject::connect(variedBldBtn, &QPushButton::clicked, d, [vp, variedIdx, syncInspector]() {
-        struct BldRecipe { const char *nm; int style; int floors; int roof; double w; double d; };
-        static const BldRecipe recipes[] = {
-            {"Sobrado Sacada",  0,  3, 4, 4.8, 4.6},
-            {"Torre Vidro",     1, 12, 2, 6.0, 5.8},
-            {"Loja Marquise",   2,  5, 5, 5.2, 5.0},
-            {"Brownstone",      3,  4, 1, 4.4, 5.2},
-            {"Arranha-céu",     4, 18, 3, 6.8, 6.8},
-            {"Esquina Chanfro", 5,  7, 1, 5.8, 5.8},
-            {"Galpão Shed",     6,  2, 0, 6.2, 7.2},
-            {"Torre Curva",     7, 14, 3, 5.8, 5.8},
-            {"Cortiço NY",      8,  6, 1, 6.4, 12.0},
-            {"Casa",            9,  2, 4, 6.0, 8.0},
-            {"Pilastras Déco", 10, 11, 3, 7.0, 7.0},
-            {"Garagem",        11,  4, 0, 12.0, 16.0},
-        };
-        const int idxR = (*variedIdx)++ % 12;
-        const BldRecipe &rc = recipes[idxR];
+        // alterna baixo e alto, para o conjunto já sair com silhueta de cidade
+        static const int order[NanquimScene3d::CITY_BUILDING_STYLES] = {8, 12, 3, 4, 10, 1, 2, 5, 6, 0, 15, 13, 9, 14, 11, 7};
+        const int n = (*variedIdx)++, style = order[n % NanquimScene3d::CITY_BUILDING_STYLES];
+        const NanquimScene3d::CitySpec &c = NanquimScene3d::citySpec(style);
         vp->pushUndo();
-        NanquimScene3d::SceneObject obj;
-        obj.kind = NanquimScene3d::KindBuilding;
-        obj.name = i18n(rc.nm);
-        const double offset = (idxR % 4 - 1.5) * 2.2;
-        obj.x = qBound(-30.0, vp->camera.target.x + offset, 30.0);
-        obj.y = 0.0;
-        obj.z = qBound(-30.0, vp->camera.target.z, 30.0);
-        obj.w = rc.w;
-        obj.d = rc.d;
-        obj.subParam = rc.floors;
-        obj.h = rc.floors * 3.2;
-        obj.variant = rc.style;
-        obj.extraFlag = rc.roof;
-        vp->objects.push_back(obj);
+        const double x = qBound(-60.0, vp->camera.target.x + (n % 4 - 1.5) * 12.0, 60.0);
+        vp->objects.push_back(NanquimScene3d::city(style, x, vp->camera.target.z - c.d * 0.5, 0.0, c.floors, c.roof, n * 5 + 3, c.w, c.d, 0.0));
+        vp->selectedIndex = vp->objects.size() - 1;
+        vp->update();
+        if (*syncInspector) (*syncInspector)();
+    });
+    QPushButton *blockBtn = nqButton(i18n("+ Quarteirão de NY (6 prédios)"), blkHost);
+    blockBtn->setStyleSheet(QStringLiteral("min-height: 36px; font-size: 12px;"));
+    blockBtn->setToolTip(i18n("Seis prédios encostados, com a calçada. Cada toque traz outro bairro."));
+    QObject::connect(blockBtn, &QPushButton::clicked, d, [vp, syncInspector]() {
+        static int seed = 0;
+        vp->pushUndo();
+        const QVector<NanquimScene3d::SceneObject> block = NanquimScene3d::cityBlock(vp->camera.target.x, vp->camera.target.z - 4.0, seed++);
+        for (const NanquimScene3d::SceneObject &o : block) vp->objects.push_back(o);
         vp->selectedIndex = vp->objects.size() - 1;
         vp->update();
         if (*syncInspector) (*syncInspector)();
     });
     blkLay->addWidget(variedBldBtn);
+    blkLay->addWidget(blockBtn);
     blkLay->addWidget(nqDivider(blkHost));
 
     // Cabeçalho de seleção com navegação rápida ‹ ›
@@ -317,7 +306,7 @@ void showScene3dSheet(KisMainWindow *mw)
     objActions->addWidget(delBtn, 1);
     blkLay->addLayout(objActions);
 
-    // --- Painel contextual: PRÉDIO (1..35 andares, porte rápido, 8 arquiteturas e 6 coberturas) ---
+    // --- Painel contextual: PRÉDIO (1..35 andares, porte rápido, 16 tipos e 6 coberturas) ---
     QWidget *buildingBox = new QWidget(blkHost);
     QVBoxLayout *bldLay = new QVBoxLayout(buildingBox);
     bldLay->setContentsMargins(0, 4, 0, 4);
@@ -342,7 +331,7 @@ void showScene3dSheet(KisMainWindow *mw)
             vp->pushUndo();
             NanquimScene3d::SceneObject &o = vp->objects[vp->selectedIndex];
             o.subParam = targetFl;
-            o.h = qBound(3.2, targetFl * 3.2, 110.0);
+            o.h = qBound(3.0, targetFl * NanquimScene3d::citySpec(o.variant).storey, 110.0);
             vp->update();
             if (*syncInspector) (*syncInspector)();
         });
@@ -350,21 +339,33 @@ void showScene3dSheet(KisMainWindow *mw)
     }
     bldLay->addLayout(bldScaleRow);
 
-    bldLay->addWidget(nqLabel(i18n("Arquitetura / silhueta"), "nqSmall", buildingBox));
     QButtonGroup *bldStyleGroup = new QButtonGroup(buildingBox);
-    QGridLayout *bldStyleGrid = new QGridLayout();
-    bldStyleGrid->setSpacing(5);
-    const QStringList bldStyleLabels = {
-        i18n("Sacada"),   i18n("Vidro"),    i18n("Marquise"), i18n("Brownst."),
-        i18n("Escalado"), i18n("Esquina"),  i18n("Galpão"),   i18n("Curva"),
-        i18n("Cortiço"),  i18n("Casa"),     i18n("Pilastras"), i18n("Garagem")
+    struct StyleChip { const char *label; int id; };
+    auto styleGrid = [&](const QString &title, const QVector<StyleChip> &chips) {
+        bldLay->addWidget(nqLabel(title, "nqSmall", buildingBox));
+        QGridLayout *grid = new QGridLayout();
+        grid->setSpacing(5);
+        for (int i = 0; i < chips.size(); ++i) {
+            QPushButton *sb = nqChip(i18n(chips[i].label), buildingBox, bldStyleGroup, chips[i].id);
+            sb->setStyleSheet(QStringLiteral("min-height: 32px; padding: 0 4px; font-size: 11px;"));
+            grid->addWidget(sb, i / 4, i % 4);
+        }
+        bldLay->addLayout(grid);
     };
-    for (int i = 0; i < bldStyleLabels.size(); ++i) {
-        QPushButton *sb = nqChip(bldStyleLabels[i], buildingBox, bldStyleGroup, i);
-        sb->setStyleSheet(QStringLiteral("min-height: 32px; padding: 0 4px; font-size: 11px;"));
-        bldStyleGrid->addWidget(sb, i / 4, i % 4);
-    }
-    bldLay->addLayout(bldStyleGrid);
+    styleGrid(i18n("Tipo: baixos e médios"), {{"Casa", 9}, {"Lojas", 2}, {"Brownstone", 3}, {"Cortiço", 8},
+                                              {"SoHo", 10}, {"Armazém", 6}, {"Teatro", 15}, {"Garagem", 11}});
+    styleGrid(i18n("Tipo: altos"), {{"Pré-guerra", 12}, {"Pós-guerra", 0}, {"Conjunto", 14}, {"Cunha", 5},
+                                    {"Art Déco", 4}, {"Escritório", 1}, {"Curva", 7}, {"Torre fina", 13}});
+    QPushButton *lookBtn = nqButton(i18n("Sortear detalhes"), buildingBox);
+    lookBtn->setStyleSheet(QStringLiteral("min-height: 34px; font-size: 12px;"));
+    lookBtn->setToolTip(i18n("Troca tijolo, vergas, lojas e telhado. Tamanho e tipo continuam os mesmos."));
+    QObject::connect(lookBtn, &QPushButton::clicked, d, [vp]() {
+        if (vp->selectedIndex < 0 || vp->selectedIndex >= vp->objects.size()) return;
+        vp->pushUndo();
+        vp->objects[vp->selectedIndex].look += 1;
+        vp->update();
+    });
+    bldLay->addWidget(lookBtn);
 
     bldLay->addWidget(nqLabel(i18n("Cobertura / topo"), "nqSmall", buildingBox));
     QButtonGroup *bldRoofGroup = new QButtonGroup(buildingBox);
@@ -526,8 +527,9 @@ void showScene3dSheet(KisMainWindow *mw)
 
     addPresetButtons(i18n("Cenários de Cidade & Metrópole"), "nqItem", {
         {9,  i18n("Avenida NY")},   {10, i18n("Beco NY")},     {11, i18n("Rooftop NY")},
-        {12, i18n("Esquina NY")},   {13, i18n("Voo / Queda")}, {17, i18n("Viaduto")},
-        {16, i18n("Rua Fiação")},   {15, i18n("Metrô")},       {14, i18n("Treino Skyline")}
+        {12, i18n("Esquina NY")},   {18, i18n("Brownstones")}, {19, i18n("SoHo")},
+        {13, i18n("Voo / Queda")},  {17, i18n("Viaduto")},     {16, i18n("Rua Fiação")},
+        {15, i18n("Metrô")},        {14, i18n("Mostruário")}
     });
 
     addPresetButtons(i18n("Cenas cotidianas e treino"), "nqSmall", {
@@ -823,11 +825,11 @@ void showScene3dSheet(KisMainWindow *mw)
         }
 
         if (o.kind == NanquimScene3d::KindBuilding) {
-            const int fl = (o.subParam > 0) ? qBound(1, o.subParam, 35) : qBound(1, qRound(o.h / 3.2), 35);
+            const int fl = (o.subParam > 0) ? qBound(1, o.subParam, 35) : qBound(1, qRound(o.h / NanquimScene3d::citySpec(o.variant).storey), 35);
             QSignalBlocker bf(slFloors), bs(bldStyleGroup), brf(bldRoofGroup);
             slFloors->setValue(fl);
             vlFloors->setText(QStringLiteral("%1 and.").arg(fl));
-            if (QAbstractButton *b = bldStyleGroup->button(qBound(0, o.variant, 11))) b->setChecked(true);
+            if (QAbstractButton *b = bldStyleGroup->button(qBound(0, o.variant, NanquimScene3d::CITY_BUILDING_STYLES - 1))) b->setChecked(true);
             if (QAbstractButton *b = bldRoofGroup->button(qBound(0, o.extraFlag, 5))) b->setChecked(true);
         } else if (o.kind == NanquimScene3d::KindHuman) {
             QSignalBlocker bp(poseGroup), bb(buildGroup), bhy(slHeadYaw), bhp(slHeadPitch), bar(slArmRaise);
@@ -926,7 +928,7 @@ void showScene3dSheet(KisMainWindow *mw)
         o.h = v / 100.0;
         vlH->setText(QStringLiteral("%1 m").arg(o.h, 0, 'f', 1));
         if (o.kind == NanquimScene3d::KindBuilding) {
-            const int fl = qBound(1, qRound(o.h / 3.2), 35);
+            const int fl = qBound(1, qRound(o.h / NanquimScene3d::citySpec(o.variant).storey), 35);
             o.subParam = fl;
             QSignalBlocker bf(slFloors);
             slFloors->setValue(fl);
@@ -959,23 +961,37 @@ void showScene3dSheet(KisMainWindow *mw)
         vp->update();
     });
 
-    // Conexões contextuais de Prédio (1..35 andares, 8 arquiteturas, 6 coberturas)
+    // Conexões contextuais de Prédio (1..35 andares, 16 tipos, 6 coberturas)
     QObject::connect(slFloors, &QSlider::valueChanged, d, [vp, vlFloors, slH, vlH](int fl) {
         if (vp->selectedIndex < 0 || vp->selectedIndex >= vp->objects.size()) return;
         NanquimScene3d::SceneObject &o = vp->objects[vp->selectedIndex];
         o.subParam = fl;
-        o.h = qBound(2.8, fl * 3.2, 110.0);
+        o.h = qBound(2.8, fl * NanquimScene3d::citySpec(o.variant).storey, 110.0);
         vlFloors->setText(QStringLiteral("%1 and.").arg(fl));
         QSignalBlocker bh(slH);
         slH->setValue(qRound(o.h * 100.0));
         vlH->setText(QStringLiteral("%1 m").arg(o.h, 0, 'f', 1));
         vp->update();
     });
-    QObject::connect(bldStyleGroup, &QButtonGroup::idClicked, d, [vp](int id) {
+    QObject::connect(bldStyleGroup, &QButtonGroup::idClicked, d, [vp, syncInspector](int id) {
         if (vp->selectedIndex < 0 || vp->selectedIndex >= vp->objects.size()) return;
         vp->pushUndo();
-        vp->objects[vp->selectedIndex].variant = qBound(0, id, 11);
+        NanquimScene3d::SceneObject &o = vp->objects[vp->selectedIndex];
+        const NanquimScene3d::CitySpec &was = NanquimScene3d::citySpec(o.variant), &now = NanquimScene3d::citySpec(id);
+        // quem ainda está no tamanho de fábrica muda para o do tipo novo; tamanho mexido à mão fica
+        const bool factory = std::abs(o.w - was.w) < 0.05 && std::abs(o.d - was.d) < 0.05;
+        if (o.name == QString::fromUtf8(was.name)) o.name = QString::fromUtf8(now.name);
+        const int floors = o.subParam > 0 ? o.subParam : qRound(o.h / was.storey);
+        o.variant = id;
+        o.subParam = factory ? now.floors : qBound(1, floors, 35);
+        if (factory) {
+            o.w = now.w;
+            o.d = now.d;
+            o.extraFlag = now.roof;
+        }
+        o.h = qBound(3.0, o.subParam * now.storey, 110.0);
         vp->update();
+        if (*syncInspector) (*syncInspector)();
     });
     QObject::connect(bldRoofGroup, &QButtonGroup::idClicked, d, [vp](int id) {
         if (vp->selectedIndex < 0 || vp->selectedIndex >= vp->objects.size()) return;
@@ -1065,7 +1081,7 @@ void showScene3dSheet(KisMainWindow *mw)
         if (vp->selectedIndex < 0 || vp->selectedIndex >= vp->objects.size()) return;
         vp->pushUndo();
         NanquimScene3d::SceneObject copy = vp->objects[vp->selectedIndex];
-        copy.x = qBound(-34.0, copy.x + qMax(0.6, copy.w * 0.65), 34.0);
+        copy.x = qBound(-120.0, copy.x + qMax(0.6, copy.w * (copy.kind == NanquimScene3d::KindBuilding ? 1.0 : 0.65)), 120.0);
         vp->objects.push_back(copy);
         vp->selectedIndex = vp->objects.size() - 1;
         vp->update();
@@ -1080,6 +1096,14 @@ void showScene3dSheet(KisMainWindow *mw)
             ? 8.0 : qMax(1.4, src.d * 1.25);
         for (int k = 1; k <= 3; ++k) {
             NanquimScene3d::SceneObject c = src;
+            if (src.kind == NanquimScene3d::KindBuilding) {
+                // prédios em fila ficam encostados ao longo da rua, cada um com os seus detalhes
+                c.x = src.x + std::cos(rad) * src.w * k;
+                c.z = src.z - std::sin(rad) * src.w * k;
+                c.look = src.look + k;
+                vp->objects.push_back(c);
+                continue;
+            }
             c.x = qBound(-34.0, src.x - std::sin(rad) * step * k, 34.0);
             c.z = qBound(-34.0, src.z - std::cos(rad) * step * k, 34.0);
             vp->objects.push_back(c);

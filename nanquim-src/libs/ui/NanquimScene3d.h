@@ -35,6 +35,9 @@
 #include <functional>
 #include <queue>
 #include "NanquimTheme.h"
+#include "NanquimScene3dGeometry.h"
+#include "NanquimCityBuildings.h"
+#include "NanquimWallPainter.h"
 
 /**
  * Nanquim: Construtor 3D leve de Cenários e Perspectiva para quadrinhos.
@@ -44,601 +47,11 @@
  *  - Modo Câmera em 1ª Pessoa (altura do olho 1,65 m / olhar do personagem) + Corte automático de paredes frontais
  *  - Gizmo 3D direto na tela (mover X/Z, elevar Y, esticar altura/andares do prédio e girar com a S Pen)
  *  - Remoção real de linhas ocultas com hierarquia de silhueta externa para quadrinhos + camadas separadas opcionais
- *  - Prédios configuráveis (até 110 m / 35 andares, 8 arquiteturas/silhuetas 3D e 6 tipos de cobertura + Prédio Variado)
+ *  - Prédios de Nova York (16 tipos até 110 m / 35 andares, 6 coberturas, detalhes sorteados): NanquimCityBuildings.h
  *  - Móveis paramétricos, árvores volumétricas, postes com fiação em catenária, viaduto elevado e kit urbano de NY
  */
 namespace NanquimScene3d
 {
-
-struct Vec3 {
-    double x = 0.0;
-    double y = 0.0;
-    double z = 0.0;
-
-    Vec3() = default;
-    Vec3(double ax, double ay, double az) : x(ax), y(ay), z(az) {}
-
-    Vec3 operator+(const Vec3 &o) const { return {x + o.x, y + o.y, z + o.z}; }
-    Vec3 operator-(const Vec3 &o) const { return {x - o.x, y - o.y, z - o.z}; }
-    Vec3 operator*(double s) const { return {x * s, y * s, z * s}; }
-};
-
-inline double dot3(const Vec3 &a, const Vec3 &b)
-{
-    return a.x * b.x + a.y * b.y + a.z * b.z;
-}
-
-inline Vec3 cross3(const Vec3 &a, const Vec3 &b)
-{
-    return {
-        a.y * b.z - a.z * b.y,
-        a.z * b.x - a.x * b.z,
-        a.x * b.y - a.y * b.x
-    };
-}
-
-inline Vec3 norm3(const Vec3 &v)
-{
-    const double len = std::sqrt(dot3(v, v));
-    if (len < 1e-9) return {0.0, 0.0, 1.0};
-    return {v.x / len, v.y / len, v.z / len};
-}
-
-enum ObjectKind {
-    KindBox = 0,        // Caixa / bloco / calçada
-    KindWallOpen = 1,   // Parede com vão (variant: 0=Porta+Janela, 1=Só porta, 2=Só janela, 3=Vitrine)
-    KindStairs = 2,     // Lance de escada 3D com degraus e corrimão
-    KindCylinder = 3,   // Coluna / poste / cilindro (decágono 3D)
-    KindRoof = 4,       // Telhado de duas águas (prisma triangular)
-    KindHuman = 5,      // Manequim articulado (poses, silhueta, cabeça e braços)
-    KindBuilding = 6,   // Prédio configurável (andares 1..35, 12 arquiteturas 0..11, 6 coberturas 0..5)
-    KindRamp = 7,       // Rampa / declive / telhado 1 água
-    KindArch = 8,       // Arco / portal / ponte
-    KindDome = 9,       // Esfera / cúpula guia de volume e luz
-    KindVehicle = 10,   // Veículo (variant: 0=Carro, 1=Van/Ônibus, 2=Moto, 3=Táxi NY)
-    KindFireEscape = 11,// Escada de incêndio metálica de NY (grades, mãos-francesas e escada retrátil)
-    KindWaterTower = 12,// Caixa d'água de madeira de NY (treliça em X, aros metálicos, cone e escada)
-    KindBillboard = 13, // Outdoor urbano com treliça, passarela e refletores superiores
-    KindStreetLamp = 14,// Poste / Semáforo em balanço estilo Nova York com placas de rua
-    KindCrosswalk = 15, // Asfalto urbano com faixa de pedestres, linhas tracejadas e bueiro de NY
-    KindFurniture = 16, // Móvel paramétrico (variant: 0=Mesa, 1=Cadeira, 2=Cama, 3=Estante, 4=Balcão)
-    KindTree = 17,      // Árvore / vegetação volumétrica (variant: 0=Copa Urbana, 1=Pinheiro, 2=Canteiro)
-    KindPowerPole = 18, // Poste urbano de madeira/concreto com isoladores e fiação automática em catenária
-    KindViaduct = 19    // Viaduto / metrô elevado em aço (pilares, vigas, tabuleiro e trilhos)
-};
-
-struct SceneObject {
-    ObjectKind kind = KindBox;
-    QString name;
-    double x = 0.0;       // centro X no piso (metros)
-    double y = 0.0;       // base Y (metros; 0 = apoiado no chão)
-    double z = 0.0;       // centro Z no piso (metros)
-    double w = 1.0;       // largura (metros)
-    double h = 1.0;       // altura (metros; até 110 m para arranha-céus)
-    double d = 1.0;       // profundidade (metros)
-    double rotY = 0.0;    // rotação horizontal em graus (0..360)
-    double tiltX = 0.0;   // inclinação frontal/traseira em graus (-45..45)
-
-    // Personalização contextual conforme o tipo:
-    int variant = 0;      // WallOpen:  0=Porta+Janela, 1=Só porta, 2=Só janela, 3=Vitrine
-                          // Building:  0=Resid.Sacada, 1=Escrit.Vidro, 2=Loja+Marquise, 3=Brownstone,
-                          //            4=Escalado(Setback), 5=Chanfrado(Esquina), 6=Galpão/Ind., 7=Torre Curva,
-                          //            8=Cortiço NY, 9=Casa/Sobrado, 10=Pilastras Déco, 11=Garagem
-                          // Human:     0=Em pé, 1=Caminhando, 2=Correndo, 3=Sentado, 4=Agachado, 5=Apontando
-                          // Vehicle:   0=Carro, 1=Van/Ônibus, 2=Moto, 3=Táxi NY
-                          // Furniture: 0=Mesa, 1=Cadeira, 2=Cama, 3=Estante, 4=Balcão
-                          // Tree:      0=Copa Urbana, 1=Pinheiro, 2=Canteiro/Arbusto
-    int subParam = 0;     // Building: número de andares (1..35; 0 = automático por h/3.2)
-                          // Human:    silhueta (0=Padrão, 1=Esguio, 2=Robusto)
-                          // Stairs:   degraus fixos (0 = automático)
-    int extraFlag = 0;    // Building: cobertura (0=Laje, 1=Platibanda, 2=+CasaMáq, 3=ArtDéco, 4=2 Águas, 5=+Cx.Água)
-    double headYaw = 0.0;   // Human: giro da cabeça (-60..60°)
-    double headPitch = 0.0; // Human: inclinação da cabeça (-35..35°)
-    double armRaise = 0.0;  // Human: abertura/elevação dos braços (0..140°)
-};
-
-struct Camera {
-    double yawDeg = 34.0;      // giro horizontal
-    double pitchDeg = 16.0;    // inclinação vertical (+ plongée; - contra-plongée)
-    double rollDeg = 0.0;      // inclinação lateral / ângulo holandês (-45..45°)
-    double dist = 7.2;         // distância até o alvo (metros)
-    double focalMm = 28.0;     // lente equiv. 35mm (16=ultra-amplo .. 85=tele)
-    double fisheye = 0.0;      // 0.0 = retilíneo, 1.0 = olho de peixe 5 pontos de fuga
-    bool firstPerson = false;  // true = target representa a posição exata dos olhos do observador
-    Vec3 target = {0.0, 1.2, 0.0};
-
-    void computeBasis(Vec3 &camPos, Vec3 &right, Vec3 &up, Vec3 &fwd) const
-    {
-        const double yaw = qDegreesToRadians(yawDeg);
-        const double pitch = qDegreesToRadians(qBound(-84.0, pitchDeg, 84.0));
-        const double cp = std::cos(pitch);
-        const Vec3 dirOut(std::sin(yaw) * cp, std::sin(pitch), std::cos(yaw) * cp);
-        if (firstPerson) {
-            camPos = target;
-            fwd = norm3(dirOut * -1.0);
-        } else {
-            camPos = target + dirOut * dist;
-            fwd = norm3(target - camPos);
-        }
-        Vec3 worldUp(0.0, 1.0, 0.0);
-        if (std::abs(dot3(fwd, worldUp)) > 0.995) {
-            worldUp = Vec3(-std::sin(yaw), 0.0, -std::cos(yaw));
-        }
-        const Vec3 baseRight = norm3(cross3(fwd, worldUp));
-        const Vec3 baseUp = norm3(cross3(baseRight, fwd));
-        if (std::abs(rollDeg) > 0.01) {
-            const double rr = qDegreesToRadians(qBound(-60.0, rollDeg, 60.0));
-            const double cr = std::cos(rr);
-            const double sr = std::sin(rr);
-            right = norm3(baseRight * cr + baseUp * sr);
-            up = norm3(baseUp * cr - baseRight * sr);
-        } else {
-            right = baseRight;
-            up = baseUp;
-        }
-    }
-
-    // Alterna entre Órbita e 1ª Pessoa preservando exatamente a posição e direção do olhar
-    void setFirstPerson(bool on, double forceEyeHeight = -1.0)
-    {
-        Vec3 cp, r, u, f;
-        computeBasis(cp, r, u, f);
-        if (on) {
-            firstPerson = true;
-            target = cp;
-            if (forceEyeHeight > 0.0) {
-                target.y = forceEyeHeight;
-            }
-        } else if (firstPerson) {
-            firstPerson = false;
-            dist = qBound(2.0, dist, 65.0);
-            target = cp + f * dist;
-        }
-    }
-};
-
-struct ProjectedFrame {
-    Vec3 camPos, right, up, fwd;
-    QRectF viewRect;
-    double pxPerUnit = 300.0;
-    double fisheye = 0.0;
-    static constexpr double NEAR_Z = 0.14;
-
-    Vec3 toCam(const Vec3 &world) const
-    {
-        const Vec3 v = world - camPos;
-        return {dot3(v, right), dot3(v, up), dot3(v, fwd)};
-    }
-
-    QPointF camToScreen(const Vec3 &c) const
-    {
-        const double z = qMax(NEAR_Z, c.z);
-        if (fisheye <= 0.005) {
-            return QPointF(viewRect.center().x() + (c.x / z) * pxPerUnit,
-                           viewRect.center().y() - (c.y / z) * pxPerUnit);
-        }
-        const double rXY = std::hypot(c.x, c.y);
-        if (rXY < 1e-6) {
-            return viewRect.center();
-        }
-        const double theta = std::atan2(rXY, z);
-        const double rRect = qMin(rXY / z, 4.2);
-        const double rFish = theta * 1.12;
-        const double rOut = rRect * (1.0 - fisheye) + rFish * fisheye;
-        const double s = (rOut / rXY) * pxPerUnit;
-        return QPointF(viewRect.center().x() + c.x * s,
-                       viewRect.center().y() - c.y * s);
-    }
-
-    bool clipCamSegment(const Vec3 &w0, const Vec3 &w1, Vec3 &aOut, Vec3 &bOut) const
-    {
-        Vec3 a = toCam(w0);
-        Vec3 b = toCam(w1);
-        if (a.z < NEAR_Z && b.z < NEAR_Z) return false;
-        if (a.z < NEAR_Z) {
-            const double t = (NEAR_Z - a.z) / (b.z - a.z);
-            a = a + (b - a) * t;
-        } else if (b.z < NEAR_Z) {
-            const double t = (NEAR_Z - b.z) / (a.z - b.z);
-            b = b + (a - b) * t;
-        }
-        aOut = a;
-        bOut = b;
-        return true;
-    }
-
-    bool clipSegment(const Vec3 &w0, const Vec3 &w1, QPointF &s0, QPointF &s1) const
-    {
-        Vec3 a, b;
-        if (!clipCamSegment(w0, w1, a, b)) return false;
-        s0 = camToScreen(a);
-        s1 = camToScreen(b);
-        return true;
-    }
-
-    // Desenha segmento 3D reto ou curvo (quando olho de peixe > 0)
-    void drawWorldSegment(QPainter &g, const Vec3 &w0, const Vec3 &w1, int curveSteps = 8) const
-    {
-        Vec3 a, b;
-        if (!clipCamSegment(w0, w1, a, b)) return;
-        if (fisheye <= 0.02) {
-            g.drawLine(camToScreen(a), camToScreen(b));
-            return;
-        }
-        QPainterPath path;
-        path.moveTo(camToScreen(a));
-        for (int i = 1; i <= curveSteps; ++i) {
-            const double t = double(i) / curveSteps;
-            path.lineTo(camToScreen(a + (b - a) * t));
-        }
-        g.drawPath(path);
-    }
-
-    // Recorta polígono convexo contra z = NEAR_Z (subdivide arestas em Olho de Peixe para curvar sólidos)
-    bool clipPolygon(const QVector<Vec3> &worldPoly, QPolygonF &outScreen, double &avgDepth) const
-    {
-        if (worldPoly.size() < 3) return false;
-        QVector<Vec3> camPoly;
-        camPoly.reserve(worldPoly.size() + 2);
-        for (const Vec3 &w : worldPoly) camPoly.push_back(toCam(w));
-
-        QVector<Vec3> clipped;
-        clipped.reserve(camPoly.size() + 2);
-        for (int i = 0; i < camPoly.size(); ++i) {
-            const Vec3 &cur = camPoly[i];
-            const Vec3 &prev = camPoly[(i + camPoly.size() - 1) % camPoly.size()];
-            const bool curIn = cur.z >= NEAR_Z;
-            const bool prevIn = prev.z >= NEAR_Z;
-            if (curIn != prevIn) {
-                const double t = (NEAR_Z - prev.z) / (cur.z - prev.z);
-                clipped.push_back(prev + (cur - prev) * t);
-            }
-            if (curIn) clipped.push_back(cur);
-        }
-        if (clipped.size() < 3) return false;
-
-        outScreen.clear();
-        double sumZ = 0.0;
-        const int subdiv = (fisheye > 0.02) ? 5 : 1;
-        outScreen.reserve(clipped.size() * subdiv);
-        for (int i = 0; i < clipped.size(); ++i) {
-            const Vec3 &p0 = clipped[i];
-            const Vec3 &p1 = clipped[(i + 1) % clipped.size()];
-            sumZ += p0.z;
-            outScreen.push_back(camToScreen(p0));
-            for (int s = 1; s < subdiv; ++s) {
-                const double t = double(s) / subdiv;
-                outScreen.push_back(camToScreen(p0 + (p1 - p0) * t));
-            }
-        }
-        avgDepth = sumZ / clipped.size();
-        return true;
-    }
-
-    // Ponto de fuga de uma direção 3D unitária (funciona tanto retilíneo quanto em Olho de Peixe)
-    bool vanishingPoint(const Vec3 &worldDir, QPointF &outPt) const
-    {
-        const double dx = dot3(worldDir, right);
-        const double dy = dot3(worldDir, up);
-        const double dz = dot3(worldDir, fwd);
-        if (fisheye <= 0.005) {
-            if (std::abs(dz) < 0.035) return false;
-            outPt = QPointF(viewRect.center().x() + (dx / dz) * pxPerUnit,
-                            viewRect.center().y() - (dy / dz) * pxPerUnit);
-            return true;
-        }
-        const double sign = (dz >= 0.0) ? 1.0 : -1.0;
-        const Vec3 d(dx * sign, dy * sign, qMax(0.01, std::abs(dz)));
-        outPt = camToScreen(d * 100.0);
-        return true;
-    }
-
-    // Linha do horizonte retilínea (suporta câmera inclinada / ângulo holandês sem auto-interseção)
-    bool horizonLine(QPointF &pLeft, QPointF &pRight) const
-    {
-        if (std::abs(up.y) < 0.04) return false;
-        const double cx = viewRect.center().x();
-        const double cy = viewRect.center().y();
-        const double nxL = (viewRect.left() - cx) / pxPerUnit;
-        const double nxR = (viewRect.right() - cx) / pxPerUnit;
-        const double nyL = -(fwd.y + right.y * nxL) / up.y;
-        const double nyR = -(fwd.y + right.y * nxR) / up.y;
-        pLeft = QPointF(viewRect.left(), cy - nyL * pxPerUnit);
-        pRight = QPointF(viewRect.right(), cy - nyR * pxPerUnit);
-        return true;
-    }
-};
-
-inline ProjectedFrame makeFrame(const Camera &cam, const QRectF &viewRect)
-{
-    ProjectedFrame pf;
-    cam.computeBasis(pf.camPos, pf.right, pf.up, pf.fwd);
-    pf.viewRect = viewRect;
-    pf.fisheye = qBound(0.0, cam.fisheye, 1.0);
-    const double refSide = qMax(64.0, qMin(viewRect.width(), viewRect.height()));
-    pf.pxPerUnit = refSide * (qBound(14.0, cam.focalMm, 90.0) / 26.0);
-    return pf;
-}
-
-inline Vec3 localToWorld(const SceneObject &obj, double lx, double ly, double lz)
-{
-    if (std::abs(obj.tiltX) > 0.01) {
-        const double tr = qDegreesToRadians(obj.tiltX);
-        const double ct = std::cos(tr);
-        const double st = std::sin(tr);
-        const double ny = ly * ct - lz * st;
-        const double nz = ly * st + lz * ct;
-        ly = ny;
-        lz = nz;
-    }
-    const double rad = qDegreesToRadians(obj.rotY);
-    const double c = std::cos(rad);
-    const double s = std::sin(rad);
-    return {
-        obj.x + lx * c + lz * s,
-        obj.y + ly,
-        obj.z - lx * s + lz * c
-    };
-}
-
-enum FaceTone {
-    ToneNeutral = 0,     // Concreto / alvenaria clara padrão
-    ToneBrickWarm = 1,   // Tijolo / Brownstone clássico de Nova York
-    ToneLimestone = 2,   // Calcário / Art Déco Midtown
-    ToneSteelDark = 3,   // Ferro / aço escuro (escadas de incêndio, postes, rodas, treliças)
-    ToneWoodCedar = 4,   // Madeira de cedro (caixas d'água, móveis, postes)
-    ToneTaxiYellow = 5,  // Amarelo clássico de Táxi de NY / marquise
-    ToneTaxiGlass = 6,   // Vidro / para-brisa azul-ardósia
-    ToneAsphalt = 7,     // Asfalto urbano escuro
-    ToneSidewalk = 8,    // Calçada de cimento com juntas
-    ToneBillboard = 9,   // Painel luminoso / outdoor claro
-    ToneHuman = 10,      // Manequim azul-referência de escala
-    ToneGlassTower = 11, // Torre corporativa moderna em cortina de vidro
-    ToneFoliage = 12     // Copa de árvores e vegetação urbana
-};
-
-struct DetailSeg {
-    Vec3 a, b;
-    bool subtle = false;
-    bool bright = false; // true = faixa clara sobre asfalto na prévia interativa
-};
-
-struct Face3D {
-    QVector<Vec3> verts;
-    Vec3 normal;
-    int objIndex = -1;
-    FaceTone tone = ToneNeutral;
-    QVector<DetailSeg> details;
-};
-
-struct Edge3D {
-    Vec3 a, b;
-    int objIndex = -1;
-    bool subtle = false;
-};
-
-inline int appendBoxGeometry(const SceneObject &obj, int idx,
-                             double cx, double baseY, double cz,
-                             double w, double h, double d,
-                             QVector<Face3D> &faces, QVector<Edge3D> &edges,
-                             FaceTone tone = ToneNeutral)
-{
-    const int firstFace = faces.size();
-    const double hx = w * 0.5;
-    const double hz = d * 0.5;
-    Vec3 p[8] = {
-        localToWorld(obj, cx - hx, baseY,     cz - hz), // 0: trás-esq-baixo
-        localToWorld(obj, cx + hx, baseY,     cz - hz), // 1: trás-dir-baixo
-        localToWorld(obj, cx + hx, baseY + h, cz - hz), // 2: trás-dir-alto
-        localToWorld(obj, cx - hx, baseY + h, cz - hz), // 3: trás-esq-alto
-        localToWorld(obj, cx - hx, baseY,     cz + hz), // 4: frente-esq-baixo
-        localToWorld(obj, cx + hx, baseY,     cz + hz), // 5: frente-dir-baixo
-        localToWorld(obj, cx + hx, baseY + h, cz + hz), // 6: frente-dir-alto
-        localToWorld(obj, cx - hx, baseY + h, cz + hz), // 7: frente-esq-alto
-    };
-
-    const int q[6][4] = {
-        {4, 5, 6, 7}, // +0: frente (+Z)
-        {1, 0, 3, 2}, // +1: trás (-Z)
-        {0, 4, 7, 3}, // +2: esquerda (-X)
-        {5, 1, 2, 6}, // +3: direita (+X)
-        {7, 6, 2, 3}, // +4: topo (+Y)
-        {0, 1, 5, 4}  // +5: base (-Y)
-    };
-    for (int f = 0; f < 6; ++f) {
-        Face3D fc;
-        fc.objIndex = idx;
-        fc.tone = tone;
-        fc.verts = {p[q[f][0]], p[q[f][1]], p[q[f][2]], p[q[f][3]]};
-        fc.normal = norm3(cross3(fc.verts[1] - fc.verts[0], fc.verts[2] - fc.verts[0]));
-        faces.push_back(fc);
-    }
-
-    const int e[12][2] = {
-        {0,1},{1,2},{2,3},{3,0},
-        {4,5},{5,6},{6,7},{7,4},
-        {0,4},{1,5},{2,6},{3,7}
-    };
-    for (int i = 0; i < 12; ++i) {
-        edges.push_back({p[e[i][0]], p[e[i][1]], idx, false});
-    }
-    return firstFace;
-}
-
-// Rotaciona ponto local (rx, ry, rz) em torno de um pivô (px, py, pz) com pitch(X), yaw(Y), roll(Z)
-inline Vec3 rotateAroundPivot(double px, double py, double pz,
-                              double rx, double ry, double rz,
-                              double pitchDeg, double yawDeg, double rollDeg)
-{
-    double x = rx, y = ry, z = rz;
-    if (std::abs(rollDeg) > 0.01) {
-        const double r = qDegreesToRadians(rollDeg);
-        const double c = std::cos(r), s = std::sin(r);
-        const double nx = x * c - y * s;
-        const double ny = x * s + y * c;
-        x = nx; y = ny;
-    }
-    if (std::abs(pitchDeg) > 0.01) {
-        const double r = qDegreesToRadians(pitchDeg);
-        const double c = std::cos(r), s = std::sin(r);
-        const double ny = y * c - z * s;
-        const double nz = y * s + z * c;
-        y = ny; z = nz;
-    }
-    if (std::abs(yawDeg) > 0.01) {
-        const double r = qDegreesToRadians(yawDeg);
-        const double c = std::cos(r), s = std::sin(r);
-        const double nx = x * c + z * s;
-        const double nz = -x * s + z * c;
-        x = nx; z = nz;
-    }
-    return {px + x, py + y, pz + z};
-}
-
-// Adiciona caixa articulada em torno de (px, py, pz); a caixa vai de y0..y1 no espaço do membro
-inline int appendLimbBox(const SceneObject &obj, int idx,
-                         double px, double py, double pz,
-                         double ox, double y0, double y1, double oz,
-                         double w, double d,
-                         double pitchDeg, double yawDeg, double rollDeg,
-                         QVector<Face3D> &faces, QVector<Edge3D> &edges,
-                         FaceTone tone = ToneHuman)
-{
-    const int firstFace = faces.size();
-    const double hx = w * 0.5;
-    const double hz = d * 0.5;
-    const double lx[8] = {ox - hx, ox + hx, ox + hx, ox - hx, ox - hx, ox + hx, ox + hx, ox - hx};
-    const double ly[8] = {y0,      y0,      y1,      y1,      y0,      y0,      y1,      y1};
-    const double lz[8] = {oz - hz, oz - hz, oz - hz, oz - hz, oz + hz, oz + hz, oz + hz, oz + hz};
-
-    Vec3 p[8];
-    for (int i = 0; i < 8; ++i) {
-        const Vec3 lp = rotateAroundPivot(px, py, pz, lx[i], ly[i], lz[i], pitchDeg, yawDeg, rollDeg);
-        p[i] = localToWorld(obj, lp.x, lp.y, lp.z);
-    }
-
-    const int q[6][4] = {
-        {4, 5, 6, 7}, // +0: frente (+Z)
-        {1, 0, 3, 2}, // +1: trás (-Z)
-        {0, 4, 7, 3}, // +2: esquerda (-X)
-        {5, 1, 2, 6}, // +3: direita (+X)
-        {7, 6, 2, 3}, // +4: topo (+Y)
-        {0, 1, 5, 4}  // +5: base (-Y)
-    };
-    for (int f = 0; f < 6; ++f) {
-        Face3D fc;
-        fc.objIndex = idx;
-        fc.tone = tone;
-        fc.verts = {p[q[f][0]], p[q[f][1]], p[q[f][2]], p[q[f][3]]};
-        fc.normal = norm3(cross3(fc.verts[1] - fc.verts[0], fc.verts[2] - fc.verts[0]));
-        faces.push_back(fc);
-    }
-
-    const int e[12][2] = {
-        {0,1},{1,2},{2,3},{3,0},
-        {4,5},{5,6},{6,7},{7,4},
-        {0,4},{1,5},{2,6},{3,7}
-    };
-    for (int i = 0; i < 12; ++i) {
-        edges.push_back({p[e[i][0]], p[e[i][1]], idx, false});
-    }
-    return firstFace;
-}
-
-inline void addDetailLine(const SceneObject &obj, int idx, Face3D &face,
-                          const Vec3 &a, const Vec3 &b, bool subtle,
-                          QVector<Edge3D> &edges, bool bright = false)
-{
-    Q_UNUSED(obj);
-    face.details.push_back({a, b, subtle, bright});
-    edges.push_back({a, b, idx, subtle});
-}
-
-// Nível de detalhe da cidade: 0 = Normal, 1 = Detalhado (molduras de janela, cornijas com
-// mísulas, escadas de incêndio nas fachadas, ar-condicionado, tralha de telhado, letreiros).
-// Vale para a cena inteira e entra na assinatura do cache de geometria.
-inline int &sceneDetailLevel()
-{
-    static int level = 0;
-    return level;
-}
-inline bool sceneDetailed() { return sceneDetailLevel() > 0; }
-
-// Escada de incêndio metálica de NY: plataformas, grades, lances alternados e escada
-// retrátil no primeiro nível. Usada pelo objeto avulso e pelas fachadas dos prédios.
-inline void appendFireEscapeGeometry(const SceneObject &obj, int idx, int levels, double stepH,
-                                     QVector<Face3D> &faces, QVector<Edge3D> &edges)
-{
-    auto addDetIdx = [&](int faceIdx, const Vec3 &a, const Vec3 &b, bool subtle) {
-        if (faceIdx >= 0 && faceIdx < faces.size()) faces[faceIdx].details.push_back({a, b, subtle, false});
-        edges.push_back({a, b, idx, subtle});
-    };
-
-        const double hx = obj.w * 0.5;
-        const double hz = obj.d * 0.5;
-        for (int lv = 0; lv < levels; ++lv) {
-            const double yPlat = lv * stepH + 0.15;
-            const int pf = appendBoxGeometry(obj, idx, 0.0, yPlat, 0.0, obj.w, 0.09, obj.d, faces, edges, ToneSteelDark);
-            const double yTopPlat = yPlat + 0.09;
-            const double yRail = yPlat + 0.96;
-            auto addRail = [&](const Vec3 &a, const Vec3 &b, bool sub) { addDetIdx(pf, a, b, sub); };
-
-            for (double bx : {-hx * 0.88, hx * 0.88}) {
-                addRail(localToWorld(obj, bx, yPlat, hz * 0.85), localToWorld(obj, bx, yPlat - 0.62, -hz), false);
-            }
-            const Vec3 fl0 = localToWorld(obj, -hx, yTopPlat,  hz);
-            const Vec3 fr0 = localToWorld(obj,  hx, yTopPlat,  hz);
-            const Vec3 fl1 = localToWorld(obj, -hx, yRail,     hz);
-            const Vec3 fr1 = localToWorld(obj,  hx, yRail,     hz);
-            const Vec3 bl0 = localToWorld(obj, -hx, yTopPlat, -hz);
-            const Vec3 br0 = localToWorld(obj,  hx, yTopPlat, -hz);
-            const Vec3 bl1 = localToWorld(obj, -hx, yRail,    -hz);
-            const Vec3 br1 = localToWorld(obj,  hx, yRail,    -hz);
-            addRail(fl0, fl1, false); addRail(fr0, fr1, false); addRail(fl1, fr1, false);
-            addRail(localToWorld(obj, -hx, yRail - 0.14, hz), localToWorld(obj, hx, yRail - 0.14, hz), true);
-            addRail(fl1, bl1, false); addRail(fr1, br1, false);
-            addRail(bl0, bl1, true);  addRail(br0, br1, true);
-
-            const int nPickets = qBound(4, qRound(obj.w / 0.34), 10);
-            for (int p = 1; p < nPickets; ++p) {
-                const double px = -hx + (obj.w * p) / nPickets;
-                addRail(localToWorld(obj, px, yTopPlat, hz), localToWorld(obj, px, yRail - 0.14, hz), true);
-            }
-            for (double sz : {-hz * 0.33, hz * 0.33}) {
-                addRail(localToWorld(obj, -hx, yTopPlat, sz), localToWorld(obj, -hx, yRail, sz), true);
-                addRail(localToWorld(obj,  hx, yTopPlat, sz), localToWorld(obj,  hx, yRail, sz), true);
-            }
-
-            if (lv + 1 < levels) {
-                const double xBot = (lv % 2 == 0) ? -hx * 0.68 :  hx * 0.68;
-                const double xTop = (lv % 2 == 0) ?  hx * 0.68 : -hx * 0.68;
-                const double yNext = (lv + 1) * stepH + 0.15;
-                const Vec3 sA = localToWorld(obj, xBot, yTopPlat, hz * 0.50);
-                const Vec3 sB = localToWorld(obj, xTop, yNext,    hz * 0.50);
-                const Vec3 sC = localToWorld(obj, xBot, yTopPlat,-hz * 0.12);
-                const Vec3 sD = localToWorld(obj, xTop, yNext,   -hz * 0.12);
-                addRail(sA, sB, false); addRail(sC, sD, false);
-                const Vec3 hA = localToWorld(obj, xBot, yTopPlat + 0.78, hz * 0.50);
-                const Vec3 hB = localToWorld(obj, xTop, yNext + 0.78,    hz * 0.50);
-                addRail(hA, hB, true);  addRail(sA, hA, true);
-                for (int r = 1; r <= 7; ++r) {
-                    const double t = double(r) / 8.0;
-                    addRail(sA + (sB - sA) * t, sC + (sD - sC) * t, true);
-                }
-            }
-            if (lv == 0) {
-                const double lx0 = hx * 0.52, lx1 = hx * 0.80, lz = hz + 0.06;
-                const double lyBot = -1.15, lyTop = yRail + 0.55;
-                addRail(localToWorld(obj, lx0, lyBot, lz), localToWorld(obj, lx0, lyTop, lz), false);
-                addRail(localToWorld(obj, lx1, lyBot, lz), localToWorld(obj, lx1, lyTop, lz), false);
-                for (int r = 0; r <= 7; ++r) {
-                    const double ry = lyBot + (lyTop - lyBot) * (double(r) / 7.0);
-                    addRail(localToWorld(obj, lx0, ry, lz), localToWorld(obj, lx1, ry, lz), true);
-                }
-            }
-        }
-}
-
 inline void buildObjectGeometry(const SceneObject &obj, int idx,
                                 QVector<Face3D> &faces, QVector<Edge3D> &edges)
 {
@@ -849,687 +262,7 @@ inline void buildObjectGeometry(const SceneObject &obj, int idx,
     }
 
     if (obj.kind == KindBuilding) {
-        // Prédio configurável: 1..35 andares, 12 arquiteturas/silhuetas (0..11) e 6 coberturas (0..5)
-        const int style = qBound(0, obj.variant, 11);
-        const int roofFlag = qBound(0, obj.extraFlag, 5);
-        const bool det = sceneDetailed();
-        const FaceTone wallTone = (style == 1 || style == 7) ? ToneGlassTower
-            : (style == 0 || style == 3 || style == 5 || style == 6 || style == 8) ? ToneBrickWarm
-            : (style == 9 || style == 11) ? ToneNeutral
-            : ToneLimestone;
-
-        auto pushSolidFace = [&](const QVector<Vec3> &v, const Vec3 &insidePt, FaceTone tn) -> int {
-            Face3D fc;
-            fc.objIndex = idx;
-            fc.tone = tn;
-            fc.verts = v;
-            Vec3 n = norm3(cross3(v[1] - v[0], v[2] - v[0]));
-            if (dot3(n, v[0] - insidePt) < 0.0) n = n * -1.0;
-            fc.normal = n;
-            const int out = faces.size();
-            faces.push_back(fc);
-            return out;
-        };
-
-        // Caixa fechada no mundo: base no centro c, eixo u ao longo da fachada, n para fora.
-        // Retorna o índice da face de frente (+n).
-        auto worldBox = [&](const Vec3 &c, const Vec3 &u, const Vec3 &n, double hu, double hn, double h, FaceTone tn) -> int {
-            const Vec3 up(0.0, 1.0, 0.0);
-            Vec3 p[8];
-            for (int k = 0; k < 8; ++k) {
-                const double su = (k & 1) ? hu : -hu;
-                const double sn = (k & 2) ? hn : -hn;
-                const double sy = (k & 4) ? h : 0.0;
-                p[k] = c + u * su + n * sn + up * sy;
-            }
-            const Vec3 in = c + up * (h * 0.5);
-            const int front = pushSolidFace({p[2], p[3], p[7], p[6]}, in, tn); // +n
-            pushSolidFace({p[0], p[1], p[5], p[4]}, in, tn);                    // -n
-            pushSolidFace({p[0], p[2], p[6], p[4]}, in, tn);                    // -u
-            pushSolidFace({p[1], p[3], p[7], p[5]}, in, tn);                    // +u
-            pushSolidFace({p[4], p[5], p[7], p[6]}, in, tn);                    // topo
-            pushSolidFace({p[0], p[1], p[3], p[2]}, in, tn);                    // base
-            const int e[12][2] = {{0,1},{2,3},{4,5},{6,7},{0,2},{1,3},{4,6},{5,7},{0,4},{1,5},{2,6},{3,7}};
-            for (const auto &ed : e) edges.push_back({p[ed[0]], p[ed[1]], idx, false});
-            return front;
-        };
-
-        const int totalFloors = (obj.subParam > 0)
-            ? qBound(1, obj.subParam, 35)
-            : qBound(1, qRound(obj.h / 3.2), 35);
-
-        // Decorador parametrizado para qualquer face retangular plana (suporta pilastras, vitrines, vidros e janelas)
-        auto decoratePlanarFace = [&](int faceIndex, const Vec3 &originCenter, const Vec3 &uAxis, const Vec3 &outNorm,
-                                      double spanW, double yBase, int nFl, double flH, bool allowStorefront, int facadeStyle,
-                                      int sideSeed = 0) {
-            if (nFl <= 0 || spanW < 0.8) return;
-            const bool brickWin = (facadeStyle == 0 || facadeStyle == 3 || facadeStyle == 8 || facadeStyle == 9);
-            // yVal é altura local (como yBase); originCenter já está na altura do mundo de yBase.
-            // (Antes subtraía originCenter.y: com o prédio fora do chão, como o skyline do Rooftop
-            // com base a -10 m, janelas e andares flutuavam 10 m acima do telhado.)
-            auto pt = [&](double u, double yVal) -> Vec3 {
-                return originCenter + uAxis * u + Vec3(0.0, yVal - yBase, 0.0) + outNorm * 0.014;
-            };
-
-            const double margin = qMin(0.32, spanW * 0.06);
-            if (spanW >= 2.8 && facadeStyle != 1) {
-                addDetIdx(faceIndex, pt(-spanW * 0.5 + margin, yBase), pt(-spanW * 0.5 + margin, yBase + nFl * flH), true);
-                addDetIdx(faceIndex, pt( spanW * 0.5 - margin, yBase), pt( spanW * 0.5 - margin, yBase + nFl * flH), true);
-            }
-            for (int f = 1; f < nFl; ++f) {
-                const double fy = yBase + f * flH;
-                addDetIdx(faceIndex, pt(-spanW * 0.5, fy), pt(spanW * 0.5, fy), true);
-            }
-
-            const double innerSpan = qMax(0.6, spanW - 2.0 * margin);
-            const int cols = qBound(1, int(innerSpan / (facadeStyle == 6 ? 2.1 : facadeStyle == 9 ? 1.9 : 1.45)), 9);
-            const double cellW = innerSpan / cols;
-            const bool drawSashes = (nFl <= (det ? 20 : 12));
-
-            // Pilastras Déco: faixas verticais entre as colunas de janela, do chão ao topo
-            if (facadeStyle == 10) {
-                for (int c = 0; c <= cols; ++c) {
-                    const double u = -innerSpan * 0.5 + c * cellW;
-                    addDetIdx(faceIndex, pt(u - 0.11, yBase), pt(u - 0.11, yBase + nFl * flH), false);
-                    addDetIdx(faceIndex, pt(u + 0.11, yBase), pt(u + 0.11, yBase + nFl * flH), false);
-                }
-            }
-
-            for (int f = 0; f < nFl; ++f) {
-                const double fy = yBase + f * flH;
-                if (allowStorefront && (facadeStyle == 2 || facadeStyle == 6 || facadeStyle == 8) && f == 0) {
-                    const double vw = innerSpan * (facadeStyle == 6 ? 0.62 : 0.90);
-                    const double vh = qMin(flH * 0.80, 2.85);
-                    const double vy = yBase + (facadeStyle == 6 ? 0.02 : 0.10);
-                    addDetIdx(faceIndex, pt(-vw * 0.5, vy),      pt( vw * 0.5, vy),      false);
-                    addDetIdx(faceIndex, pt( vw * 0.5, vy),      pt( vw * 0.5, vy + vh), false);
-                    addDetIdx(faceIndex, pt( vw * 0.5, vy + vh), pt(-vw * 0.5, vy + vh), false);
-                    addDetIdx(faceIndex, pt(-vw * 0.5, vy + vh), pt(-vw * 0.5, vy),      false);
-                    if (facadeStyle == 6) {
-                        for (int sl = 1; sl <= 4; ++sl) {
-                            const double sy = vy + (vh * sl) / 5.0;
-                            addDetIdx(faceIndex, pt(-vw * 0.48, sy), pt(vw * 0.48, sy), true);
-                        }
-                    } else {
-                        addDetIdx(faceIndex, pt(-vw * 0.5, vy + vh * 0.82), pt(vw * 0.5, vy + vh * 0.82), true);
-                        const int panes = qBound(2, int(vw / 1.25), 6);
-                        for (int p = 1; p < panes; ++p) {
-                            const double u = -vw * 0.5 + (vw * p) / panes;
-                            addDetIdx(faceIndex, pt(u, vy), pt(u, vy + vh), true);
-                        }
-                    }
-                    continue;
-                }
-
-                if (facadeStyle == 1) {
-                    const double y0 = fy + flH * 0.22;
-                    const double y1 = fy + flH * 0.80;
-                    const double hw = innerSpan * 0.47;
-                    addDetIdx(faceIndex, pt(-hw, y0), pt( hw, y0), false);
-                    addDetIdx(faceIndex, pt(-hw, y1), pt( hw, y1), false);
-                    addDetIdx(faceIndex, pt(-hw, y0), pt(-hw, y1), true);
-                    addDetIdx(faceIndex, pt( hw, y0), pt( hw, y1), true);
-                    for (int c = 1; c < cols; ++c) {
-                        const double u = -hw + (2.0 * hw * c) / cols;
-                        addDetIdx(faceIndex, pt(u, y0), pt(u, y1), true);
-                    }
-                    continue;
-                }
-
-                const double wy0 = fy + flH * (facadeStyle == 6 ? 0.30 : facadeStyle == 10 ? 0.16 : 0.25);
-                const double wy1 = fy + flH * (facadeStyle == 6 ? 0.80 : facadeStyle == 10 ? 0.86 : 0.76);
-                const double ww = cellW * (facadeStyle == 6 ? 0.72 : facadeStyle == 10 ? 0.46 : facadeStyle == 9 ? 0.44 : 0.56);
-                for (int c = 0; c < cols; ++c) {
-                    const double cx = -innerSpan * 0.5 + (c + 0.5) * cellW;
-                    const bool doorHere = allowStorefront && f == 0 && c == cols / 2
-                        && (facadeStyle == 3 || facadeStyle == 9 || (det && facadeStyle == 0));
-                    if (doorHere) {
-                        const double dy0 = yBase + qMin(0.62, flH * 0.22);
-                        const double dy1 = yBase + flH * 0.86;
-                        const double dw = qMin(cellW * 0.70, 1.15);
-                        addDetIdx(faceIndex, pt(cx - dw * 0.5, dy0), pt(cx + dw * 0.5, dy0), false);
-                        addDetIdx(faceIndex, pt(cx + dw * 0.5, dy0), pt(cx + dw * 0.5, dy1), false);
-                        addDetIdx(faceIndex, pt(cx + dw * 0.5, dy1), pt(cx - dw * 0.5, dy1), false);
-                        addDetIdx(faceIndex, pt(cx - dw * 0.5, dy1), pt(cx - dw * 0.5, dy0), false);
-                        if (det) {
-                            // folha da porta, almofadas e bandeira de vidro em cima
-                            const double fan = dy1 - qMin(0.42, (dy1 - dy0) * 0.18);
-                            addDetIdx(faceIndex, pt(cx - dw * 0.5, fan), pt(cx + dw * 0.5, fan), true);
-                            addDetIdx(faceIndex, pt(cx, dy0), pt(cx, fan), true);
-                            const double pa = dy0 + (fan - dy0) * 0.12, pb = dy0 + (fan - dy0) * 0.45;
-                            for (double sx : {-1.0, 1.0}) {
-                                const double x0 = cx + sx * dw * 0.10, x1 = cx + sx * dw * 0.40;
-                                addDetIdx(faceIndex, pt(x0, pa), pt(x1, pa), true);
-                                addDetIdx(faceIndex, pt(x0, pb), pt(x1, pb), true);
-                                addDetIdx(faceIndex, pt(x0, pa), pt(x0, pb), true);
-                                addDetIdx(faceIndex, pt(x1, pa), pt(x1, pb), true);
-                            }
-                            // moldura em volta da porta
-                            addDetIdx(faceIndex, pt(cx - dw * 0.62, dy0), pt(cx - dw * 0.62, dy1 + 0.12), false);
-                            addDetIdx(faceIndex, pt(cx + dw * 0.62, dy0), pt(cx + dw * 0.62, dy1 + 0.12), false);
-                            addDetIdx(faceIndex, pt(cx - dw * 0.70, dy1 + 0.12), pt(cx + dw * 0.70, dy1 + 0.12), false);
-                        }
-                        continue;
-                    }
-                    const Vec3 p0 = pt(cx - ww * 0.5, wy0);
-                    const Vec3 p1 = pt(cx + ww * 0.5, wy0);
-                    const Vec3 p2 = pt(cx + ww * 0.5, wy1);
-                    const Vec3 p3 = pt(cx - ww * 0.5, wy1);
-                    addDetIdx(faceIndex, p0, p1, false);
-                    addDetIdx(faceIndex, p1, p2, false);
-                    addDetIdx(faceIndex, p2, p3, false);
-                    addDetIdx(faceIndex, p3, p0, false);
-                    if (drawSashes) {
-                        addDetIdx(faceIndex, pt(cx - ww * 0.58, wy0 - 0.04), pt(cx + ww * 0.58, wy0 - 0.04), false);
-                        addDetIdx(faceIndex, pt(cx - ww * 0.5, (wy0 + wy1) * 0.5), pt(cx + ww * 0.5, (wy0 + wy1) * 0.5), true);
-                        if (facadeStyle == 3 || facadeStyle == 8) {
-                            // Verga superior clássica de Brownstone / cortiço
-                            addDetIdx(faceIndex, pt(cx - ww * 0.60, wy1 + 0.05), pt(cx + ww * 0.60, wy1 + 0.05), false);
-                        }
-                    }
-                    if (det && drawSashes) {
-                        // Moldura interna, peitoril com espessura e verga com altura
-                        const double in = qMin(0.07, ww * 0.08);
-                        addDetIdx(faceIndex, pt(cx - ww * 0.5 + in, wy0 + in), pt(cx + ww * 0.5 - in, wy0 + in), true);
-                        addDetIdx(faceIndex, pt(cx - ww * 0.5 + in, wy1 - in), pt(cx + ww * 0.5 - in, wy1 - in), true);
-                        addDetIdx(faceIndex, pt(cx - ww * 0.5 + in, wy0 + in), pt(cx - ww * 0.5 + in, wy1 - in), true);
-                        addDetIdx(faceIndex, pt(cx + ww * 0.5 - in, wy0 + in), pt(cx + ww * 0.5 - in, wy1 - in), true);
-                        addDetIdx(faceIndex, pt(cx, (wy0 + wy1) * 0.5), pt(cx, wy1 - in), true);
-                        addDetIdx(faceIndex, pt(cx - ww * 0.58, wy0 - 0.13), pt(cx + ww * 0.58, wy0 - 0.13), false);
-                        addDetIdx(faceIndex, pt(cx - ww * 0.58, wy0 - 0.13), pt(cx - ww * 0.58, wy0 - 0.04), false);
-                        addDetIdx(faceIndex, pt(cx + ww * 0.58, wy0 - 0.13), pt(cx + ww * 0.58, wy0 - 0.04), false);
-                        if (brickWin || facadeStyle == 10) {
-                            const double hy = wy1 + 0.05, hy2 = wy1 + 0.20;
-                            addDetIdx(faceIndex, pt(cx - ww * 0.60, hy2), pt(cx + ww * 0.60, hy2), false);
-                            addDetIdx(faceIndex, pt(cx - ww * 0.60, hy), pt(cx - ww * 0.60, hy2), false);
-                            addDetIdx(faceIndex, pt(cx + ww * 0.60, hy), pt(cx + ww * 0.60, hy2), false);
-                            if (facadeStyle != 10) {
-                                // pedra-chave no meio da verga
-                                addDetIdx(faceIndex, pt(cx - 0.08, hy), pt(cx - 0.11, hy2 + 0.05), false);
-                                addDetIdx(faceIndex, pt(cx + 0.08, hy), pt(cx + 0.11, hy2 + 0.05), false);
-                            }
-                        }
-                        if (facadeStyle == 9) {
-                            // venezianas dos dois lados da janela da casa
-                            for (double sx : {-1.0, 1.0}) {
-                                const double x0 = cx + sx * ww * 0.56, x1 = cx + sx * ww * 0.98;
-                                addDetIdx(faceIndex, pt(x0, wy0), pt(x0, wy1), false);
-                                addDetIdx(faceIndex, pt(x1, wy0), pt(x1, wy1), false);
-                                addDetIdx(faceIndex, pt(x0, wy1), pt(x1, wy1), false);
-                                addDetIdx(faceIndex, pt(x0, wy0), pt(x1, wy0), false);
-                                for (int sl = 1; sl < 7; ++sl) {
-                                    const double sy = wy0 + (wy1 - wy0) * sl / 7.0;
-                                    addDetIdx(faceIndex, pt(x0, sy), pt(x1, sy), true);
-                                }
-                            }
-                        }
-                        // Ar-condicionado de janela em algumas janelas (sempre as mesmas)
-                        const quint32 hsh = quint32(f * 73856093u) ^ quint32(c * 19349663u) ^ quint32((sideSeed + 7) * 83492791u);
-                        if ((facadeStyle == 0 || facadeStyle == 3 || facadeStyle == 8) && f >= 1 && nFl <= 14
-                            && ww >= 0.55 && (hsh % 6u) == 0u) {
-                            const Vec3 base = originCenter + uAxis * cx + Vec3(0.0, wy0 + 0.01 - yBase, 0.0) + outNorm * 0.20;
-                            const double hu = qMin(0.33, ww * 0.42);
-                            const int ac = worldBox(base, uAxis, outNorm, hu, 0.20, 0.36, ToneNeutral);
-                            const Vec3 fo = outNorm * 0.205;
-                            for (int gl = 1; gl <= 3; ++gl) {
-                                const double gy = wy0 + 0.01 + 0.36 * gl / 4.0 - yBase;
-                                addDetIdx(ac, originCenter + uAxis * (cx - hu * 0.8) + Vec3(0.0, gy, 0.0) + outNorm * 0.20 + fo,
-                                              originCenter + uAxis * (cx + hu * 0.8) + Vec3(0.0, gy, 0.0) + outNorm * 0.20 + fo, true);
-                            }
-                        }
-                    }
-                }
-            }
-        };
-
-        auto decorateBoxTier = [&](int boxFace, double bxW, double bxD, double yBase, int nFl, double flH, bool allowGround, int fStyle) {
-            const Vec3 uX = norm3(localToWorld(obj, 1.0, 0.0, 0.0) - localToWorld(obj, 0.0, 0.0, 0.0));
-            const Vec3 uZ = norm3(localToWorld(obj, 0.0, 0.0, 1.0) - localToWorld(obj, 0.0, 0.0, 0.0));
-            decoratePlanarFace(boxFace + 0, localToWorld(obj, 0.0, yBase,  bxD * 0.5), uX,      uZ,       bxW, yBase, nFl, flH, allowGround, fStyle, idx * 4 + 0);
-            decoratePlanarFace(boxFace + 1, localToWorld(obj, 0.0, yBase, -bxD * 0.5), uX * -1, uZ * -1,  bxW, yBase, nFl, flH, allowGround, fStyle, idx * 4 + 1);
-            decoratePlanarFace(boxFace + 2, localToWorld(obj, -bxW * 0.5, yBase, 0.0), uZ,      uX * -1,  bxD, yBase, nFl, flH, allowGround, fStyle, idx * 4 + 2);
-            decoratePlanarFace(boxFace + 3, localToWorld(obj,  bxW * 0.5, yBase, 0.0), uZ * -1, uX,       bxD, yBase, nFl, flH, allowGround, fStyle, idx * 4 + 3);
-        };
-
-        // Cobertura parametrizada aplicável ao topo (topW × topD na altura topBaseY)
-        auto buildRoofTopping = [&](double topW, double topD, double topBaseY) {
-            if (roofFlag == 1 || roofFlag == 2 || roofFlag == 5) {
-                appendBoxGeometry(obj, idx, 0.0, topBaseY - 0.04, 0.0, topW + 0.24, 0.24, topD + 0.24, faces, edges, ToneLimestone);
-                const double ph = 0.48;
-                const double pt = qMin(0.22, qMin(topW, topD) * 0.12);
-                const double py = topBaseY + 0.20;
-                appendBoxGeometry(obj, idx, 0.0, py,  topD * 0.5 - pt * 0.5, topW, ph, pt, faces, edges, wallTone);
-                appendBoxGeometry(obj, idx, 0.0, py, -topD * 0.5 + pt * 0.5, topW, ph, pt, faces, edges, wallTone);
-                appendBoxGeometry(obj, idx, -topW * 0.5 + pt * 0.5, py, 0.0, pt, ph, qMax(0.1, topD - 2.0 * pt), faces, edges, wallTone);
-                appendBoxGeometry(obj, idx,  topW * 0.5 - pt * 0.5, py, 0.0, pt, ph, qMax(0.1, topD - 2.0 * pt), faces, edges, wallTone);
-                if (roofFlag == 2) {
-                    const double rw = qBound(0.9, topW * 0.36, 3.0);
-                    const double rd = qBound(0.9, topD * 0.36, 3.0);
-                    const double rh = qBound(1.5, obj.h * 0.14, 2.6);
-                    appendBoxGeometry(obj, idx, -topW * 0.15, py, -topD * 0.15, rw, rh, rd, faces, edges, ToneNeutral);
-                    appendBoxGeometry(obj, idx,  topW * 0.20, py,  topD * 0.16, rw * 0.55, rh * 0.52, rd * 0.55, faces, edges, ToneSteelDark);
-                } else if (roofFlag == 5) {
-                    // Caixa d'água clássica de madeira de NY em cima do prédio
-                    const double tw = qBound(1.4, qMin(topW, topD) * 0.38, 2.7);
-                    const double legH = 1.45;
-                    const double tankH = 1.95;
-                    const double ox = -topW * 0.14, oz = -topD * 0.12;
-                    const double lr = tw * 0.34;
-                    for (double sx : {-1.0, 1.0}) {
-                        for (double sz : {-1.0, 1.0}) {
-                            appendBoxGeometry(obj, idx, ox + sx * lr, py, oz + sz * lr, 0.14, legH, 0.14, faces, edges, ToneSteelDark);
-                        }
-                    }
-                    constexpr int SEG = 8;
-                    const Vec3 inTank = localToWorld(obj, ox, py + legH + tankH * 0.5, oz);
-                    {
-                        QVector<Vec3> tankBase;
-                        for (int s = 0; s < SEG; ++s) {
-                            const double a = (2.0 * M_PI * s) / SEG;
-                            tankBase.push_back(localToWorld(obj, ox + std::cos(a) * tw * 0.5, py + legH, oz + std::sin(a) * tw * 0.5));
-                        }
-                        pushSolidFace(tankBase, inTank, ToneWoodCedar);
-                    }
-                    const Vec3 apex = localToWorld(obj, ox, py + legH + tankH + 0.85, oz);
-                    for (int s = 0; s < SEG; ++s) {
-                        const double a0 = (2.0 * M_PI * s) / SEG;
-                        const double a1 = (2.0 * M_PI * ((s + 1) % SEG)) / SEG;
-                        const double rT = tw * 0.5;
-                        const Vec3 b0 = localToWorld(obj, ox + std::cos(a0) * rT, py + legH, oz + std::sin(a0) * rT);
-                        const Vec3 b1 = localToWorld(obj, ox + std::cos(a1) * rT, py + legH, oz + std::sin(a1) * rT);
-                        const Vec3 t1 = localToWorld(obj, ox + std::cos(a1) * rT, py + legH + tankH, oz + std::sin(a1) * rT);
-                        const Vec3 t0 = localToWorld(obj, ox + std::cos(a0) * rT, py + legH + tankH, oz + std::sin(a0) * rT);
-                        pushSolidFace({b0, b1, t1, t0}, inTank, ToneWoodCedar);
-                        pushSolidFace({t0, t1, apex}, inTank, ToneSteelDark);
-                        edges.push_back({b0, b1, idx, false});
-                        edges.push_back({t0, t1, idx, false});
-                        edges.push_back({b0, t0, idx, s % 2 == 1});
-                        edges.push_back({t0, apex, idx, s % 2 == 1});
-                    }
-                }
-            } else if (roofFlag == 3) {
-                // Coroa recuada Art Déco + mastro/pináculo
-                appendBoxGeometry(obj, idx, 0.0, topBaseY, 0.0, topW + 0.26, 0.26, topD + 0.26, faces, edges, ToneLimestone);
-                const double cw = topW * 0.68, cd = topD * 0.68;
-                const double ch = qBound(1.6, obj.h * 0.14, 4.2);
-                const int fCr = appendBoxGeometry(obj, idx, 0.0, topBaseY + 0.26, 0.0, cw, ch, cd, faces, edges, wallTone);
-                decorateBoxTier(fCr, cw, cd, topBaseY + 0.26, qMax(1, qRound(ch / 2.8)), ch / qMax(1, qRound(ch / 2.8)), false, (style == 1 || style == 7) ? 1 : 0);
-                const double t2 = topBaseY + 0.26 + ch;
-                appendBoxGeometry(obj, idx, 0.0, t2, 0.0, cw * 0.50, 1.5, cd * 0.50, faces, edges, ToneLimestone);
-                appendBoxGeometry(obj, idx, 0.0, t2 + 1.5, 0.0, 0.18, qBound(2.2, obj.h * 0.16, 5.4), 0.18, faces, edges, ToneSteelDark);
-            } else if (roofFlag == 4) {
-                // Telhado de 2 águas com beiral sobre o prédio
-                const double hx = topW * 0.5 + 0.22;
-                const double hz = topD * 0.5 + 0.22;
-                const double rh = qBound(1.2, qMin(topW, topD) * 0.34, 3.6);
-                const Vec3 b0 = localToWorld(obj, -hx, topBaseY, -hz);
-                const Vec3 b1 = localToWorld(obj,  hx, topBaseY, -hz);
-                const Vec3 b2 = localToWorld(obj,  hx, topBaseY,  hz);
-                const Vec3 b3 = localToWorld(obj, -hx, topBaseY,  hz);
-                const Vec3 r0 = localToWorld(obj, 0.0, topBaseY + rh, -hz);
-                const Vec3 r1 = localToWorld(obj, 0.0, topBaseY + rh,  hz);
-                const Vec3 inside = localToWorld(obj, 0.0, topBaseY + rh * 0.3, 0.0);
-                pushSolidFace({b0, b1, r0}, inside, wallTone);
-                pushSolidFace({b2, b3, r1}, inside, wallTone);
-                pushSolidFace({b3, b0, r0, r1}, inside, ToneBrickWarm);
-                pushSolidFace({b1, b2, r1, r0}, inside, ToneBrickWarm);
-                pushSolidFace({b0, b1, b2, b3}, inside, ToneLimestone);
-                edges.push_back({b0, b1, idx, false}); edges.push_back({b1, b2, idx, false});
-                edges.push_back({b2, b3, idx, false}); edges.push_back({b3, b0, idx, false});
-                edges.push_back({r0, r1, idx, false});
-                edges.push_back({b0, r0, idx, false}); edges.push_back({b1, r0, idx, false});
-                edges.push_back({b3, r1, idx, false}); edges.push_back({b2, r1, idx, false});
-            }
-        };
-
-        // --- ESTILO 7: TORRE CURVA / CILÍNDRICA MODERNA (12 faces) ---
-        if (style == 7) {
-            constexpr int SEG = 12;
-            const double rx = obj.w * 0.5;
-            const double rz = obj.d * 0.5;
-            const double flH = obj.h / totalFloors;
-            const Vec3 inside = localToWorld(obj, 0.0, obj.h * 0.5, 0.0);
-            QVector<Vec3> bot(SEG), top(SEG);
-            for (int i = 0; i < SEG; ++i) {
-                const double a = (2.0 * M_PI * i) / SEG;
-                bot[i] = localToWorld(obj, std::cos(a) * rx, 0.0,   std::sin(a) * rz);
-                top[i] = localToWorld(obj, std::cos(a) * rx, obj.h, std::sin(a) * rz);
-            }
-            for (int i = 0; i < SEG; ++i) {
-                const int j = (i + 1) % SEG;
-                const int fi = pushSolidFace({bot[j], bot[i], top[i], top[j]}, inside, ToneGlassTower);
-                edges.push_back({bot[i], bot[j], idx, false});
-                edges.push_back({top[i], top[j], idx, false});
-                edges.push_back({bot[i], top[i], idx, true});
-                const double a0 = (2.0 * M_PI * i) / SEG;
-                const double a1 = (2.0 * M_PI * j) / SEG;
-                for (int f = 1; f < totalFloors; ++f) {
-                    const double fy = f * flH;
-                    const Vec3 p0 = localToWorld(obj, std::cos(a0) * (rx + 0.014), fy, std::sin(a0) * (rz + 0.014));
-                    const Vec3 p1 = localToWorld(obj, std::cos(a1) * (rx + 0.014), fy, std::sin(a1) * (rz + 0.014));
-                    addDetIdx(fi, p0, p1, f % 2 != 0);
-                }
-            }
-            pushSolidFace(top, inside, ToneLimestone);
-            QVector<Vec3> botRev = bot;
-            std::reverse(botRev.begin(), botRev.end());
-            pushSolidFace(botRev, inside, ToneLimestone);
-            if (roofFlag == 3 || roofFlag == 2 || roofFlag == 5) {
-                buildRoofTopping(obj.w * 0.76, obj.d * 0.76, obj.h);
-            }
-            return;
-        }
-
-        // --- ESTILO 5: ESQUINA CHANFRADA / FLATIRON (prisma pentagonal com fachada a 45°) ---
-        if (style == 5) {
-            const double hx = obj.w * 0.5;
-            const double hz = obj.d * 0.5;
-            const double chX = qMin(obj.w * 0.42, qMin(obj.w, obj.d) * 0.45);
-            const double chZ = qMin(obj.d * 0.42, qMin(obj.w, obj.d) * 0.45);
-            // 5 vértices da planta no sentido anti-horário visto de frente:
-            // 0: (-hx, +hz), 1: (+hx - chX, +hz), 2: (+hx, +hz - chZ) [chanfro!], 3: (+hx, -hz), 4: (-hx, -hz)
-            const double px[5] = {-hx, hx - chX, hx,        hx,  -hx};
-            const double pz[5] = { hz, hz,       hz - chZ, -hz,  -hz};
-            QVector<Vec3> bot(5), top(5), capB(5), capT(5);
-            for (int i = 0; i < 5; ++i) {
-                bot[i]  = localToWorld(obj, px[i], 0.0,   pz[i]);
-                top[i]  = localToWorld(obj, px[i], obj.h, pz[i]);
-                capB[i] = localToWorld(obj, px[i] * 1.04, obj.h,        pz[i] * 1.04);
-                capT[i] = localToWorld(obj, px[i] * 1.04, obj.h + 0.28, pz[i] * 1.04);
-            }
-            const Vec3 inside = localToWorld(obj, -hx * 0.15, obj.h * 0.5, -hz * 0.15);
-            const double flH = obj.h / totalFloors;
-            for (int i = 0; i < 5; ++i) {
-                const int j = (i + 1) % 5;
-                const int fi = pushSolidFace({bot[i], bot[j], top[j], top[i]}, inside, wallTone);
-                edges.push_back({bot[i], bot[j], idx, false});
-                edges.push_back({top[i], top[j], idx, false});
-                edges.push_back({bot[i], top[i], idx, false});
-
-                const double span = std::hypot(px[j] - px[i], pz[j] - pz[i]);
-                const Vec3 midW = localToWorld(obj, (px[i] + px[j]) * 0.5, 0.0, (pz[i] + pz[j]) * 0.5);
-                const Vec3 uAx = norm3(bot[j] - bot[i]);
-                const Vec3 fNorm = faces[fi].normal;
-                decoratePlanarFace(fi, midW, uAx, fNorm, span, 0.0, totalFloors, flH, (i <= 2), 2);
-
-                // Cornija superior acompanhando o chanfro
-                pushSolidFace({capB[i], capB[j], capT[j], capT[i]}, localToWorld(obj, -hx * 0.15, obj.h + 0.14, -hz * 0.15), ToneLimestone);
-                // Face de baixo do beiral da cornija (vista em contra-plongée)
-                pushSolidFace({top[i], top[j], capB[j], capB[i]}, localToWorld(obj, -hx * 0.15, obj.h + 0.14, -hz * 0.15), ToneLimestone);
-                edges.push_back({capT[i], capT[j], idx, false});
-            }
-            pushSolidFace(capT, inside, ToneLimestone);
-            pushSolidFace(bot, inside, ToneLimestone);
-            if (roofFlag == 2 || roofFlag == 3 || roofFlag == 5) {
-                buildRoofTopping(obj.w * 0.62, obj.d * 0.62, obj.h + 0.28);
-            }
-            return;
-        }
-
-        // --- ESTILO 4: ARRANHA-CÉU ESCALADO (SETBACK 3 NÍVEIS ESTILO EMPIRE / MANHATTAN) ---
-        if (style == 4 && totalFloors >= 4) {
-            const int fl1 = qMax(2, qRound(totalFloors * 0.42));
-            const int fl2 = qMax(1, qRound(totalFloors * 0.34));
-            const int fl3 = qMax(1, totalFloors - fl1 - fl2);
-            const double flH = obj.h / (fl1 + fl2 + fl3);
-            const double h1 = fl1 * flH;
-            const double h2 = fl2 * flH;
-            const double h3 = obj.h - h1 - h2;
-
-            const int f1 = appendBoxGeometry(obj, idx, 0.0, 0.0, 0.0, obj.w, h1, obj.d, faces, edges, ToneLimestone);
-            decorateBoxTier(f1, obj.w, obj.d, 0.0, fl1, flH, true, 2);
-            appendBoxGeometry(obj, idx, 0.0, h1 - 0.10, 0.0, obj.w + 0.22, 0.20, obj.d + 0.22, faces, edges, ToneLimestone);
-
-            const double w2 = obj.w * 0.76, d2 = obj.d * 0.76;
-            const int f2 = appendBoxGeometry(obj, idx, 0.0, h1, 0.0, w2, h2, d2, faces, edges, ToneLimestone);
-            decorateBoxTier(f2, w2, d2, h1, fl2, flH, false, 0);
-            appendBoxGeometry(obj, idx, 0.0, h1 + h2 - 0.10, 0.0, w2 + 0.20, 0.20, d2 + 0.20, faces, edges, ToneLimestone);
-
-            const double w3 = obj.w * 0.54, d3 = obj.d * 0.54;
-            const int f3 = appendBoxGeometry(obj, idx, 0.0, h1 + h2, 0.0, w3, h3, d3, faces, edges, ToneLimestone);
-            decorateBoxTier(f3, w3, d3, h1 + h2, fl3, flH, false, 1);
-
-            buildRoofTopping(w3, d3, obj.h);
-            return;
-        }
-
-        // --- ESTILO 11: GARAGEM / ESTACIONAMENTO (andares abertos, lajes, pilares e muretas) ---
-        if (style == 11) {
-            const double flH = obj.h / totalFloors;
-            const double slab = qMin(0.28, flH * 0.10);
-            const double wallT = 0.18;
-            const double parH = qMin(1.05, flH * 0.36);
-            const int colsX = qBound(2, qRound(obj.w / 5.5) + 1, 6);
-            const int colsZ = qBound(2, qRound(obj.d / 5.5) + 1, 6);
-            appendBoxGeometry(obj, idx, 0.0, 0.0, 0.0, obj.w, 0.10, obj.d, faces, edges, ToneSidewalk);
-            for (int f = 1; f <= totalFloors; ++f) {
-                const double top = f * flH;
-                // pilares do andar de baixo (só os de borda quando o prédio é alto)
-                for (int ix = 0; ix < colsX; ++ix) {
-                    for (int iz = 0; iz < colsZ; ++iz) {
-                        const bool edge = (ix == 0 || iz == 0 || ix == colsX - 1 || iz == colsZ - 1);
-                        if (!edge && totalFloors > 8) continue;
-                        const double cx = -obj.w * 0.5 + 0.25 + (obj.w - 0.5) * ix / (colsX - 1);
-                        const double cz = -obj.d * 0.5 + 0.25 + (obj.d - 0.5) * iz / (colsZ - 1);
-                        const double y0 = (f == 1) ? 0.10 : (f - 1) * flH + parH;
-                        const double hC = top - slab - y0;
-                        if (hC > 0.05) appendBoxGeometry(obj, idx, cx, y0, cz, 0.40, hC, 0.40, faces, edges, ToneNeutral);
-                    }
-                }
-                const int sf = appendBoxGeometry(obj, idx, 0.0, top - slab, 0.0, obj.w, slab, obj.d, faces, edges, ToneNeutral);
-                Q_UNUSED(sf);
-                // muretas em volta do piso (com uma faixa no meio)
-                const int m0 = appendBoxGeometry(obj, idx, 0.0, top,  obj.d * 0.5 - wallT * 0.5, obj.w, parH, wallT, faces, edges, wallTone);
-                appendBoxGeometry(obj, idx, 0.0, top, -obj.d * 0.5 + wallT * 0.5, obj.w, parH, wallT, faces, edges, wallTone);
-                appendBoxGeometry(obj, idx, -obj.w * 0.5 + wallT * 0.5, top, 0.0, wallT, parH, obj.d - 2.0 * wallT, faces, edges, wallTone);
-                appendBoxGeometry(obj, idx,  obj.w * 0.5 - wallT * 0.5, top, 0.0, wallT, parH, obj.d - 2.0 * wallT, faces, edges, wallTone);
-                if (det) {
-                    const double my = top + parH * 0.5;
-                    const double fz = obj.d * 0.5 + 0.014;
-                    addDetIdx(m0, localToWorld(obj, -obj.w * 0.5, my, fz), localToWorld(obj, obj.w * 0.5, my, fz), true);
-                    for (int ix = 0; ix < colsX; ++ix) {
-                        const double cx = -obj.w * 0.5 + 0.25 + (obj.w - 0.5) * ix / (colsX - 1);
-                        addDetIdx(m0, localToWorld(obj, cx, top, fz), localToWorld(obj, cx, top + parH, fz), true);
-                    }
-                }
-            }
-            if (det) {
-                // postes de luz no terraço e a guarita da escada
-                for (double sx : {-0.32, 0.32}) {
-                    appendBoxGeometry(obj, idx, obj.w * sx, obj.h, 0.0, 0.12, 3.2, 0.12, faces, edges, ToneSteelDark);
-                    appendBoxGeometry(obj, idx, obj.w * sx, obj.h + 3.2, 0.0, 0.70, 0.12, 0.26, faces, edges, ToneSteelDark);
-                }
-                const int st = appendBoxGeometry(obj, idx, obj.w * 0.5 - 1.6, obj.h, -obj.d * 0.5 + 1.5, 2.6, 2.5, 2.4, faces, edges, ToneNeutral);
-                const double dz = -obj.d * 0.5 + 1.5 + 1.2 + 0.014;
-                const double dx = obj.w * 0.5 - 1.6;
-                addDetIdx(st, localToWorld(obj, dx - 0.45, obj.h, dz), localToWorld(obj, dx - 0.45, obj.h + 2.05, dz), false);
-                addDetIdx(st, localToWorld(obj, dx + 0.45, obj.h, dz), localToWorld(obj, dx + 0.45, obj.h + 2.05, dz), false);
-                addDetIdx(st, localToWorld(obj, dx - 0.45, obj.h + 2.05, dz), localToWorld(obj, dx + 0.45, obj.h + 2.05, dz), false);
-            }
-            return;
-        }
-
-        // --- ESTILOS 0, 1, 2, 3, 6, 8, 9 e 10 (Base retangular com volumes 3D arquitetônicos específicos) ---
-        const double flH = obj.h / totalFloors;
-        const int baseFace = appendBoxGeometry(obj, idx, 0.0, 0.0, 0.0, obj.w, obj.h, obj.d, faces, edges, wallTone);
-        decorateBoxTier(baseFace, obj.w, obj.d, 0.0, totalFloors, flH, true, style);
-        const bool flatRoof = (roofFlag == 0 || roofFlag == 1 || roofFlag == 2 || roofFlag == 5);
-
-        // Cornija com mísulas no topo (sempre no cortiço; no Detalhado também nos de alvenaria)
-        if (flatRoof && (style == 8 || (det && (style == 0 || style == 2 || style == 3 || style == 10)))) {
-            const double cH = 0.34;
-            const double cY = obj.h - cH - 0.04;
-            const int cf = appendBoxGeometry(obj, idx, 0.0, cY, 0.0, obj.w + 0.40, cH, obj.d + 0.40, faces, edges, ToneLimestone);
-            Q_UNUSED(cf);
-            // friso logo abaixo
-            appendBoxGeometry(obj, idx, 0.0, cY - 0.55, 0.0, obj.w + 0.10, 0.14, obj.d + 0.10, faces, edges, ToneLimestone);
-            if (det) {
-                const int nb = qBound(3, int(obj.w / 0.85), 14);
-                for (int b = 0; b < nb; ++b) {
-                    const double bx = -obj.w * 0.5 + 0.30 + (obj.w - 0.60) * b / (nb - 1);
-                    appendBoxGeometry(obj, idx, bx, cY - 0.40, obj.d * 0.5 + 0.10, 0.13, 0.40, 0.20, faces, edges, ToneLimestone);
-                }
-            }
-        }
-        // Faixa (cinta) de pedra acima do térreo
-        if (totalFloors >= 2 && (style == 8 || style == 10 || (det && style == 0))) {
-            appendBoxGeometry(obj, idx, 0.0, flH - 0.10, 0.0, obj.w + 0.14, 0.20, obj.d + 0.14, faces, edges, ToneLimestone);
-        }
-
-        // Escada de incêndio presa na fachada (cortiço sempre; no Detalhado também nos residenciais)
-        if (totalFloors >= 3 && (style == 8 || (det && (style == 0 || style == 3)))) {
-            const int levels = qMin(totalFloors - 1, 12);
-            SceneObject fe;
-            fe.kind = KindFireEscape;
-            fe.d = 1.15;
-            double lx = 0.0, lz = 0.0, rot = 0.0;
-            if (style == 0) {
-                fe.w = qBound(2.2, obj.d * 0.50, 4.0);
-                lx = obj.w * 0.5 + fe.d * 0.5;
-                rot = 90.0;
-            } else if (style == 3) {
-                fe.w = qBound(1.8, obj.w * 0.36, 3.0);
-                lx = -obj.w * 0.5 + fe.w * 0.5 + 0.35;
-                lz = obj.d * 0.5 + fe.d * 0.5;
-            } else {
-                fe.w = qBound(2.4, obj.w * 0.55, 4.6);
-                lz = obj.d * 0.5 + fe.d * 0.5;
-            }
-            const Vec3 wp = localToWorld(obj, lx, flH - 0.08, lz);
-            fe.x = wp.x;
-            fe.y = wp.y;
-            fe.z = wp.z;
-            fe.rotY = obj.rotY + rot;
-            fe.h = levels * flH;
-            appendFireEscapeGeometry(fe, idx, levels, flH, faces, edges);
-        }
-
-        // Letreiro do cortiço sobre as lojas; letreiro vertical na loja (Detalhado)
-        if (style == 8) {
-            appendBoxGeometry(obj, idx, 0.0, flH * 0.80, obj.d * 0.5 + 0.07, obj.w * 0.90, 0.50, 0.14, faces, edges, ToneBillboard);
-        }
-        if (det && style == 2 && totalFloors >= 3) {
-            const double sh = qMin(3.4, (totalFloors - 1) * flH * 0.7);
-            appendBoxGeometry(obj, idx, obj.w * 0.5 - 0.45, flH + 0.6, obj.d * 0.5 + 0.55, 0.14, sh, 0.90, faces, edges, ToneBillboard);
-            appendBoxGeometry(obj, idx, obj.w * 0.5 - 0.45, flH + 0.6 + sh * 0.3, obj.d * 0.5 + 0.06, 0.08, 0.08, 0.12, faces, edges, ToneSteelDark);
-        }
-
-        // Casa: varandinha coberta na porta (e chaminé no Detalhado)
-        if (style == 9) {
-            const double py = qMin(flH * 0.82, 2.6);
-            appendBoxGeometry(obj, idx, 0.0, py, obj.d * 0.5 + 0.55, 2.0, 0.12, 1.10, faces, edges, ToneLimestone);
-            for (double sx : {-0.88, 0.88}) {
-                appendBoxGeometry(obj, idx, sx, 0.12, obj.d * 0.5 + 1.0, 0.12, py - 0.12, 0.12, faces, edges, ToneNeutral);
-            }
-            appendBoxGeometry(obj, idx, 0.0, 0.0, obj.d * 0.5 + 0.55, 2.0, 0.12, 1.10, faces, edges, ToneSidewalk);
-            if (det && roofFlag == 4) {
-                const double rh = qBound(1.2, qMin(obj.w, obj.d) * 0.34, 3.6);
-                appendBoxGeometry(obj, idx, obj.w * 0.28, obj.h, -obj.d * 0.18, 0.60, rh + 0.7, 0.60, faces, edges, ToneBrickWarm);
-            }
-        }
-
-        // Tralha de telhado: guarita da escada, condensadoras e respiros (Detalhado)
-        if (det && flatRoof && style != 6 && obj.w >= 3.4 && obj.d >= 3.4) {
-            const double ry = (roofFlag == 0) ? obj.h : obj.h + 0.20;
-            if (roofFlag != 2) {
-                const double bw = qMin(2.2, obj.w * 0.32), bd = qMin(2.0, obj.d * 0.30);
-                const double bx = obj.w * 0.5 - bw * 0.5 - 0.45, bz = -obj.d * 0.5 + bd * 0.5 + 0.45;
-                const int bh = appendBoxGeometry(obj, idx, bx, ry, bz, bw, 2.3, bd, faces, edges, ToneNeutral);
-                const double fz = bz + bd * 0.5 + 0.014;
-                addDetIdx(bh, localToWorld(obj, bx - 0.40, ry, fz), localToWorld(obj, bx - 0.40, ry + 1.95, fz), false);
-                addDetIdx(bh, localToWorld(obj, bx + 0.40, ry, fz), localToWorld(obj, bx + 0.40, ry + 1.95, fz), false);
-                addDetIdx(bh, localToWorld(obj, bx - 0.40, ry + 1.95, fz), localToWorld(obj, bx + 0.40, ry + 1.95, fz), false);
-            }
-            const double aw = qMin(1.0, obj.w * 0.16);
-            const int nAc = (obj.w >= 6.0) ? 2 : 1;
-            for (int a = 0; a < nAc; ++a) {
-                const double ax = -obj.w * 0.5 + 0.6 + aw * 0.5 + a * (aw + 0.35);
-                const double az = obj.d * 0.5 - 0.95;
-                const int ac = appendBoxGeometry(obj, idx, ax, ry, az, aw, 0.85, 0.80, faces, edges, ToneNeutral);
-                const double ty = ry + 0.85 + 0.014;
-                const double rr = aw * 0.32;
-                // grade do ventilador em cima
-                for (int k = 0; k < 6; ++k) {
-                    const double a0 = 2.0 * M_PI * k / 6.0, a1 = 2.0 * M_PI * (k + 1) / 6.0;
-                    addDetIdx(ac + 4, localToWorld(obj, ax + std::cos(a0) * rr, ty, az + std::sin(a0) * rr),
-                                      localToWorld(obj, ax + std::cos(a1) * rr, ty, az + std::sin(a1) * rr), false);
-                }
-                addDetIdx(ac + 4, localToWorld(obj, ax - rr, ty, az), localToWorld(obj, ax + rr, ty, az), true);
-                addDetIdx(ac + 4, localToWorld(obj, ax, ty, az - rr), localToWorld(obj, ax, ty, az + rr), true);
-            }
-            const double vents[3][2] = {{0.30, 0.12}, {0.05, -0.34}, {-0.30, -0.05}};
-            for (const auto &v : vents) {
-                appendBoxGeometry(obj, idx, obj.w * v[0], ry, obj.d * v[1], 0.16, 0.95, 0.16, faces, edges, ToneSteelDark);
-                appendBoxGeometry(obj, idx, obj.w * v[0], ry + 0.95, obj.d * v[1], 0.30, 0.10, 0.30, faces, edges, ToneSteelDark);
-            }
-            if (style == 1 || style == 10) {
-                appendBoxGeometry(obj, idx, -obj.w * 0.20, ry, obj.d * 0.20, 0.10, qBound(3.0, obj.h * 0.12, 7.0), 0.10, faces, edges, ToneSteelDark);
-            }
-        }
-
-        if (style == 0 && totalFloors >= 2 && obj.w >= 2.8) {
-            // Estilo 0 (Residencial c/ Sacadas): varandas projetadas em relevo 3D na fachada frontal (+Z)
-            const int balCols = (obj.w >= 7.2) ? 2 : 1;
-            const double bw = qBound(1.4, obj.w * (balCols == 2 ? 0.32 : 0.48), 2.8);
-            const double bd = 0.58;
-            const int step = (totalFloors > 14) ? 2 : 1;
-            for (int f = 1; f < totalFloors; f += step) {
-                const double by = f * flH;
-                for (int bc = 0; bc < balCols; ++bc) {
-                    const double bx = (balCols == 1) ? 0.0 : (bc == 0 ? -obj.w * 0.24 : obj.w * 0.24);
-                    // Laje da sacada + guarda-corpo frontal
-                    appendBoxGeometry(obj, idx, bx, by - 0.08, obj.d * 0.5 + bd * 0.5, bw, 0.12, bd, faces, edges, ToneLimestone);
-                    appendBoxGeometry(obj, idx, bx, by + 0.04, obj.d * 0.5 + bd - 0.04, bw, qMin(0.88, flH * 0.30), 0.07, faces, edges, ToneSteelDark);
-                }
-            }
-        } else if (style == 2) {
-            // Estilo 2 (Loja + Marquise): marquise/toldo 3D saliente sobre a calçada + cornija comercial
-            const double canopyY = qMin(obj.h * 0.85, flH - 0.08);
-            const double canopyD = 0.92;
-            appendBoxGeometry(obj, idx, 0.0, canopyY, obj.d * 0.5 + canopyD * 0.5, obj.w * 0.94, 0.22, canopyD, faces, edges, ToneTaxiYellow);
-            if (totalFloors >= 2) {
-                appendBoxGeometry(obj, idx, 0.0, flH - 0.10, 0.0, obj.w + 0.18, 0.16, obj.d + 0.18, faces, edges, ToneLimestone);
-            }
-        } else if (style == 3) {
-            // Estilo 3 (Brownstone NY): escadaria frontal (stoop) + patamar de entrada + cornijas de pedra
-            const double stoopW = qBound(1.1, obj.w * 0.28, 1.9);
-            const double stoopH = qMin(0.62, flH * 0.22);
-            for (int st = 0; st < 3; ++st) {
-                const double sh = stoopH * (3 - st) / 3.0;
-                const double sd = 0.34;
-                appendBoxGeometry(obj, idx, 0.0, 0.0, obj.d * 0.5 + 0.18 + st * sd, stoopW, sh, sd, faces, edges, ToneLimestone);
-            }
-            for (int f = 1; f < totalFloors; f += 2) {
-                appendBoxGeometry(obj, idx, 0.0, f * flH - 0.07, 0.0, obj.w + 0.16, 0.14, obj.d + 0.16, faces, edges, ToneLimestone);
-            }
-        } else if (style == 6) {
-            // Estilo 6 (Galpão / Industrial): sheds dente-de-serra (sawtooth skylights) no telhado!
-            const int sheds = qBound(2, qRound(obj.d / 3.2), 5);
-            const double segD = (obj.d * 0.92) / sheds;
-            const double shH = qBound(0.85, segD * 0.42, 1.85);
-            const double hx = obj.w * 0.46;
-            for (int s = 0; s < sheds; ++s) {
-                const double z0 = -obj.d * 0.46 + s * segD;
-                const double z1 = z0 + segD;
-                const Vec3 b0 = localToWorld(obj, -hx, obj.h, z0);
-                const Vec3 b1 = localToWorld(obj,  hx, obj.h, z0);
-                const Vec3 b2 = localToWorld(obj,  hx, obj.h, z1);
-                const Vec3 b3 = localToWorld(obj, -hx, obj.h, z1);
-                const Vec3 t2 = localToWorld(obj,  hx, obj.h + shH, z1);
-                const Vec3 t3 = localToWorld(obj, -hx, obj.h + shH, z1);
-                const Vec3 inS = localToWorld(obj, 0.0, obj.h + shH * 0.3, (z0 + z1) * 0.5);
-                pushSolidFace({b3, b2, t2, t3}, inS, ToneGlassTower); // claraboia vertical envidraçada
-                pushSolidFace({b0, b1, t2, t3}, inS, ToneSteelDark);  // água inclinada metálica
-                pushSolidFace({b0, b3, t3}, inS, wallTone);
-                pushSolidFace({b1, b2, t2}, inS, wallTone);
-                edges.push_back({t3, t2, idx, false});
-                edges.push_back({b0, t3, idx, false}); edges.push_back({b1, t2, idx, false});
-                edges.push_back({b3, t3, idx, false}); edges.push_back({b2, t2, idx, false});
-            }
-            return;
-        }
-
-        buildRoofTopping(obj.w, obj.d, obj.h);
+        buildCityBuilding(obj, idx, faces, edges);
         return;
     }
 
@@ -2352,6 +1085,7 @@ struct SceneGeometryCache {
             mix(static_cast<quint64>(o.variant));
             mix(static_cast<quint64>(o.subParam));
             mix(static_cast<quint64>(o.extraFlag));
+            mix(static_cast<quint64>(o.look));
             mixD(o.headYaw); mixD(o.headPitch); mixD(o.armRaise);
         }
         return h;
@@ -2671,8 +1405,13 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
             for (const Face3D &fc : allFaces) {
                 if (fc.objIndex < 0 || fc.objIndex >= objects.size() || hiddenWall[fc.objIndex]) continue;
                 const SceneObject &so = objects[fc.objIndex];
-                if (isGroundSlabObj(fc.objIndex) || so.y < -0.5) continue;
+                if (fc.linesOnly || isGroundSlabObj(fc.objIndex) || so.y < -0.5) continue;
                 if (dot3(fc.normal, sunDir) <= 0.0) continue;
+                if (so.kind == KindBuilding && fc.verts.size() >= 3) {
+                    // peças miúdas do prédio caem dentro da sombra dele e só pesam no contorno
+                    const Vec3 a = cross3(fc.verts[2] - fc.verts[0], fc.verts.last() - fc.verts[1]);
+                    if (dot3(a, a) < 4.0) continue; // menos de 1 m²
+                }
 
                 const double planeY = (so.y > 0.04 && so.y <= 0.28) ? so.y + 0.003 : 0.003;
                 projVerts.clear();
@@ -2706,6 +1445,7 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
             bool tiled = false;     // pedaço de uma face grande subdividida só para a ordenação
             quint8 border = 0x0F;   // arestas do pedaço que pertencem ao contorno da face original
             Vec3 tv[4];             // cantos do pedaço (3D)
+            double u0 = 0.0, u1 = 1e9, v0 = 0.0, v1 = 1e9; // parede: trecho deste pedaço, em metros
         };
         QVector<DrawFace> drawFaces;
         drawFaces.reserve(allFaces.size());
@@ -2715,7 +1455,7 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
             const Face3D &fc = allFaces[fi];
             if (fc.objIndex >= 0 && fc.objIndex < hiddenWall.size() && hiddenWall[fc.objIndex]) continue;
             const Vec3 toCamVec = pf.camPos - fc.verts[0];
-            if (dot3(fc.normal, toCamVec) <= 0.0) continue;
+            if (!fc.linesOnly && dot3(fc.normal, toCamVec) <= 0.0) continue;
             QPolygonF sp;
             double avgZ = 0.0;
             if (!pf.clipPolygon(fc.verts, sp, avgZ)) continue;
@@ -2741,7 +1481,7 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
             // em pedaços: pela profundidade média da face inteira elas passavam à frente de objetos mais
             // próximos. O tamanho do pedaço cresce com a distância, então faces longe quase não se dividem.
             int nu = 1, nv = 1;
-            if (fc.verts.size() == 4) {
+            if (fc.verts.size() == 4 && !fc.linesOnly) {
                 double z[4];
                 double zMin = 1e18;
                 for (int k = 0; k < 4; ++k) {
@@ -2763,11 +1503,33 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
                 const Vec3 dc = q3 + (q2 - q3) * u;
                 return ab + (dc - ab) * v;
             };
+            // Nas paredes com janelas, o corte vai para a divisa de vão ou de andar mais próxima
+            auto snapped = [&](int parts, const QVector<float> &cuts, double length) {
+                QVector<double> at{0.0};
+                for (int k = 1; k < parts; ++k) {
+                    double pos = double(k) / parts;
+                    if (fc.wall && !(fc.openings.isEmpty() && fc.reliefs.isEmpty())) {
+                        double best = -1.0;
+                        for (float c : cuts) {
+                            const double q = c / qMax(0.01, length);
+                            if (q > 0.01 && q < 0.99 && (best < 0.0 || std::abs(q - pos) < std::abs(best - pos))) best = q;
+                        }
+                        if (best < 0.0) continue;
+                        pos = best;
+                    }
+                    if (pos > at.last() + 0.005) at.push_back(pos);
+                }
+                at.push_back(1.0);
+                return at;
+            };
+            const QVector<double> cutU = snapped(nu, fc.cutsU, fc.ww), cutV = snapped(nv, fc.cutsV, fc.wh);
+            nu = cutU.size() - 1;
+            nv = cutV.size() - 1;
             QVector<Vec3> tile(4);
             for (int iu = 0; iu < nu; ++iu) {
                 for (int iv = 0; iv < nv; ++iv) {
-                    const double u0 = double(iu) / nu, u1 = double(iu + 1) / nu;
-                    const double v0 = double(iv) / nv, v1 = double(iv + 1) / nv;
+                    const double u0 = cutU[iu], u1 = cutU[iu + 1];
+                    const double v0 = cutV[iv], v1 = cutV[iv + 1];
                     tile[0] = bilerp(u0, v0);
                     tile[1] = bilerp(u1, v0);
                     tile[2] = bilerp(u1, v1);
@@ -2776,6 +1538,8 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
                     if (!pf.clipPolygon(tile, part.screenPoly, part.depth)) continue;
                     if (!cullRect.intersects(part.screenPoly.boundingRect())) continue;
                     part.tiled = true;
+                    part.u0 = u0 * fc.ww; part.u1 = u1 * fc.ww;
+                    part.v0 = v0 * fc.wh; part.v1 = v1 * fc.wh;
                     part.border = quint8((iv == 0 ? 0x1 : 0) | (iu == nu - 1 ? 0x2 : 0)
                                        | (iv == nv - 1 ? 0x4 : 0) | (iu == 0 ? 0x8 : 0));
                     for (int k = 0; k < 4; ++k) part.tv[k] = tile[k];
@@ -2804,8 +1568,20 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
                 QVector<QRectF> box(n);
                 QVector<int> byLeft(n);
                 for (int k = 0; k < n; ++k) {
-                    box[k] = drawFaces[t2Begin + k].screenPoly.boundingRect();
+                    const DrawFace &df = drawFaces[t2Begin + k];
+                    box[k] = df.screenPoly.boundingRect();
                     byLeft[k] = k;
+                    // cornijas e colunas são pintadas com a parede e passam do contorno dela
+                    const Face3D &wf = allFaces[df.faceIndex];
+                    if (wf.bulge > 0.05) {
+                        const Vec3 out = wf.normal * wf.bulge;
+                        for (int q = 0; q < 4; ++q) {
+                            const Vec3 c = pf.toCam((df.tiled ? df.tv[q] : wf.verts[q]) + out);
+                            if (c.z < ProjectedFrame::NEAR_Z) continue;
+                            const QPointF s = pf.camToScreen(c);
+                            box[k] |= QRectF(s - QPointF(0.5, 0.5), QSizeF(1.0, 1.0));
+                        }
+                    }
                 }
                 std::sort(byLeft.begin(), byLeft.end(), [&](int a, int b) { return box[a].left() < box[b].left(); });
                 auto vertsOf = [&](const DrawFace &df, Vec3 *out) -> int {
@@ -2850,7 +1626,22 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
                         if (ov.width() <= 0.5 || ov.height() <= 0.5) continue;
                         const DrawFace &fi = drawFaces[t2Begin + i];
                         const DrawFace &fj = drawFaces[t2Begin + j];
-                        if (fi.faceIndex == fj.faceIndex) continue;
+                        if (fi.faceIndex == fj.faceIndex) {
+                            // Pedaços da mesma parede só se tapam pelos relevos: o mais longe do pé da
+                            // câmera na parede vem antes (primeiro por andar, depois por vão)
+                            const Face3D &wf = allFaces[fi.faceIndex];
+                            if (wf.bulge < 0.01) continue;
+                            const Vec3 eye = pf.camPos - wf.wo;
+                            const double eu = dot3(eye, wf.wu), ev = dot3(eye, wf.wv);
+                            bool iFar;
+                            if (fi.v0 >= fj.v1 - 1e-6) iFar = ev < fi.v0;
+                            else if (fj.v0 >= fi.v1 - 1e-6) iFar = ev >= fj.v0;
+                            else if (fi.u0 >= fj.u1 - 1e-6) iFar = eu < fi.u0;
+                            else iFar = eu >= fj.u0;
+                            after[iFar ? i : j].push_back(iFar ? j : i);
+                            indeg[iFar ? j : i]++;
+                            continue;
+                        }
                         const int sji = planeSide(fi, fj); // j em relação ao plano de i
                         const int sij = planeSide(fj, fi); // i em relação ao plano de j
                         bool iFirst = (sji == 1 || sij == -1);
@@ -2925,6 +1716,18 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
             case ToneHuman:      return QColor(c(182 + sh * 46), c(208 + sh * 36), c(238 + sh * 15));
             case ToneGlassTower: return QColor(c(142 + sh * 56), c(174 + sh * 52), c(204 + sh * 42));
             case ToneFoliage:    return QColor(c(112 + sh * 52), c(154 + sh * 54), c(108 + sh * 42));
+            case ToneBrickRed:   return QColor(c(146 + sh * 52), c( 92 + sh * 38), c( 78 + sh * 32));
+            case ToneBrownstone: return QColor(c(116 + sh * 46), c( 84 + sh * 38), c( 68 + sh * 32));
+            case ToneBrickWhite: return QColor(c(200 + sh * 48), c(200 + sh * 46), c(194 + sh * 46));
+            case ToneBrickTan:   return QColor(c(178 + sh * 48), c(160 + sh * 46), c(130 + sh * 42));
+            case ToneIronCream:  return QColor(c(196 + sh * 50), c(188 + sh * 48), c(166 + sh * 46));
+            case ToneWindow:     return QColor(c( 58 + sh * 44), c( 74 + sh * 50), c( 92 + sh * 54));
+            case ToneDoor:       return QColor(c( 86 + sh * 34), c( 52 + sh * 26), c( 44 + sh * 22));
+            case ToneAwningGreen:return QColor(c( 38 + sh * 38), c( 84 + sh * 48), c( 66 + sh * 38));
+            case ToneAwningRed:  return QColor(c(142 + sh * 58), c( 44 + sh * 26), c( 42 + sh * 24));
+            case ToneCopper:     return QColor(c( 92 + sh * 44), c(138 + sh * 50), c(122 + sh * 46));
+            case ToneTar:        return QColor(c(104 + sh * 40), c(102 + sh * 40), c(100 + sh * 40));
+            case ToneCurtain:    return QColor(c(206 + sh * 38), c(198 + sh * 38), c(178 + sh * 38));
             case ToneNeutral:
             default:             return QColor(c(192 + sh * 50), c(189 + sh * 48), c(183 + sh * 46));
             }
@@ -2967,6 +1770,11 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
             batchBright.reserve(16);
             const bool rectilinear = (pf.fisheye <= 0.02);
             const double subtleCutDepth = fastDrag ? 16.0 : 44.0;
+            // Com a câmera girando, traço de 1 px: o Qt desenha direto, sem montar o contorno de cada linha
+            auto softPen = [fastDrag](const QColor &c, double width) {
+                return fastDrag ? QPen(c, 1, Qt::SolidLine, Qt::FlatCap, Qt::MiterJoin)
+                                : QPen(c, width, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+            };
             for (const DrawFace &df : drawFaces) {
                 if (!shadowsDrawn && df.tier == 2) {
                     emitCastShadows();
@@ -2986,7 +1794,9 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
                 const bool tileNoAA = df.tiled && !fastDrag;
                 if (tileNoAA) g.setRenderHint(QPainter::Antialiasing, false);
 
-                if (opt.draftStamp) {
+                if (srcFace.linesOnly) {
+                    // grade, corrimão, antena: nada a preencher
+                } else if (opt.draftStamp) {
                     g.setCompositionMode(QPainter::CompositionMode_Source);
                     g.setPen(Qt::NoPen);
                     const bool wantFaceShade = drawShadowsPass && (opt.draftShading || activePass == PassShadowsOnly) && df.shade < 0.54;
@@ -3012,7 +1822,39 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
                 }
                 if (tileNoAA) g.setRenderHint(QPainter::Antialiasing, true);
 
-                if (!drawLinesPass) continue;
+                // Janelas, vergas e o mais que fica preso na parede, depois dos traços dela
+                auto paintAttached = [&]() {
+                    if (!srcFace.wall || (srcFace.openings.isEmpty() && srcFace.reliefs.isEmpty())) return;
+                    WallStyle ws;
+                    ws.lines = drawLinesPass;
+                    ws.stamp = opt.draftStamp;
+                    ws.fast = fastDrag;
+                    ws.shade = drawShadowsPass && (opt.draftShading || activePass == PassShadowsOnly);
+                    ws.unit = opt.draftStamp ? strokeScale / weightMul : 1.0;
+                    ws.stroke = depthW * strokeScale;
+                    ws.detail = (fastDrag ? 0.28 : 1.0) * (sceneDetailed() ? 1.35 : 0.85);
+                    ws.main = tintSel ? selCol : blueMain;
+                    ws.sub = tintSel ? selCol : blueSub;
+                    if (!tintSel && fogT > 0.05) {
+                        ws.main.setAlpha(qRound(ws.main.alpha() * (1.0 - fogT * 0.46)));
+                        ws.sub.setAlpha(qRound(ws.sub.alpha() * (1.0 - fogT * 0.46)));
+                    }
+                    ws.shadeColor = draftShade;
+                    ws.glassLine = NanquimTheme::mixColor(QColor(0xc4, 0xd2, 0xe0), skyHaze, fogT);
+                    ws.glassLine.setAlpha(150);
+                    ws.sun = sunDir;
+                    ws.color = [&](FaceTone tn, double sh) {
+                        QColor c = materialColor(tn, sh);
+                        if (fogT > 0.01) c = NanquimTheme::mixColor(c, skyHaze, fogT);
+                        if (tintSel) c = NanquimTheme::mixColor(c, selCol, 0.28);
+                        return c;
+                    };
+                    WallPainter(g, pf, ws, srcFace).paint(df.u0, df.u1, df.v0, df.v1);
+                };
+                if (!drawLinesPass) {
+                    paintAttached();
+                    continue;
+                }
 
                 // Contorno principal com peso encorpado estilo arte-final de HQ
                 QColor edgeC = isSel ? selCol : blueMain;
@@ -3020,9 +1862,11 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
                     edgeC.setAlpha(qRound(edgeC.alpha() * (1.0 - fogT * 0.40)));
                 }
                 const double penW = (isSel ? 2.45 : 1.85 * depthW) * strokeScale;
-                g.setPen(QPen(edgeC, penW, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+                g.setPen(softPen(edgeC, penW));
                 g.setBrush(Qt::NoBrush);
-                if (!df.tiled) {
+                if (srcFace.linesOnly) {
+                    // sem contorno: só os traços da grade
+                } else if (!df.tiled) {
                     g.drawPolygon(df.screenPoly);
                 } else {
                     // Só as arestas do pedaço que ficam no contorno da face original (sem grade interna)
@@ -3100,13 +1944,13 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
                         if (!batchMain.isEmpty()) {
                             QColor dc = tintSel ? selCol : blueMain;
                             if (!tintSel && fogT > 0.05) dc.setAlpha(qRound(dc.alpha() * (1.0 - fogT * 0.46)));
-                            g.setPen(QPen(dc, 1.25 * depthW * strokeScale, Qt::SolidLine, Qt::RoundCap));
+                            g.setPen(softPen(dc, 1.25 * depthW * strokeScale));
                             g.drawLines(batchMain.constData(), batchMain.size());
                         }
                         if (!batchSubtle.isEmpty()) {
                             QColor dc = tintSel ? selCol : blueSub;
                             if (!tintSel && fogT > 0.05) dc.setAlpha(qRound(dc.alpha() * (1.0 - fogT * 0.46)));
-                            g.setPen(QPen(dc, 0.85 * depthW * strokeScale, Qt::SolidLine, Qt::RoundCap));
+                            g.setPen(softPen(dc, 0.85 * depthW * strokeScale));
                             g.drawLines(batchSubtle.constData(), batchSubtle.size());
                         }
                         if (!batchBright.isEmpty()) {
@@ -3126,11 +1970,12 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
                                 if (fogT > 0.05) dc.setAlpha(qRound(dc.alpha() * (1.0 - fogT * 0.46)));
                             }
                             const double dw = (ds.subtle ? 0.85 : 1.25) * depthW * strokeScale;
-                            g.setPen(QPen(dc, dw, Qt::SolidLine, Qt::RoundCap));
+                            g.setPen(softPen(dc, dw));
                             pf.drawWorldSegment(g, ds.a, ds.b, fastDrag ? 3 : 6);
                         }
                     }
                 }
+                paintAttached();
             }
             if (!shadowsDrawn) {
                 emitCastShadows();
@@ -3240,62 +2085,137 @@ inline SceneObject makeObj(ObjectKind kind, const QString &name,
     return o;
 }
 
-// Gera as 14 cenas prontas: 0..8 cenas clássicas/cotidianas + 9..13 cenários detalhados de Nova York
+// Medidas com que cada tipo de prédio entra na cena (as mais comuns na cidade)
+struct CitySpec {
+    const char *name;
+    double w, d;
+    int floors, roof;
+    double storey; // altura de um andar
+};
+inline const CitySpec &citySpec(int style)
+{
+    static const CitySpec specs[CITY_BUILDING_STYLES] = {
+        {"Pós-guerra",       18.0, 16.0, 14, 2, 2.95},
+        {"Escritório",       24.0, 20.0, 24, 2, 3.70},
+        {"Lojas",            14.0, 14.0,  3, 1, 3.90},
+        {"Brownstones",      17.4, 13.0,  4, 1, 3.50},
+        {"Torre Art Déco",   24.0, 22.0, 28, 3, 3.60},
+        {"Prédio em cunha",  14.0, 26.0, 14, 1, 3.70},
+        {"Armazém",          20.0, 18.0,  6, 5, 3.90},
+        {"Torre curva",      20.0, 18.0, 24, 2, 3.70},
+        {"Cortiço",           7.6, 18.0,  6, 5, 3.10},
+        {"Casa",              8.0, 11.0,  2, 4, 3.20},
+        {"Ferro fundido",    12.8, 20.0,  6, 5, 4.20},
+        {"Garagem",          18.0, 24.0,  5, 0, 3.10},
+        {"Pré-guerra",       20.0, 18.0, 13, 5, 3.20},
+        {"Torre fina",       12.0, 12.0, 32, 2, 3.40},
+        {"Conjunto",         22.0, 22.0, 14, 5, 2.80},
+        {"Teatro",           17.0, 26.0,  5, 1, 3.20},
+    };
+    return specs[qBound(0, style, CITY_BUILDING_STYLES - 1)];
+}
+
+inline SceneObject city(int style, double x, double z, double rotY, int floors, int roof, int look, double w, double d, double y = 0.18)
+{
+    const CitySpec &c = citySpec(style);
+    SceneObject o = makeObj(KindBuilding, QString::fromUtf8(c.name), x, y, z, w, qBound(3.0, floors * c.storey, 110.0), d, rotY, style, floors, roof);
+    o.look = look;
+    return o;
+}
+
+// Quarteirão: prédios de tipos e alturas diferentes, encostados e alinhados na calçada (fachadas para +Z)
+inline QVector<SceneObject> cityBlock(double x, double z, int seed)
+{
+    static const int mixes[4][6] = {
+        {8, 10, 8, 12, 2, 8},   // Lower East Side
+        {3, 12, 3, 0, 8, 2},    // Upper West Side
+        {2, 4, 15, 1, 12, 13},  // Midtown
+        {10, 6, 10, 8, 11, 6},  // SoHo e DUMBO
+    };
+    const int *mix = mixes[qAbs(seed) % 4];
+    QVector<SceneObject> out;
+    double total = 0.0;
+    for (int i = 0; i < 6; ++i) total += citySpec(mix[i]).w;
+    double u = x - total * 0.5;
+    for (int part = 0; part < 1 + int(total / 40.0); ++part) {
+        const double len = total / (1 + int(total / 40.0));
+        out.push_back(makeObj(KindBox, QStringLiteral("Calçada"), u + len * (part + 0.5), 0.0, z + 2.0, len, 0.18, 4.5));
+    }
+    for (int i = 0; i < 6; ++i) {
+        const CitySpec &c = citySpec(mix[i]);
+        const int look = seed * 7 + i * 3 + 1;
+        const int floors = qBound(1, c.floors + (look * 5) % 3 - 1, 35);
+        out.push_back(city(mix[i], u + c.w * 0.5, z - c.d * 0.5, 0.0, floors, i % 2 ? c.roof : (c.floors < 9 ? 5 : c.roof), look, c.w, c.d));
+        u += c.w;
+    }
+    return out;
+}
+
+// Gera as cenas prontas: 0..8 cotidianas, 9..13 e 18..19 cenários de Nova York, 14 o mostruário de prédios,
+// 15..17 metrô, rua com fiação e viaduto
 inline void loadPreset(int presetId, QVector<SceneObject> &objs, Camera &cam)
 {
     objs.clear();
     cam.rollDeg = 0.0;
     cam.fisheye = 0.0;
 
+    // side: -1 = lado esquerdo da rua, 1 = direito. Fachadas alinhadas em x = ±edge, viradas para a rua,
+    // uma encostada na outra a partir de zNear e indo para o fundo
+    struct Lot { int style, floors, roof, look; double w, d; };
+    auto street = [&](int side, double edge, double zNear, std::initializer_list<Lot> lots, double gap = 0.0) {
+        for (const Lot &l : lots) {
+            objs.push_back(city(l.style, side * (edge + l.d * 0.5), zNear - l.w * 0.5, side < 0 ? 90.0 : -90.0, l.floors, l.roof, l.look, l.w, l.d));
+            zNear -= l.w + gap;
+        }
+    };
+    // pista e duas calçadas, em trechos de 40 m
+    auto ground = [&](double road, double walk, double zNear, int parts) {
+        for (int i = 0; i < parts; ++i) {
+            const double z = zNear - 20.0 - 40.0 * i;
+            objs.push_back(makeObj(KindCrosswalk, QStringLiteral("Pista"), 0.0, 0.0, z, road, 0.04, 40.0));
+            for (double sd : {-1.0, 1.0}) {
+                objs.push_back(makeObj(KindBox, QStringLiteral("Calçada"), sd * (road + walk) * 0.5, 0.0, z, walk, 0.18, 40.0));
+            }
+        }
+    };
+
     if (presetId == 9) {
-        // 9: Avenida de Nova York (Midtown Canyon: faixa zebra, semáforo NY, prédios editáveis, táxis NY e pedestres)
-        cam.yawDeg = 14.0; cam.pitchDeg = -11.0; cam.dist = 14.2; cam.focalMm = 22.0;
-        cam.target = {0.0, 3.1, -1.8};
-        objs.push_back(makeObj(KindCrosswalk,  QStringLiteral("Pista Avenida"),   0.0, 0.0,  -5.5, 9.2,  0.04, 24.0,  0.0));
-        objs.push_back(makeObj(KindCrosswalk,  QStringLiteral("Faixa pedestre"),  0.0, 0.02,  5.6, 9.0,  0.05,  3.2,  0.0));
-        objs.push_back(makeObj(KindBox,        QStringLiteral("Calçada esq."),   -6.4, 0.0,  -4.0, 3.6,  0.18, 30.0,  0.0));
-        objs.push_back(makeObj(KindBox,        QStringLiteral("Calçada dir."),    6.4, 0.0,  -4.0, 3.6,  0.18, 30.0,  0.0));
-        objs.push_back(makeObj(KindBuilding,   QStringLiteral("Brownstone E1"),  -10.2,0.18,  4.4, 5.6, 15.0,  7.2,  0.0, 2,  5, 1));
-        objs.push_back(makeObj(KindFireEscape, QStringLiteral("Esc. incêndio E"), -7.0,1.5,   4.2, 2.4, 11.4,  0.9, 90.0));
-        objs.push_back(makeObj(KindBuilding,   QStringLiteral("Edifício ArtDéco"),-10.4,0.18,-4.6, 6.0, 24.0,  8.0,  0.0, 0,  8, 3));
-        objs.push_back(makeObj(KindWaterTower, QStringLiteral("Cx. d'água E"),   -10.0,15.4,  4.0, 2.4,  5.0,  2.4,  0.0));
-        objs.push_back(makeObj(KindBuilding,   QStringLiteral("Arranha-céu FE"), -10.2,0.18,-14.6, 6.2, 31.0,  8.4,  0.0, 1, 11, 3));
-        objs.push_back(makeObj(KindBuilding,   QStringLiteral("Edifício D1"),     10.2,0.18,  4.0, 5.6, 17.5,  7.4,  0.0, 2,  6, 1));
-        objs.push_back(makeObj(KindBillboard,  QStringLiteral("Outdoor Midtown"),  6.8,4.0,   3.0, 4.0,  3.0,  0.24,-90.0));
-        objs.push_back(makeObj(KindBuilding,   QStringLiteral("Torre Midtown D"), 10.4,0.18, -5.2, 6.0, 26.5,  8.2,  0.0, 1,  9, 3));
-        objs.push_back(makeObj(KindBuilding,   QStringLiteral("Arranha-céu FD"),  10.0,0.18,-15.0, 6.2, 29.0,  8.0,  0.0, 0, 10, 3));
-        objs.push_back(makeObj(KindStreetLamp, QStringLiteral("Semáforo NY"),     -4.9,0.18,  3.8, 2.8,  5.6,  0.24,  0.0));
-        objs.push_back(makeObj(KindStreetLamp, QStringLiteral("Poste dir. 1"),     4.9,0.18, -1.6, 1.2,  5.2,  0.22,180.0));
-        objs.push_back(makeObj(KindStreetLamp, QStringLiteral("Poste esq. 2"),    -4.9,0.18, -8.2, 1.2,  5.2,  0.22,  0.0));
-        objs.push_back(makeObj(KindBox,        QStringLiteral("Banca jornal"),    -5.5,0.18,  6.8, 1.5,  2.2,  2.4,  0.0));
-        objs.push_back(makeObj(KindVehicle,    QStringLiteral("Táxi 1º plano"),   -1.9,0.04,  1.6, 1.85, 1.52, 4.4,  2.0, 3));
-        objs.push_back(makeObj(KindVehicle,    QStringLiteral("Táxi pista D"),     2.0,0.04, -3.4, 1.85, 1.52, 4.4,180.0, 3));
-        objs.push_back(makeObj(KindVehicle,    QStringLiteral("Táxi fundo"),      -1.8,0.04, -9.2, 1.85, 1.52, 4.4,  0.0, 3));
-        objs.push_back(makeObj(KindHuman,      QStringLiteral("Pedestre faixa"),  -1.2,0.05,  5.5, 0.45, 1.70, 0.28, 82.0, 1));
-        objs.push_back(makeObj(KindHuman,      QStringLiteral("Pedestre calçada"), 5.3,0.18,  4.8, 0.45, 1.70, 0.28,-20.0, 0));
+        // 9: Avenida de Midtown: paredão de prédios dos dois lados, do sobrado de lojas ao arranha-céu
+        cam.yawDeg = 7.0; cam.pitchDeg = -9.0; cam.dist = 17.0; cam.focalMm = 21.0;
+        cam.target = {0.6, 4.3, -6.0};
+        ground(14.0, 4.5, 20.0, 2);
+        objs.push_back(makeObj(KindCrosswalk,  QStringLiteral("Faixa pedestre"),  0.0, 0.03,  4.6, 13.6,  0.05,  3.6,  0.0));
+        street(-1, 11.5, 16.0, {{8, 5, 5, 1, 7.6, 16}, {10, 6, 5, 3, 12.8, 18}, {12, 13, 5, 1, 18, 18}, {4, 28, 3, 2, 24, 22}, {13, 32, 2, 1, 12, 12}});
+        street(1, 11.5, 17.0, {{2, 3, 1, 4, 14, 14}, {15, 5, 1, 1, 17, 24}, {0, 14, 2, 2, 18, 16}, {1, 26, 2, 2, 24, 20}, {4, 30, 3, 5, 22, 22}});
+        objs.push_back(makeObj(KindStreetLamp, QStringLiteral("Semáforo NY"),     -7.6, 0.18,  2.2, 4.2,  6.2,  0.24,  0.0));
+        objs.push_back(makeObj(KindStreetLamp, QStringLiteral("Poste dir. 1"),     7.6, 0.18, -6.0, 1.6,  6.4,  0.22,180.0));
+        objs.push_back(makeObj(KindStreetLamp, QStringLiteral("Poste esq. 2"),    -7.6, 0.18,-16.0, 1.6,  6.4,  0.22,  0.0));
+        objs.push_back(makeObj(KindVehicle,    QStringLiteral("Táxi 1º plano"),   -2.0, 0.04, -1.6, 1.85, 1.52, 4.4,  2.0, 3));
+        objs.push_back(makeObj(KindVehicle,    QStringLiteral("Táxi pista D"),     5.4, 0.04, -5.4, 1.85, 1.52, 4.4,180.0, 3));
+        objs.push_back(makeObj(KindVehicle,    QStringLiteral("Ônibus"),           1.7, 0.04,-15.0, 2.45, 2.95, 9.0,180.0, 1));
+        objs.push_back(makeObj(KindVehicle,    QStringLiteral("Táxi fundo"),      -5.2, 0.04,-12.0, 1.85, 1.52, 4.4,  0.0, 3));
+        objs.push_back(makeObj(KindHuman,      QStringLiteral("Pedestre faixa"),  -0.6, 0.08,  4.7, 0.45, 1.70, 0.28, 82.0, 1));
+        objs.push_back(makeObj(KindHuman,      QStringLiteral("Pedestre calçada"), 8.4, 0.18,  1.8, 0.45, 1.70, 0.28,-20.0, 0));
         return;
     }
     if (presetId == 10) {
-        // 10: Beco de Nova York (Hell's Kitchen: escadas de incêndio cruzadas, duto aéreo, caçamba e personagem em ação)
-        cam.yawDeg = 5.0; cam.pitchDeg = -9.0; cam.dist = 10.2; cam.focalMm = 20.0; cam.fisheye = 0.16;
-        cam.target = {0.0, 2.35, -3.0};
-        objs.push_back(makeObj(KindCrosswalk,  QStringLiteral("Asfalto beco"),     0.0, 0.0,  -3.0, 4.8,  0.04, 18.0,  0.0));
-        objs.push_back(makeObj(KindBox,        QStringLiteral("Guia esq."),       -2.5, 0.0,  -3.0, 0.5,  0.14, 18.0,  0.0));
-        objs.push_back(makeObj(KindBox,        QStringLiteral("Guia dir."),        2.5, 0.0,  -3.0, 0.5,  0.14, 18.0,  0.0));
-        objs.push_back(makeObj(KindBuilding,   QStringLiteral("Cortiço esq."),    -5.4, 0.0,  -2.2, 5.4, 17.0, 15.0,  0.0, 0, 6, 1));
-        objs.push_back(makeObj(KindBuilding,   QStringLiteral("Prédio dir."),      5.4, 0.0,  -2.2, 5.4, 18.8, 15.0,  0.0, 0, 6, 1));
-        objs.push_back(makeObj(KindBuilding,   QStringLiteral("Torre avenida"),    0.0, 0.0, -14.2,12.0, 25.0,  6.0,  0.0, 1, 9, 3));
-        objs.push_back(makeObj(KindFireEscape, QStringLiteral("Esc. inc. esq. 1"),-2.22,2.2,   0.4, 3.0, 12.2,  0.92, 90.0));
-        objs.push_back(makeObj(KindFireEscape, QStringLiteral("Esc. inc. dir. 1"), 2.22,2.4,  -3.8, 3.0, 12.6,  0.92,-90.0));
-        objs.push_back(makeObj(KindFireEscape, QStringLiteral("Esc. inc. esq. 2"),-2.22,2.2,  -7.2, 2.8, 12.2,  0.92, 90.0));
-        objs.push_back(makeObj(KindWaterTower, QStringLiteral("Cx. d'água topo"),  4.6,18.8,  -5.0, 2.5,  5.2,  2.5,  0.0));
-        objs.push_back(makeObj(KindBox,        QStringLiteral("Duto aéreo"),       0.0, 8.6,  -5.5, 5.4,  0.42, 0.48,  0.0));
-        objs.push_back(makeObj(KindBox,        QStringLiteral("Caçamba lixo"),    -1.65,0.04,  1.5, 1.35, 1.22, 2.25,  3.0));
-        objs.push_back(makeObj(KindRoof,       QStringLiteral("Tampa caçamba"),   -1.65,1.26,  1.5, 1.40, 0.22, 2.28,  3.0));
-        objs.push_back(makeObj(KindBox,        QStringLiteral("Caixote G"),        1.75,0.04, -1.2, 0.95, 0.85, 0.95, 14.0));
-        objs.push_back(makeObj(KindBox,        QStringLiteral("Caixote P"),        1.70,0.89, -1.2, 0.65, 0.58, 0.65, -8.0));
-        objs.push_back(makeObj(KindStreetLamp, QStringLiteral("Luminária beco"),   2.25,0.14,  2.8, 1.0,  4.5,  0.20,180.0));
-        objs.push_back(makeObj(KindHuman,      QStringLiteral("Personagem"),       0.25,0.04,  0.6, 0.45, 1.70, 0.28, -8.0, 1));
+        // 10: Beco: armazém de um lado, fundos de cortiço com escadas de incêndio do outro
+        cam.yawDeg = 5.0; cam.pitchDeg = -10.0; cam.dist = 11.5; cam.focalMm = 19.0; cam.fisheye = 0.14;
+        cam.target = {0.2, 3.2, -4.0};
+        objs.push_back(makeObj(KindCrosswalk,  QStringLiteral("Asfalto beco"),     0.0, 0.0,  -8.0, 7.0,  0.04, 38.0,  0.0));
+        street(-1, 3.4, 9.0, {{6, 5, 5, 3, 20, 12}, {10, 6, 1, 2, 12, 12}});
+        objs.push_back(city(8, 3.4 + 7.0,  5.2, 90.0, 6, 5, 2, 7.6, 14.0, 0.0));
+        objs.push_back(city(8, 3.4 + 7.0, -2.4, 90.0, 5, 1, 5, 7.6, 14.0, 0.0));
+        objs.push_back(city(8, 3.4 + 7.0,-10.0, 90.0, 6, 1, 4, 7.6, 14.0, 0.0));
+        objs.push_back(city(10, 3.4 + 7.0,-19.0, -90.0, 6, 5, 6, 10.0, 14.0, 0.0));
+        objs.push_back(city(12, 0.0, -44.0, 0.0, 14, 5, 3, 24.0, 16.0, 0.0));
+        objs.push_back(makeObj(KindFireEscape, QStringLiteral("Esc. inc. dir. 1"), 2.80, 3.3,   3.4, 3.0, 15.0,  1.00,-90.0));
+        objs.push_back(makeObj(KindFireEscape, QStringLiteral("Esc. inc. dir. 2"), 2.80, 3.3, -10.0, 3.0, 15.0,  1.00,-90.0));
+        objs.push_back(makeObj(KindBox,        QStringLiteral("Caçamba lixo"),     2.10, 0.04, -3.2, 1.55, 1.22, 2.45, -3.0));
+        objs.push_back(makeObj(KindRoof,       QStringLiteral("Tampa caçamba"),    2.10, 1.26, -3.2, 1.60, 0.22, 2.48, -3.0));
+        objs.push_back(makeObj(KindBox,        QStringLiteral("Caixote G"),       -2.60, 1.00, -2.2, 0.95, 0.85, 0.95, 14.0));
+        objs.push_back(makeObj(KindBox,        QStringLiteral("Caixote P"),       -2.62, 1.85, -2.2, 0.65, 0.58, 0.65, -8.0));
+        objs.push_back(makeObj(KindHuman,      QStringLiteral("Personagem"),       0.30, 0.04, -0.6, 0.45, 1.70, 0.28, -8.0, 1));
         return;
     }
     if (presetId == 11) {
@@ -3309,66 +2229,63 @@ inline void loadPreset(int presetId, QVector<SceneObject> &objs, Camera &cam)
         objs.push_back(makeObj(KindBox,        QStringLiteral("Pingadeira O"),    -5.5, 1.16,  0.0, 0.46, 0.10,11.1,  0.0));
         objs.push_back(makeObj(KindBox,        QStringLiteral("Parapeito Leste"),  5.5, 0.18,  0.0, 0.36, 0.98,11.0,  0.0));
         objs.push_back(makeObj(KindWaterTower, QStringLiteral("Caixa d'água NY"), -3.1, 0.18, -2.4, 2.7,  5.8,  2.7, 15.0));
-        objs.push_back(makeObj(KindWallOpen,   QStringLiteral("Guarita escada"),   3.1, 0.18,  2.0, 3.2,  2.85, 2.6, -90.0, 1));
-        objs.push_back(makeObj(KindBox,        QStringLiteral("Laje guarita"),     3.1, 3.03,  2.0, 3.4,  0.16, 2.8,  0.0));
+        objs.push_back(makeObj(KindBox,        QStringLiteral("Guarita escada"),  -4.0, 0.18,  2.4, 2.4,  2.85, 2.8,  0.0));
+        objs.push_back(makeObj(KindBox,        QStringLiteral("Laje guarita"),    -4.0, 3.03,  2.4, 2.6,  0.16, 3.0,  0.0));
         objs.push_back(makeObj(KindBox,        QStringLiteral("Ar-condic. 1"),     3.2, 0.18, -2.4, 1.65, 1.18, 1.25,  0.0));
         objs.push_back(makeObj(KindBox,        QStringLiteral("Ar-condic. 2"),     1.2, 0.18, -2.6, 1.15, 0.95, 1.05,  0.0));
         objs.push_back(makeObj(KindCylinder,   QStringLiteral("Chaminé ventil."), -0.6, 0.18,  2.8, 0.42, 1.95, 0.42,  0.0));
         objs.push_back(makeObj(KindBillboard,  QStringLiteral("Outdoor telhado"),  3.2, 0.18, -4.9, 4.2,  3.6,  0.24, -12.0));
-        objs.push_back(makeObj(KindBuilding,   QStringLiteral("Torre Oeste"),    -12.5,-10.0, -9.5, 6.2, 23.0,  6.4,  0.0, 0,  8, 1));
-        objs.push_back(makeObj(KindBuilding,   QStringLiteral("Arranha-céu NO"),  -6.8,-10.0,-16.5, 6.8, 31.5,  6.8,  0.0, 1, 11, 3));
-        objs.push_back(makeObj(KindBuilding,   QStringLiteral("Empire Tower"),     0.8,-10.0,-18.5, 7.4, 36.0,  7.4,  0.0, 0, 13, 3));
-        objs.push_back(makeObj(KindBuilding,   QStringLiteral("Torre NE"),         9.2,-10.0,-15.5, 6.4, 27.5,  6.4,  0.0, 1,  9, 3));
-        objs.push_back(makeObj(KindBuilding,   QStringLiteral("Prédio Leste"),    12.8,-10.0, -5.5, 6.0, 19.5,  6.8,  0.0, 0,  7, 2));
+        // a rua fica 20 m abaixo: vizinhos baixos mostram o telhado, os altos fecham o fundo
+        objs.push_back(city(8,  -14.0, -18.0,  90.0,  7, 5, 1,  7.6, 16.0, -20.0));
+        objs.push_back(city(8,  -14.0, -25.6,  90.0,  7, 5, 6,  7.6, 16.0, -20.0));
+        objs.push_back(city(10,   4.0, -22.0,   0.0,  5, 5, 4, 13.0, 14.0, -20.0));
+        objs.push_back(city(12, -30.0, -34.0,  90.0, 12, 5, 2, 20.0, 18.0, -20.0));
+        objs.push_back(city(4,    2.0, -62.0,   0.0, 30, 3, 1, 26.0, 24.0, -20.0));
+        objs.push_back(city(13, -26.0, -66.0,   0.0, 32, 2, 3, 12.0, 12.0, -20.0));
+        objs.push_back(city(1,   27.0, -46.0, -90.0, 24, 2, 2, 24.0, 18.0, -20.0));
+        objs.push_back(city(0,   24.0, -14.0, -90.0, 13, 2, 3, 18.0, 16.0, -20.0));
+        objs.push_back(city(14, -34.0, -10.0,  90.0, 14, 5, 1, 20.0, 20.0, -20.0));
         objs.push_back(makeObj(KindHuman,      QStringLiteral("Vigilante"),       -0.8, 1.26, -5.45,0.45, 1.70, 0.28,180.0, 4));
         return;
     }
     if (presetId == 12) {
-        // 12: Cruzamento / Esquina de NY (Times Square / Broadway: 4 faixas, outdoors, semáforos e táxis)
-        cam.yawDeg = 40.0; cam.pitchDeg = -12.0; cam.dist = 16.8; cam.focalMm = 21.0;
-        cam.target = {0.0, 3.3, 0.0};
-        objs.push_back(makeObj(KindCrosswalk,  QStringLiteral("Av. Norte-Sul"),    0.0, 0.0,   0.0, 9.6,  0.03, 28.0,  0.0));
-        objs.push_back(makeObj(KindCrosswalk,  QStringLiteral("Rua Leste-Oeste"),  0.0, 0.01,  0.0, 9.6,  0.03, 28.0, 90.0));
-        objs.push_back(makeObj(KindCrosswalk,  QStringLiteral("Faixa Norte"),      0.0, 0.03, -6.2, 9.0,  0.04,  3.0,  0.0));
-        objs.push_back(makeObj(KindCrosswalk,  QStringLiteral("Faixa Sul"),        0.0, 0.03,  6.2, 9.0,  0.04,  3.0,180.0));
-        objs.push_back(makeObj(KindCrosswalk,  QStringLiteral("Faixa Oeste"),     -6.2, 0.03,  0.0, 9.0,  0.04,  3.0, 90.0));
-        objs.push_back(makeObj(KindCrosswalk,  QStringLiteral("Faixa Leste"),      6.2, 0.03,  0.0, 9.0,  0.04,  3.0,-90.0));
-        objs.push_back(makeObj(KindBox,        QStringLiteral("Calçada NO"),      -9.8, 0.0,  -9.8,10.0,  0.18, 10.0,  0.0));
-        objs.push_back(makeObj(KindBox,        QStringLiteral("Calçada NE"),       9.8, 0.0,  -9.8,10.0,  0.18, 10.0,  0.0));
-        objs.push_back(makeObj(KindBox,        QStringLiteral("Calçada SO"),      -9.8, 0.0,   9.8,10.0,  0.18, 10.0,  0.0));
-        objs.push_back(makeObj(KindBox,        QStringLiteral("Calçada SE"),       9.8, 0.0,   9.8,10.0,  0.18, 10.0,  0.0));
-        objs.push_back(makeObj(KindBuilding,   QStringLiteral("Torre Esquina NO"),-10.2,0.18,-10.2, 8.2, 26.5,  8.2,  0.0, 1, 9, 3));
-        objs.push_back(makeObj(KindBuilding,   QStringLiteral("Edifício NE"),      10.2,0.18,-10.2, 8.0, 20.5,  8.0,  0.0, 2, 7, 1));
-        objs.push_back(makeObj(KindBuilding,   QStringLiteral("Edifício SO"),     -10.2,0.18, 10.2, 8.0, 16.5,  8.0,  0.0, 2, 5, 1));
-        objs.push_back(makeObj(KindBuilding,   QStringLiteral("Torre SE"),         10.2,0.18, 10.2, 8.2, 23.0,  8.2,  0.0, 0, 8, 3));
-        objs.push_back(makeObj(KindBillboard,  QStringLiteral("Outdoor Broadway"),-5.8, 4.2,  -5.8, 4.8,  3.6,  0.26, 45.0));
-        objs.push_back(makeObj(KindBillboard,  QStringLiteral("Painel Topo NO"),  -5.8, 8.4,  -5.8, 4.4,  3.2,  0.26, 45.0));
-        objs.push_back(makeObj(KindBillboard,  QStringLiteral("Outdoor Leste"),    5.9, 4.0,  -5.9, 4.6,  3.2,  0.26,-45.0));
-        objs.push_back(makeObj(KindStreetLamp, QStringLiteral("Semáforo NO"),     -5.1, 0.18, -5.1, 3.0,  5.6,  0.24,  0.0));
-        objs.push_back(makeObj(KindStreetLamp, QStringLiteral("Semáforo SE"),      5.1, 0.18,  5.1, 3.0,  5.6,  0.24,180.0));
-        objs.push_back(makeObj(KindStreetLamp, QStringLiteral("Semáforo NE"),      5.1, 0.18, -5.1, 2.8,  5.6,  0.24,-90.0));
-        objs.push_back(makeObj(KindVehicle,    QStringLiteral("Táxi Av. 1"),      -1.8, 0.04,  1.6, 1.85, 1.52, 4.4,  0.0, 3));
-        objs.push_back(makeObj(KindVehicle,    QStringLiteral("Táxi Rua 2"),       1.4, 0.04, -2.1, 1.85, 1.52, 4.4, 90.0, 3));
-        objs.push_back(makeObj(KindVehicle,    QStringLiteral("Ônibus NY"),       -2.0, 0.04, -9.8, 2.35, 2.85, 7.2,  0.0, 1));
-        objs.push_back(makeObj(KindHuman,      QStringLiteral("Pedestre 1"),      -5.3, 0.18,  5.3, 0.45, 1.70, 0.28, 45.0, 1));
-        objs.push_back(makeObj(KindHuman,      QStringLiteral("Pedestre 2"),       1.8, 0.04,  6.1, 0.45, 1.70, 0.28,-90.0, 1));
+        // 12: Esquina de Midtown: quatro faixas, lojas na quina, outdoors, teatro e torres atrás
+        cam.yawDeg = 24.0; cam.pitchDeg = -9.0; cam.dist = 15.0; cam.focalMm = 20.0;
+        cam.target = {-1.0, 4.2, -1.5};
+        objs.push_back(makeObj(KindCrosswalk,  QStringLiteral("Av. Norte-Sul"),    0.0, 0.0, -10.0,14.0,  0.03, 40.0,  0.0));
+        objs.push_back(makeObj(KindCrosswalk,  QStringLiteral("Av. fundo"),        0.0, 0.0, -50.0,14.0,  0.03, 40.0,  0.0));
+        objs.push_back(makeObj(KindCrosswalk,  QStringLiteral("Rua Leste-Oeste"),  0.0, 0.01,  0.0,14.0,  0.03, 40.0, 90.0));
+        objs.push_back(makeObj(KindCrosswalk,  QStringLiteral("Faixa Norte"),      0.0, 0.03, -8.6,13.6,  0.04,  3.0,  0.0));
+        objs.push_back(makeObj(KindCrosswalk,  QStringLiteral("Faixa Oeste"),     -8.6, 0.03,  0.0,13.6,  0.04,  3.0, 90.0));
+        objs.push_back(makeObj(KindCrosswalk,  QStringLiteral("Faixa Leste"),      8.6, 0.03,  0.0,13.6,  0.04,  3.0,-90.0));
+        objs.push_back(makeObj(KindBox,        QStringLiteral("Calçada NO"),     -26.0, 0.0, -26.0,38.0,  0.18, 38.0,  0.0));
+        objs.push_back(makeObj(KindBox,        QStringLiteral("Calçada NE"),      26.0, 0.0, -26.0,38.0,  0.18, 38.0,  0.0));
+        objs.push_back(makeObj(KindBox,        QStringLiteral("Calçada SO"),     -26.0, 0.0,  26.0,38.0,  0.18, 38.0,  0.0));
+        street(-1, 11.5, -11.5, {{4, 27, 3, 4, 24, 24}, {15, 5, 1, 3, 17, 22}, {13, 32, 2, 2, 12, 12}});
+        street(1, 11.5, -11.5, {{2, 3, 1, 3, 15, 15}, {1, 25, 2, 1, 24, 20}, {12, 14, 5, 2, 20, 18}});
+        objs.push_back(city(15, -24.0, -11.5 - 24.0 - 2.0, 0.0, 5, 1, 5, 17.0, 20.0));
+        objs.push_back(city(12, -21.0, 22.0, 90.0, 12, 5, 4, 20.0, 18.0));
+        objs.push_back(makeObj(KindBillboard,  QStringLiteral("Outdoor quina"),  -11.0, 7.0, -11.0, 6.4,  4.2,  0.26, 45.0));
+        objs.push_back(makeObj(KindBillboard,  QStringLiteral("Painel alto"),    -11.0,13.5, -11.0, 5.8,  5.0,  0.26, 45.0));
+        objs.push_back(makeObj(KindStreetLamp, QStringLiteral("Semáforo NO"),     -7.6, 0.18, -7.6, 4.0,  6.0,  0.24,  0.0));
+        objs.push_back(makeObj(KindStreetLamp, QStringLiteral("Semáforo NE"),      7.6, 0.18, -7.6, 3.4,  6.0,  0.24,-90.0));
+        objs.push_back(makeObj(KindVehicle,    QStringLiteral("Táxi Av. 1"),      -1.9, 0.04, -3.4, 1.85, 1.52, 4.4,  0.0, 3));
+        objs.push_back(makeObj(KindVehicle,    QStringLiteral("Táxi Rua 2"),       3.4, 0.04, -2.6, 1.85, 1.52, 4.4, 90.0, 3));
+        objs.push_back(makeObj(KindVehicle,    QStringLiteral("Ônibus NY"),       -5.0, 0.04,-17.0, 2.45, 2.95, 9.0,  0.0, 1));
+        objs.push_back(makeObj(KindHuman,      QStringLiteral("Pedestre 1"),      -8.2, 0.08,  1.4, 0.45, 1.70, 0.28, 10.0, 1));
+        objs.push_back(makeObj(KindHuman,      QStringLiteral("Pedestre 2"),       2.4, 0.08, -8.4, 0.45, 1.70, 0.28,-90.0, 1));
         return;
     }
     if (presetId == 13) {
         // 13: Voo / Queda entre Prédios (Olho de Peixe 82% + Ângulo Holandês olhando o cânion de arranha-céus!)
         cam.yawDeg = 18.0; cam.pitchDeg = 66.0; cam.rollDeg = -14.0; cam.dist = 25.0; cam.focalMm = 18.0; cam.fisheye = 0.82;
         cam.target = {0.0, 5.0, 0.0};
-        objs.push_back(makeObj(KindCrosswalk,  QStringLiteral("Avenida fundo"),    0.0, 0.0,   0.0, 9.2,  0.04, 28.0,  0.0));
-        objs.push_back(makeObj(KindCrosswalk,  QStringLiteral("Faixa Norte"),      0.0, 0.03, -5.6, 8.8,  0.05,  3.0,  0.0));
-        objs.push_back(makeObj(KindCrosswalk,  QStringLiteral("Faixa Sul"),        0.0, 0.03,  5.6, 8.8,  0.05,  3.0,  0.0));
-        objs.push_back(makeObj(KindBuilding,   QStringLiteral("Torre NO"),        -8.6, 0.0,  -8.0, 6.8, 29.0,  6.8,  0.0, 1, 10, 3));
-        objs.push_back(makeObj(KindBuilding,   QStringLiteral("Torre NE"),         8.6, 0.0,  -8.0, 6.8, 33.5,  6.8,  0.0, 0, 12, 3));
-        objs.push_back(makeObj(KindBuilding,   QStringLiteral("Torre SO"),        -8.6, 0.0,   8.0, 6.8, 27.0,  6.8,  0.0, 0,  9, 3));
-        objs.push_back(makeObj(KindBuilding,   QStringLiteral("Torre SE"),         8.6, 0.0,   8.0, 6.8, 31.0,  6.8,  0.0, 1, 11, 3));
-        objs.push_back(makeObj(KindBuilding,   QStringLiteral("Arranha-céu N"),    0.0, 0.0, -15.2, 7.6, 26.0,  6.4,  0.0, 1,  9, 2));
-        objs.push_back(makeObj(KindBuilding,   QStringLiteral("Arranha-céu S"),    0.0, 0.0,  15.2, 7.6, 24.5,  6.4,  0.0, 0,  8, 2));
-        objs.push_back(makeObj(KindWaterTower, QStringLiteral("Cx. d'água NO"),   -8.2,29.0,  -7.6, 2.8,  5.6,  2.8,  0.0));
-        objs.push_back(makeObj(KindBillboard,  QStringLiteral("Outdoor topo"),     8.0,31.0,   5.2, 4.4,  3.2,  0.25,-35.0));
+        objs.push_back(makeObj(KindCrosswalk,  QStringLiteral("Avenida fundo"),    0.0, 0.0, -10.0,14.0,  0.04, 40.0,  0.0));
+        objs.push_back(makeObj(KindCrosswalk,  QStringLiteral("Faixa Norte"),      0.0, 0.03, -7.6,13.6,  0.05,  3.0,  0.0));
+        objs.push_back(makeObj(KindCrosswalk,  QStringLiteral("Faixa Sul"),        0.0, 0.03,  7.6,13.6,  0.05,  3.0,  0.0));
+        street(-1, 8.0, 22.0, {{12, 9, 5, 5, 18, 16}, {4, 26, 3, 3, 24, 22}, {10, 6, 5, 2, 12.8, 18}});
+        street(1, 8.0, 25.0, {{1, 22, 2, 4, 22, 20}, {8, 6, 5, 2, 7.6, 16}, {0, 14, 2, 1, 18, 16}, {13, 30, 2, 4, 12, 12}});
+        objs.push_back(city(12, 0.0, -42.0, 0.0, 15, 5, 6, 24.0, 16.0, 0.0));
         objs.push_back(makeObj(KindVehicle,    QStringLiteral("Táxi rua 1"),      -1.7, 0.04, -1.0, 1.85, 1.52, 4.4,  0.0, 3));
         objs.push_back(makeObj(KindVehicle,    QStringLiteral("Táxi rua 2"),       1.9, 0.04,  2.8, 1.85, 1.52, 4.4,180.0, 3));
         objs.push_back(makeObj(KindVehicle,    QStringLiteral("Táxi rua 3"),      -1.8, 0.04, -8.5, 1.85, 1.52, 4.4,  4.0, 3));
@@ -3396,12 +2313,10 @@ inline void loadPreset(int presetId, QVector<SceneObject> &objs, Camera &cam)
         // 1: Rua / Beco urbano com prédios editáveis e carro
         cam.yawDeg = 18.0; cam.pitchDeg = 6.0; cam.dist = 11.5; cam.focalMm = 24.0;
         cam.target = {0.0, 2.20, -1.5};
-        objs.push_back(makeObj(KindBox,      QStringLiteral("Calçada esq."),  -3.6, 0.0,  -2.0, 2.6, 0.16, 16.0, 0.0));
-        objs.push_back(makeObj(KindBox,      QStringLiteral("Calçada dir."),   3.6, 0.0,  -2.0, 2.6, 0.16, 16.0, 0.0));
-        objs.push_back(makeObj(KindBuilding, QStringLiteral("Prédio loja"),   -4.8, 0.16,  1.2, 3.6, 9.0,  4.2,  0.0, 2, 3, 1));
-        objs.push_back(makeObj(KindBuilding, QStringLiteral("Torre esq."),    -5.0, 0.16, -4.4, 4.0, 18.0, 4.8,  0.0, 1, 6, 2));
-        objs.push_back(makeObj(KindBuilding, QStringLiteral("Prédio dir."),    4.8, 0.16,  0.8, 3.6, 12.0, 4.2,  0.0, 0, 4, 1));
-        objs.push_back(makeObj(KindBuilding, QStringLiteral("Prédio fundo"),   5.0, 0.16, -4.8, 4.0, 15.0, 4.6,  0.0, 1, 5, 1));
+        objs.push_back(makeObj(KindBox,      QStringLiteral("Calçada esq."),  -3.6, 0.0,  -5.0, 2.6, 0.16, 30.0, 0.0));
+        objs.push_back(makeObj(KindBox,      QStringLiteral("Calçada dir."),   3.6, 0.0,  -5.0, 2.6, 0.16, 30.0, 0.0));
+        street(-1, 4.9, 9.0, {{2, 2, 1, 2, 9, 10}, {8, 5, 5, 3, 7.6, 14}, {10, 5, 1, 1, 10, 14}});
+        street(1, 4.9, 6.0, {{8, 4, 1, 7, 7.6, 14}, {3, 4, 1, 2, 11.6, 12}, {8, 6, 5, 1, 7.6, 14}});
         objs.push_back(makeObj(KindCylinder, QStringLiteral("Poste"),         -2.4, 0.16,  1.8, 0.22, 4.6, 0.22, 0.0));
         objs.push_back(makeObj(KindVehicle,  QStringLiteral("Carro"),          0.8, 0.0,  -1.8, 1.85, 1.45, 4.2, 0.0, 0));
         objs.push_back(makeObj(KindHuman,    QStringLiteral("Pedestre"),      -2.8, 0.16,  2.8, 0.45, 1.70, 0.28, 12.0, 1));
@@ -3442,19 +2357,60 @@ inline void loadPreset(int presetId, QVector<SceneObject> &objs, Camera &cam)
         return;
     }
     if (presetId == 14) {
-        // 14: Treino de Skyline / Quarteirão (variedade completa de prédios com alturas e silhuetas distintas na grade)
-        cam.yawDeg = 36.0; cam.pitchDeg = -4.0; cam.dist = 24.0; cam.focalMm = 24.0;
-        cam.target = {0.0, 7.0, 0.0};
-        objs.push_back(makeObj(KindBuilding, QStringLiteral("Sobrado Sacada"), -8.0, 0.0,  5.5, 4.8,  9.6, 4.6, 0.0, 0,  3, 4));
-        objs.push_back(makeObj(KindBuilding, QStringLiteral("Brownstone"),     -2.0, 0.0,  6.0, 4.4, 12.8, 5.0, 0.0, 3,  4, 1));
-        objs.push_back(makeObj(KindBuilding, QStringLiteral("Loja Marquise"),   4.2, 0.0,  5.5, 5.2, 16.0, 4.8, 0.0, 2,  5, 5));
-        objs.push_back(makeObj(KindBuilding, QStringLiteral("Esquina Chanfro"), 9.5, 0.0,  2.0, 5.8, 22.0, 5.8, 0.0, 5,  7, 1));
-        objs.push_back(makeObj(KindBuilding, QStringLiteral("Galpão Shed"),    -9.2, 0.0, -2.2, 6.2,  7.5, 7.0, 0.0, 6,  2, 0));
-        objs.push_back(makeObj(KindBuilding, QStringLiteral("Torre Escalada"), -1.5, 0.0, -3.5, 6.8, 42.0, 6.8, 0.0, 4, 13, 3));
-        objs.push_back(makeObj(KindBuilding, QStringLiteral("Torre Vidro"),     6.2, 0.0, -5.5, 6.2, 34.0, 6.0, 0.0, 1, 11, 2));
-        objs.push_back(makeObj(KindBuilding, QStringLiteral("Torre Curva"),    -8.5, 0.0, -10.0,6.0, 38.0, 6.0, 0.0, 7, 12, 3));
-        objs.push_back(makeObj(KindTree,     QStringLiteral("Árvore calçada"),  0.8, 0.0,  9.5, 2.8,  5.2, 2.8, 0.0, 0));
-        objs.push_back(makeObj(KindHuman,    QStringLiteral("Escala 1,70m"),   -2.0, 0.0, 10.2, 0.45, 1.70, 0.28, 0.0, 0));
+        // 14: Mostruário: um prédio de cada tipo, em três fileiras, para treinar silhueta e copiar para outra cena
+        cam.yawDeg = 20.0; cam.pitchDeg = 17.0; cam.dist = 110.0; cam.focalMm = 16.0;
+        cam.target = {1.0, 34.0, -30.0};
+        const int rows[3][6] = {{9, 3, 8, 10, 2, 15}, {6, 11, 14, 12, 0, 5}, {7, 4, 1, 13, -1, -1}};
+        double z = 14.0;
+        for (int r = 0; r < 3; ++r) {
+            double total = 0.0, deep = 0.0;
+            for (int st : rows[r]) if (st >= 0) { total += citySpec(st).w + 5.0; deep = qMax(deep, citySpec(st).d); }
+            double x = -total * 0.5;
+            for (int st : rows[r]) {
+                if (st < 0) continue;
+                const CitySpec &c = citySpec(st);
+                objs.push_back(city(st, x + c.w * 0.5, z - c.d * 0.5, 0.0, c.floors, c.roof, r + 1, c.w, c.d, 0.0));
+                x += c.w + 5.0;
+            }
+            z -= deep + 9.0;
+        }
+        objs.push_back(makeObj(KindTree,     QStringLiteral("Árvore calçada"),  0.8, 0.0, 18.5, 2.8,  5.2, 2.8, 0.0, 0));
+        objs.push_back(makeObj(KindHuman,    QStringLiteral("Escala 1,70m"),   -2.0, 0.0, 18.2, 0.45, 1.70, 0.28, 0.0, 0));
+        return;
+    }
+    if (presetId == 18) {
+        // 18: Rua de brownstones: escadarias, árvores e carros estacionados (Harlem, Park Slope)
+        cam.yawDeg = 13.0; cam.pitchDeg = -4.0; cam.dist = 13.0; cam.focalMm = 22.0;
+        cam.target = {-1.2, 2.9, -5.0};
+        ground(9.0, 5.0, 22.0, 2);
+        street(-1, 9.5, 14.0, {{3, 4, 1, 3, 17.4, 13}, {3, 4, 1, 8, 23.2, 13}, {3, 5, 1, 5, 17.4, 13}});
+        street(1, 9.5, 12.0, {{3, 4, 1, 6, 23.2, 13}, {3, 4, 1, 11, 17.4, 13}, {12, 8, 5, 5, 18, 16}});
+        for (int i = 0; i < 4; ++i) {
+            objs.push_back(makeObj(KindTree, QStringLiteral("Árvore esq."), -5.2, 0.18, 3.0 - i * 12.0, 4.0, 7.4 + (i % 2), 4.0, 40.0 * i, 0));
+            objs.push_back(makeObj(KindTree, QStringLiteral("Árvore dir."),  5.2, 0.18,-4.0 - i * 12.0, 4.2, 8.0 - (i % 2), 4.2, 70.0 * i, 0));
+        }
+        objs.push_back(makeObj(KindVehicle,    QStringLiteral("Carro parado 1"),  -3.4, 0.04, -1.6, 1.85, 1.45, 4.3,  0.0, 0));
+        objs.push_back(makeObj(KindVehicle,    QStringLiteral("Carro parado 2"),  -3.4, 0.04, -7.4, 1.85, 1.50, 4.5,  0.0, 0));
+        objs.push_back(makeObj(KindVehicle,    QStringLiteral("Carro parado 3"),   3.4, 0.04, -9.0, 1.85, 1.45, 4.3,180.0, 0));
+        objs.push_back(makeObj(KindVehicle,    QStringLiteral("Táxi"),             0.3, 0.04,-18.0, 1.85, 1.52, 4.4,  0.0, 3));
+        objs.push_back(makeObj(KindStreetLamp, QStringLiteral("Poste"),            4.9, 0.18,  2.0, 1.5,  6.0,  0.22,180.0));
+        objs.push_back(makeObj(KindHuman,      QStringLiteral("Morador"),         -6.4, 0.18, -0.6, 0.45, 1.70, 0.28, 12.0, 1));
+        return;
+    }
+    if (presetId == 19) {
+        // 19: SoHo: ferro fundido dos dois lados e um prédio em cunha fechando a rua
+        cam.yawDeg = -6.0; cam.pitchDeg = -8.0; cam.dist = 14.0; cam.focalMm = 23.0;
+        cam.target = {0.2, 4.4, -6.0};
+        ground(8.4, 3.2, 20.0, 2);
+        street(-1, 7.4, 14.0, {{10, 5, 5, 1, 12.8, 18}, {10, 6, 1, 4, 10.4, 18}, {6, 6, 5, 2, 16.5, 18}, {10, 6, 5, 9, 15.2, 18}});
+        street(1, 7.4, 13.0, {{10, 6, 5, 7, 15.2, 18}, {8, 5, 5, 3, 7.6, 16}, {10, 5, 1, 5, 12.8, 18}, {10, 6, 5, 12, 15.2, 18}});
+        objs.push_back(city(5, 0.0, -62.0, 0.0, 17, 1, 1, 17.0, 26.0, 0.0));
+        objs.push_back(makeObj(KindVehicle,    QStringLiteral("Van de entrega"),  -2.8, 0.04, -9.0, 2.10, 2.40, 5.6,  0.0, 1));
+        objs.push_back(makeObj(KindVehicle,    QStringLiteral("Táxi"),             1.6, 0.04,-14.0, 1.85, 1.52, 4.4,180.0, 3));
+        objs.push_back(makeObj(KindStreetLamp, QStringLiteral("Poste"),            4.5, 0.18, -2.0, 1.5,  6.0,  0.22,180.0));
+        objs.push_back(makeObj(KindStreetLamp, QStringLiteral("Poste fundo"),     -4.5, 0.18,-20.0, 1.5,  6.0,  0.22,  0.0));
+        objs.push_back(makeObj(KindHuman,      QStringLiteral("Pedestre 1"),      -5.0, 0.18, -1.2, 0.45, 1.72, 0.28,  8.0, 1));
+        objs.push_back(makeObj(KindHuman,      QStringLiteral("Pedestre 2"),       1.0, 0.04, -4.6, 0.45, 1.68, 0.28,-60.0, 1));
         return;
     }
     if (presetId == 15) {
@@ -3483,11 +2439,8 @@ inline void loadPreset(int presetId, QVector<SceneObject> &objs, Camera &cam)
         objs.push_back(makeObj(KindCrosswalk, QStringLiteral("Rua bairro"),      0.0, 0.0, -4.0, 6.4, 0.04, 24.0, 0.0));
         objs.push_back(makeObj(KindBox,       QStringLiteral("Calçada esq."),   -4.4, 0.0, -4.0, 2.4, 0.16, 24.0, 0.0));
         objs.push_back(makeObj(KindBox,       QStringLiteral("Calçada dir."),    4.4, 0.0, -4.0, 2.4, 0.16, 24.0, 0.0));
-        objs.push_back(makeObj(KindBuilding,  QStringLiteral("Casa sacada E1"), -7.6, 0.16,  3.2, 4.4,  9.2, 5.2, 90.0, 0, 3, 4));
-        objs.push_back(makeObj(KindBuilding,  QStringLiteral("Loja esquina E2"),-7.8, 0.16, -4.2, 4.6, 12.4, 5.4, 90.0, 2, 4, 1));
-        objs.push_back(makeObj(KindBuilding,  QStringLiteral("Prédio fundo E"), -7.8, 0.16,-11.5, 4.8, 16.0, 5.6, 90.0, 3, 5, 5));
-        objs.push_back(makeObj(KindBuilding,  QStringLiteral("Comércio D1"),     7.6, 0.16,  2.5, 4.6, 10.5, 5.4,-90.0, 2, 3, 1));
-        objs.push_back(makeObj(KindBuilding,  QStringLiteral("Residencial D2"),  7.8, 0.16, -5.2, 4.8, 14.0, 5.8,-90.0, 0, 4, 2));
+        street(-1, 5.6, 9.0, {{9, 2, 4, 1, 7.6, 10}, {2, 2, 1, 5, 9, 10}, {9, 2, 1, 4, 7.0, 10}, {9, 2, 4, 6, 7.6, 10}, {2, 3, 5, 1, 9, 10}}, 0.8);
+        street(1, 5.6, 8.0, {{2, 2, 1, 7, 10, 10}, {9, 2, 4, 3, 7.6, 10}, {9, 3, 4, 8, 8.0, 10}, {9, 2, 1, 2, 7.0, 10}}, 0.8);
         objs.push_back(makeObj(KindPowerPole, QStringLiteral("Poste 1"),        -3.5, 0.16,  5.5, 2.0,  7.6, 0.28, 0.0));
         objs.push_back(makeObj(KindPowerPole, QStringLiteral("Poste 2"),        -3.5, 0.16, -3.5, 2.0,  7.6, 0.28, 0.0));
         objs.push_back(makeObj(KindPowerPole, QStringLiteral("Poste 3"),        -3.5, 0.16,-12.5, 2.0,  7.6, 0.28, 0.0));
@@ -3507,10 +2460,8 @@ inline void loadPreset(int presetId, QVector<SceneObject> &objs, Camera &cam)
         objs.push_back(makeObj(KindBox,       QStringLiteral("Calçada esq."),   -6.6, 0.0, -4.0, 3.6, 0.18, 26.0, 0.0));
         objs.push_back(makeObj(KindBox,       QStringLiteral("Calçada dir."),    6.6, 0.0, -4.0, 3.6, 0.18, 26.0, 0.0));
         objs.push_back(makeObj(KindViaduct,   QStringLiteral("Metrô Elevado"),   0.0, 0.0, -4.0, 7.6, 6.2, 26.0, 0.0));
-        objs.push_back(makeObj(KindBuilding,  QStringLiteral("Prédio esq. 1"), -10.5, 0.18,  3.0, 5.6, 17.0, 7.2, 0.0, 3, 5, 1));
-        objs.push_back(makeObj(KindBuilding,  QStringLiteral("Torre esq. 2"),  -10.6, 0.18, -6.5, 6.2, 28.0, 8.0, 0.0, 4, 9, 3));
-        objs.push_back(makeObj(KindBuilding,  QStringLiteral("Loja dir. 1"),    10.5, 0.18,  3.5, 5.6, 15.0, 7.2, 0.0, 2, 5, 5));
-        objs.push_back(makeObj(KindBuilding,  QStringLiteral("Torre dir. 2"),   10.6, 0.18, -6.5, 6.0, 32.0, 8.0, 0.0, 1, 10, 2));
+        street(-1, 8.4, 9.0, {{8, 5, 5, 4, 7.6, 14}, {2, 3, 1, 1, 12, 14}, {8, 6, 1, 6, 7.6, 14}, {14, 14, 5, 2, 20, 20}});
+        street(1, 8.4, 9.0, {{2, 3, 1, 6, 13, 14}, {8, 5, 5, 9, 7.6, 14}, {6, 6, 5, 4, 16.5, 16}, {0, 14, 2, 3, 18, 16}});
         objs.push_back(makeObj(KindVehicle,   QStringLiteral("Táxi NY 1"),      -1.6, 0.04,  1.2, 1.85, 1.52, 4.4, 0.0, 3));
         objs.push_back(makeObj(KindVehicle,   QStringLiteral("Táxi NY 2"),       1.8, 0.04, -5.2, 1.85, 1.52, 4.4, 180.0, 3));
         objs.push_back(makeObj(KindStreetLamp,QStringLiteral("Semáforo"),       -5.0, 0.18,  4.2, 2.6,  5.2, 0.24, 0.0));
@@ -3544,8 +2495,10 @@ inline void loadPreset(int presetId, QVector<SceneObject> &objs, Camera &cam)
         objs.push_back(makeObj(KindBox,      QStringLiteral("Mureta fundo"),  0.0, 0.20,-3.1, 7.4, 1.15, 0.22, 0.0));
         objs.push_back(makeObj(KindBox,      QStringLiteral("Mureta esq."),  -3.6, 0.20, 0.0, 0.22, 1.15, 6.4, 0.0));
         objs.push_back(makeObj(KindWallOpen, QStringLiteral("Acesso escada"), 2.2, 0.20, 1.6, 2.6, 2.6, 2.2, 0.0, 1));
-        objs.push_back(makeObj(KindBuilding, QStringLiteral("Prédio fundo 1"),-5.5, -8.0, -10.5, 4.8, 20.0, 4.8, 0.0, 1, 7, 1));
-        objs.push_back(makeObj(KindBuilding, QStringLiteral("Prédio fundo 2"), 2.2, -9.0, -12.0, 5.4, 24.0, 5.2, 0.0, 4, 8, 2));
+        objs.push_back(city(0,  -16.0, -20.0, 0.0,  8, 2, 2, 18.0, 14.0, -14.0));
+        objs.push_back(city(8,    1.0, -18.0, 0.0,  5, 5, 3,  7.6, 14.0, -14.0));
+        objs.push_back(city(12,  14.0, -26.0, 0.0, 10, 5, 1, 18.0, 16.0, -14.0));
+        objs.push_back(city(1,   -6.0, -46.0, 0.0, 16, 2, 3, 22.0, 18.0, -14.0));
         objs.push_back(makeObj(KindHuman,    QStringLiteral("Personagem"),   -0.8, 0.20, -2.2, 0.45, 1.70, 0.28, 165.0, 0));
         return;
     }
@@ -3553,9 +2506,9 @@ inline void loadPreset(int presetId, QVector<SceneObject> &objs, Camera &cam)
         // 7: Cruzamento urbano (esquina dramática com prédios altos)
         cam.yawDeg = 42.0; cam.pitchDeg = -8.0; cam.dist = 15.0; cam.focalMm = 20.0;
         cam.target = {0.0, 4.5, 0.0};
-        objs.push_back(makeObj(KindBuilding, QStringLiteral("Torre NO"), -6.5, 0.0, -6.5, 5.5, 28.0, 5.5, 0.0, 4, 9, 3));
-        objs.push_back(makeObj(KindBuilding, QStringLiteral("Prédio NE"), 6.5, 0.0, -6.5, 5.2, 18.0, 5.2, 0.0, 5, 6, 1));
-        objs.push_back(makeObj(KindBuilding, QStringLiteral("Prédio SO"),-6.8, 0.0,  6.5, 5.0, 15.0, 5.0, 0.0, 2, 5, 5));
+        objs.push_back(city(4,  -17.0, -17.0, 90.0, 24, 3, 6, 22.0, 22.0, 0.0));
+        objs.push_back(city(5,   15.0, -21.0,-20.0, 13, 1, 2, 14.0, 26.0, 0.0));
+        objs.push_back(city(2,  -14.0,  15.0, 90.0,  3, 1, 8, 16.0, 16.0, 0.0));
         objs.push_back(makeObj(KindVehicle,  QStringLiteral("Carro"),    -1.2, 0.0,  1.2, 1.85, 1.45, 4.2, 0.0, 0));
         objs.push_back(makeObj(KindVehicle,  QStringLiteral("Ônibus"),    2.4, 0.0, -1.6, 2.35, 2.85, 7.2, 90.0, 1));
         objs.push_back(makeObj(KindCylinder, QStringLiteral("Semáforo"), -3.4, 0.0, -3.4, 0.20, 4.8, 0.20, 0.0));
@@ -3609,6 +2562,7 @@ inline QJsonObject serializeScene(const Camera &cam, const QVector<SceneObject> 
         jo[QStringLiteral("hy")] = o.headYaw;
         jo[QStringLiteral("hp")] = o.headPitch;
         jo[QStringLiteral("ar")] = o.armRaise;
+        jo[QStringLiteral("lk")] = o.look;
         arr.append(jo);
     }
 
@@ -3656,6 +2610,7 @@ inline bool deserializeScene(const QJsonObject &root, Camera &cam, QVector<Scene
         o.headYaw   = qBound(-60.0, jo.value(QStringLiteral("hy")).toDouble(0.0), 60.0);
         o.headPitch = qBound(-35.0, jo.value(QStringLiteral("hp")).toDouble(0.0), 35.0);
         o.armRaise  = qBound(0.0, jo.value(QStringLiteral("ar")).toDouble(0.0), 140.0);
+        o.look      = jo.value(QStringLiteral("lk")).toInt(objs.size() + 1); // cena antiga: cada prédio com o seu
         objs.push_back(o);
     }
     return true;
@@ -4064,15 +3019,15 @@ protected:
                 if (aLen > 4.0) {
                     const double projPx = (d.x() * axisVec.x() + d.y() * axisVec.y()) / aLen;
                     const double deltaM = projPx * metersPerPx;
-                    if (m_activeGizmo == GizmoMoveX) o.x = snapVal(qBound(-36.0, o.x + deltaM, 36.0));
-                    else                             o.z = snapVal(qBound(-36.0, o.z + deltaM, 36.0));
+                    if (m_activeGizmo == GizmoMoveX) o.x = snapVal(qBound(-120.0, o.x + deltaM, 120.0));
+                    else                             o.z = snapVal(qBound(-120.0, o.z + deltaM, 120.0));
                 }
             } else if (m_activeGizmo == GizmoMoveY) {
                 o.y = snapVal(qBound(-20.0, o.y - d.y() * metersPerPx, 80.0));
             } else if (m_activeGizmo == GizmoHeightH) {
                 o.h = qBound(0.08, o.h - d.y() * metersPerPx * 1.15, 110.0);
                 if (o.kind == KindBuilding) {
-                    o.subParam = qBound(1, qRound(o.h / 3.2), 35);
+                    o.subParam = qBound(1, qRound(o.h / citySpec(o.variant).storey), 35);
                 }
             } else if (m_activeGizmo == GizmoRotY) {
                 o.rotY = std::fmod(o.rotY + d.x() * 0.9, 360.0);
@@ -4093,8 +3048,8 @@ protected:
                     pushUndo();
                     m_pushedMoveUndo = true;
                 }
-                double nx = qBound(-36.0, floorHit.x + m_grabOffset.x, 36.0);
-                double nz = qBound(-36.0, floorHit.z + m_grabOffset.z, 36.0);
+                double nx = qBound(-120.0, floorHit.x + m_grabOffset.x, 120.0);
+                double nz = qBound(-120.0, floorHit.z + m_grabOffset.z, 120.0);
                 if (snapStep > 0.01) {
                     nx = std::round(nx / snapStep) * snapStep;
                     nz = std::round(nz / snapStep) * snapStep;
