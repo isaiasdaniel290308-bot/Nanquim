@@ -1,4 +1,4 @@
-From 338ee227cac5bc3d624cf7a4179cc1cbc3a0ddc6 Mon Sep 17 00:00:00 2001
+From 5b8551088c9c3f641fb285946c39973d75c22db4 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sun, 27 Dec 2026 18:10:32 +0000
 Subject: [PATCH] =?UTF-8?q?Nanquim:=20medidor=20do=20tra=C3=A7o=20em=20por?=
@@ -7,35 +7,150 @@ MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
 
-Diz se o pincel acompanhou a caneta, em vez de só mostrar os números.
+Diz se o pincel acompanhou a caneta, em vez de só mostrar os números. Conta os quadros da
+tela só enquanto ela está em movimento, com a página pela placa ou pelo processador, e não
+pesa mais no que mede: o original refazia o texto e borrava uma sombra em todo quadro.
 ---
- libs/ui/kis_fps_decoration.cpp | 43 +++++++++++++++++++++-------------
- 1 file changed, 27 insertions(+), 16 deletions(-)
+ libs/ui/kis_fps_decoration.cpp | 134 +++++++++++++++------------------
+ libs/ui/kis_fps_decoration.h   |  24 +++---
+ 2 files changed, 73 insertions(+), 85 deletions(-)
 
 diff --git a/libs/ui/kis_fps_decoration.cpp b/libs/ui/kis_fps_decoration.cpp
-index 99c60f60c2..f23a4a3ce8 100644
+index 99c60f60c2..5f0a1b7e91 100644
 --- a/libs/ui/kis_fps_decoration.cpp
 +++ b/libs/ui/kis_fps_decoration.cpp
-@@ -83,10 +83,16 @@ bool KisFpsDecoration::draw(const QString &text, QSize &outSize)
-     QPainter painter(&m_pixmap);
-     painter.setFont(m_font);
+@@ -7,119 +7,105 @@
+ #include "kis_fps_decoration.h"
  
-+    // Nanquim: cartão escuro atrás do texto, senão ele some em cima do papel branco
+ #include <QApplication>
++#include <QFontMetrics>
+ #include <QPainter>
+ #include "kis_canvas2.h"
+ #include "kis_coordinates_converter.h"
+-#include "opengl/kis_opengl_canvas_debugger.h"
+ #include <KisStrokeSpeedMonitor.h>
+-#include <QGraphicsScene>
+-#include <QGraphicsPixmapItem>
+-#include <QGraphicsDropShadowEffect>
+ 
+ const QString KisFpsDecoration::idTag = "fps_decoration";
+ 
+ KisFpsDecoration::KisFpsDecoration(QPointer<KisView> view)
+     : KisCanvasDecoration(idTag, view)
+     , m_font(QApplication::font())
+-    , m_pixmap(1, 1) // need non-zero pixmap for initial setup
+ {
+     setVisible(true);
+-
+-    m_shadow = new QGraphicsDropShadowEffect(this);
+-    m_shadow->setBlurRadius(0.5);
+-    m_shadow->setOffset(0);
+-    m_shadow->setColor(QColor(0x30, 0x30, 0x30));
+-
+-    m_scene = new QGraphicsScene(this);
+-    m_pixmapItem = m_scene->addPixmap(m_pixmap);
+-    m_pixmapItem->setGraphicsEffect(m_shadow);
+ }
+ 
+ KisFpsDecoration::~KisFpsDecoration()
+ {
+ }
+ 
++// Nanquim: o medidor não pode atrapalhar o que mede. O original refazia o texto e borrava uma
++// sombra em todo quadro (um quinto do tempo da interface); aqui o cartão é refeito no máximo
++// quatro vezes por segundo, e só se o texto mudou.
+ void KisFpsDecoration::drawDecoration(QPainter& gc, const QRectF& /*updateRect*/, const KisCoordinatesConverter */*converter*/, KisCanvas2* /*canvas*/)
+ {
+-    // we always paint into a pixmap instead of directly into gc, as the latter
+-    // approach is known to cause garbled graphics on macOS, Windows, and even
+-    // sometimes Linux.
+-
+-    const QString text = getText();
+-
+-    // note that USUALLY the pixmap will have the right size. in very rare cases
+-    // (e.g. on the very first call) the computed bounding rect will not be right
+-    // and the pixmap will need a resize. it is faster to NOT usually calculate
+-    // the necessary bounds with an extra call like QFontMetrics::boundingRect()
+-    // here, as USUALLY the pixmap will be right and thus an extra call would be
+-    // unnecessary overhead.
+-
+-    QSize size;
+-
+-    if (!draw(text, size)) {
+-        // the pixmap is too small, we need to make it larger. make it 10% wider
+-        // than the measured width to avoid resizing again as soon as the text
+-        // gets a bit wider due to different content.
+-
+-        m_pixmap = QPixmap(size.width() * 1.1f, size.height());
+-
+-        KIS_ASSERT(draw(text, size));
++    countFrame();
++
++    if (m_card.isNull() || !m_sinceRefresh.isValid() || m_sinceRefresh.elapsed() >= 250) {
++        m_sinceRefresh.start();
++        m_shownFps = m_frameMs > 0.0 ? qRound(1000.0 / m_frameMs) : 0;
++        const QString text = getText();
++        if (m_card.isNull() || text != m_cardText) {
++            render(text, gc.device() ? gc.device()->devicePixelRatioF() : 1.0);
++        }
+     }
+-
+-    QRectF r = m_pixmap.rect();
+-    r |= m_shadow->boundingRectFor(r);
+-
+-    m_pixmapItem->setPixmap(m_pixmap);
+-    m_scene->render(&gc, r.translated(20, 20), r);
++    gc.drawImage(QPointF(20, 20), m_card);
+ }
+ 
+-bool KisFpsDecoration::draw(const QString &text, QSize &outSize)
++void KisFpsDecoration::countFrame()
+ {
+-    m_pixmap.fill(Qt::transparent);
++    if (!m_sinceLastFrame.isValid()) {
++        m_sinceLastFrame.start();
++        return;
++    }
++    const qreal ms = m_sinceLastFrame.nsecsElapsed() / 1.0e6;
++    m_sinceLastFrame.start();
++    // mais de 1/4 de segundo sem quadro é mão parada, não lentidão; menos de 1 ms é o mesmo quadro
++    if (ms > 250.0 || ms < 1.0) return;
++    m_frameMs = m_frameMs > 0.0 ? m_frameMs * 0.9 + ms * 0.1 : ms;
++}
+ 
++void KisFpsDecoration::render(const QString &text, qreal devicePixelRatio)
++{
+     const int flags = Qt::AlignLeft | Qt::AlignTop | Qt::TextDontClip;
+-    QRect bounds;
++    const QRect bounds = QFontMetrics(m_font).boundingRect(QRect(0, 0, 2000, 2000), flags, text);
++    const QSize size = bounds.size() + QSize(26, 18);
+ 
+-    QPainter painter(&m_pixmap);
+-    painter.setFont(m_font);
++    m_cardText = text;
++    m_card = QImage(size * devicePixelRatio, QImage::Format_ARGB32_Premultiplied);
++    m_card.setDevicePixelRatio(devicePixelRatio);
++    m_card.fill(Qt::transparent);
+ 
++    // cartão escuro atrás do texto, senão ele some em cima do papel branco
++    QPainter painter(&m_card);
++    painter.setFont(m_font);
 +    painter.setRenderHint(QPainter::Antialiasing);
 +    painter.setPen(Qt::NoPen);
 +    painter.setBrush(QColor(0x16, 0x18, 0x1c, 225));
-+    painter.drawRoundedRect(m_pixmap.rect(), 10, 10);
-+
++    painter.drawRoundedRect(QRect(QPoint(0, 0), size), 10, 10);
      painter.setPen(QPen(QColor(0xF0, 0xF0, 0xF0)));
 -    painter.drawText(m_pixmap.rect().translated(1, 1), flags, text, &bounds);
-+    painter.drawText(m_pixmap.rect().translated(12, 8), flags, text, &bounds);
- 
+-
 -    outSize = bounds.size() + QSize(1, 1);
-+    outSize = bounds.size() + QSize(24, 16);
- 
-     if (m_pixmap.width() < outSize.width() || m_pixmap.height() != outSize.height()) {
-         return false; // pixmap is too small and needs a resize. rarely happens.
-@@ -97,29 +103,34 @@ bool KisFpsDecoration::draw(const QString &text, QSize &outSize)
+-
+-    if (m_pixmap.width() < outSize.width() || m_pixmap.height() != outSize.height()) {
+-        return false; // pixmap is too small and needs a resize. rarely happens.
+-    }
+-
+-    return true;
++    painter.drawText(QRect(QPoint(13, 9), bounds.size()), flags, text);
+ }
  
  QString KisFpsDecoration::getText() const
  {
@@ -43,11 +158,11 @@ index 99c60f60c2..f23a4a3ce8 100644
      QStringList lines;
 +    const auto number = [](qreal value) { return QString::number(value, 'f', 1).replace(QLatin1Char('.'), QLatin1Char(',')); };
  
-     if (KisOpenglCanvasDebugger::instance()->showFpsOnCanvas()) {
-         const qreal value = KisOpenglCanvasDebugger::instance()->accumulatedFps();
+-    if (KisOpenglCanvasDebugger::instance()->showFpsOnCanvas()) {
+-        const qreal value = KisOpenglCanvasDebugger::instance()->accumulatedFps();
 -        lines << QString("Canvas FPS: %1").arg(QString::number(value, 'f', 1));
-+        lines << QStringLiteral("Tela: %1 quadros por segundo").arg(qRound(value));
-     }
+-    }
++    lines << QStringLiteral("Tela em movimento: %1 quadros por segundo").arg(m_shownFps);
  
      KisStrokeSpeedMonitor *monitor = KisStrokeSpeedMonitor::instance();
  
@@ -84,6 +199,51 @@ index 99c60f60c2..f23a4a3ce8 100644
 -    return lines.join('\n');
 +    return lines.join(QLatin1Char('\n'));
  }
+diff --git a/libs/ui/kis_fps_decoration.h b/libs/ui/kis_fps_decoration.h
+index d67b276bd0..641c07a4f3 100644
+--- a/libs/ui/kis_fps_decoration.h
++++ b/libs/ui/kis_fps_decoration.h
+@@ -9,11 +9,9 @@
+ 
+ #include "canvas/kis_canvas_decoration.h"
+ 
++#include <QElapsedTimer>
+ #include <QFont>
+-
+-class QGraphicsScene;
+-class QGraphicsPixmapItem;
+-class QGraphicsDropShadowEffect;
++#include <QImage>
+ 
+ class KisFpsDecoration : public KisCanvasDecoration
+ {
+@@ -25,15 +23,19 @@ public:
+     static const QString idTag;
+ 
+ private:
+-    bool draw(const QString &text, QSize &outSize);
+-	QString getText() const;
++    void countFrame();
++    void render(const QString &text, qreal devicePixelRatio);
++    QString getText() const;
+ 
+     QFont m_font;
+-    QPixmap m_pixmap;
+-
+-    QGraphicsScene *m_scene;
+-    QGraphicsPixmapItem *m_pixmapItem;
+-    QGraphicsDropShadowEffect *m_shadow;
++    QImage m_card;
++    QString m_cardText;
++
++    // Nanquim: quadros da tela enquanto ela está em movimento (as pausas não contam)
++    QElapsedTimer m_sinceLastFrame;
++    QElapsedTimer m_sinceRefresh;
++    qreal m_frameMs {0.0};
++    int m_shownFps {0};
+ };
+ 
+ #endif /* __KIS_FPS_DECORATION_H */
 -- 
 2.43.0
 

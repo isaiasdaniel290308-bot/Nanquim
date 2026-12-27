@@ -798,6 +798,15 @@ void showSettingsAt(KisMainWindow *mw, int initialTab)
             });
         }
 #endif
+        // estes três só valem com a página passando pela placa de vídeo
+        const bool pageOnCard = KisConfig(true).useOpenGL();
+        const auto addCardRow = [l, p, pageOnCard](QWidget *row) {
+            QWidget *line = nqDivider(p);
+            l->addWidget(row);
+            l->addWidget(line);
+            row->setVisible(pageOnCard);
+            line->setVisible(pageOnCard);
+        };
         // escala da página na tela: 3 = alta qualidade (Krita), 2 = trilinear, 1 = bilinear (mais leve)
         const int filterModes[] = {3, 2, 1};
         const int curFilter = KisConfig(true).openGLFilteringMode();
@@ -807,20 +816,18 @@ void showSettingsAt(KisMainWindow *mw, int initialTab)
         QButtonGroup *filterGroup = new QButtonGroup(filterBox);
         fb->addLayout(chipRow(filterBox, filterGroup, {i18n("Alta qualidade"), i18n("Trilinear"), i18n("Bilinear")},
                               curFilter == 2 ? 1 : (curFilter == 1 || curFilter == 0) ? 2 : 0));
-        l->addWidget(settingRow(p, i18n("Qualidade da página na tela"),
+        addCardRow(settingRow(p, i18n("Qualidade da página na tela"),
                                 i18n("Alta qualidade é a do Krita. Bilinear é a mais leve, mas desliga a pré-visualização instantânea. "
                                      "Não muda o arquivo, só como a página aparece."), filterBox));
-        l->addWidget(nqDivider(p));
         const int curTexture = KisConfig(true).openGLTextureSize();
         QWidget *texBox = new QWidget(p);
         QHBoxLayout *tb = new QHBoxLayout(texBox);
         tb->setContentsMargins(0, 0, 0, 0);
         QButtonGroup *texGroup = new QButtonGroup(texBox);
         tb->addLayout(chipRow(texBox, texGroup, {i18n("256 px (como o Krita)"), i18n("512 px")}, curTexture >= 512 ? 1 : 0));
-        l->addWidget(settingRow(p, i18n("Blocos de textura"),
+        addCardRow(settingRow(p, i18n("Blocos de textura"),
                                 i18n("256 px deixa o traço mais fluido. 512 px pode aliviar zoom e giro em páginas grandes. "
                                      "Vale ao reabrir a página."), texBox));
-        l->addWidget(nqDivider(p));
         QObject::connect(filterGroup, &QButtonGroup::idClicked, d, [filterModes](int id) {
             KConfigGroup general = KSharedConfig::openConfig()->group("");
             general.writeEntry("OpenGLFilterMode", filterModes[qBound(0, id, 2)]);
@@ -835,10 +842,9 @@ void showSettingsAt(KisMainWindow *mw, int initialTab)
         });
         QCheckBox *lod = new QCheckBox(p);
         lod->setChecked(KisConfig(true).levelOfDetailEnabled());
-        l->addWidget(settingRow(p, i18n("Pré-visualização instantânea"),
+        addCardRow(settingRow(p, i18n("Pré-visualização instantânea"),
                                 i18n("Com o zoom em 50% ou menos, pincéis grandes e vários filtros aparecem primeiro numa "
                                      "versão reduzida e terminam logo depois. Deixa páginas grandes mais leves."), lod));
-        l->addWidget(nqDivider(p));
         // o medidor do próprio Krita: quadros da página e velocidade do pincel, em cima do desenho
         QCheckBox *strokeMeter = new QCheckBox(p);
         strokeMeter->setChecked(KisConfig(true).enableBrushSpeedLogging());

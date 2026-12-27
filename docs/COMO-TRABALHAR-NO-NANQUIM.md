@@ -49,6 +49,14 @@ Guia para qualquer pessoa ou IA que for mexer no código do Nanquim nesta arquit
 - **O núcleo do Krita compila num Linux comum** (Ubuntu 24.04, Qt 5), sem o app: `cmake -G Ninja -DCMAKE_BUILD_TYPE=Release` e `ninja kritaimage kritalcmsengine`. Dá para medir e conferir um patch do motor em uns 30 minutos, antes de gastar uma build.
 - **O aplicativo inteiro também abre num Linux comum**, com a interface do Nanquim: `ninja all`, `ninja install`, e na cópia de teste trocar por `#if 1` as linhas `#if defined(Q_OS_ANDROID) || defined(Q_OS_WIN)` de `KisMainWindow.cpp` e `KisApplication.cpp` (não vai para patch). Com `Xvfb` e `xdotool` dá para clicar e fotografar cada tela. Copiando arquivos para lá com `cp -a`, dê `touch` neles: a data antiga faz o `ninja` achar que nada mudou.
 
+### Página pelo processador (PC)
+
+- Configurações > Desempenho > Motor de vídeo > **Processador** grava `OpenGLRenderer=none` no `kritadisplayrc`: a página vai direto para a tela, como no Clip Studio. Medido em 27/12/2026 numa gravação do Prancheta: do levantar da caneta à tinta completa, 75 ms no Clip Studio e 163 ms no Nanquim pelo Direct3D; o tamanho da página não mudava nada.
+- **Uma janela com um `QOpenGLWidget` ou `QQuickWidget`, mesmo escondido, passa inteira pela placa no Windows** (`SwitchableWidgetComposition` é falso no Qt 5). Neste modo o painel de propriedades do texto do Krita só nasce ao ser aberto (patch 0012). Painel novo com esses widgets precisa do mesmo cuidado.
+- Zoom e giro reescalam a página inteira. O patch 0012 divide isso entre os núcleos e faz uma vez por quadro pintado. O resultado é igual pixel a pixel ao do Krita.
+- Pré-visualização instantânea, qualidade da página e blocos de textura só existem com a placa; por isso somem das configurações neste modo.
+- **A build de Windows abre no Wine**, sem placa de vídeo: `apt install wine64`, ambiente limpo (`env -i`, senão o Wine cai com `free(): invalid pointer`), `Xvfb` e `krita.exe --nosplash C:\\pagina.kra`. Dá para desenhar com `XTestFakeMotionEvent` a 240 pontos por segundo e medir de quanto em quanto tempo a tinta aparece. Mouse não é caneta: pressão e Windows Ink ainda precisam do PC de verdade.
+
 ### Mexer nos prédios do Cenário 3D (`NanquimCityBuildings.h`)
 
 - Cada tipo é uma função da classe `CityBuilding` e uma linha em `citySpec()` (tamanho de fábrica, altura do andar, nome). Tipo novo entra **no fim** da lista, porque a cena salva guarda o número dele.

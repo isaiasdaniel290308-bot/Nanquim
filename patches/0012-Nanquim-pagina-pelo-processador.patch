@@ -1,0 +1,204 @@
+From 739d7520197c2ee0eb41891f4d85e7c8f68127f1 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 27 Dec 2026 22:21:29 +0000
+Subject: [PATCH] =?UTF-8?q?Nanquim:=20p=C3=A1gina=20pelo=20processador=20f?=
+ =?UTF-8?q?luida?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Zoom e giro: os pedaços da página são reduzidos ao mesmo tempo, um por núcleo, e uma vez por
+quadro pintado em vez de uma vez por movimento do dedo. A imagem é igual pixel a pixel.
+
+Painel de propriedades do texto: com a página pelo processador ele só nasce ao ser aberto. Ele é
+desenhado pela placa, e no Windows basta existir para o Qt passar a janela inteira por ela.
+---
+ libs/ui/canvas/kis_prescaled_projection.cpp   | 47 ++++++++++++++++---
+ .../textproperties/TextPropertiesDock.cpp     | 26 +++++++++-
+ .../textproperties/TextPropertiesDock.h       |  4 ++
+ 3 files changed, 69 insertions(+), 8 deletions(-)
+
+diff --git a/libs/ui/canvas/kis_prescaled_projection.cpp b/libs/ui/canvas/kis_prescaled_projection.cpp
+index f1df7fe467..477d79b1c5 100644
+--- a/libs/ui/canvas/kis_prescaled_projection.cpp
++++ b/libs/ui/canvas/kis_prescaled_projection.cpp
+@@ -28,11 +28,14 @@
+ #include "kis_coordinates_converter.h"
+ #include "kis_projection_backend.h"
+ #include "kis_image_pyramid.h"
++#include "kis_image_patch.h"
+ #include "kis_display_filter.h"
+ #include <KisDisplayConfig.h>
+ 
+ #include <KisCanvasState.h>
+ 
++#include <QtConcurrent>
++
+ namespace {
+ /**
+  * RelevantCanvasState represents a part of the canvas state
+@@ -105,6 +108,9 @@ struct KisPrescaledProjection::Private {
+ 
+     QImage prescaledQImage;
+ 
++    // Nanquim: a página inteira precisa ser reescalada; quem faz é o próximo quadro pintado
++    bool needsPreScale {false};
++
+     std::optional<RelevantCanvasState> currentRelevantCanvasState;
+     QSize updatePatchSize;
+     QSize canvasSize;
+@@ -143,6 +149,13 @@ void KisPrescaledProjection::setImage(KisImageWSP image)
+ 
+ QImage KisPrescaledProjection::prescaledQImage() const
+ {
++    // Nanquim: o zoom e o giro mandam muito mais posições do que a tela consegue mostrar.
++    // Reescalar aqui, na hora de pintar, faz o trabalho uma vez por quadro, sempre na posição atual.
++    if (m_d->needsPreScale) {
++        KisPrescaledProjection *self = const_cast<KisPrescaledProjection*>(this);
++        self->updateViewportSize();
++        self->preScale();
++    }
+     return m_d->prescaledQImage;
+ }
+ 
+@@ -168,9 +181,8 @@ void KisPrescaledProjection::notifyCanvasStateChanged(const KisCanvasState &stat
+     if (!m_d->currentRelevantCanvasState ||
+         m_d->currentRelevantCanvasState->transformations() != relevantState.transformations()) {
+ 
+-        updateViewportSize();
+-        preScale();
+-    } else {
++        m_d->needsPreScale = true;
++    } else if (!m_d->needsPreScale) {
+         const QPointF moveOffset = m_d->currentRelevantCanvasState->viewportOffsetF - relevantState.viewportOffsetF;
+         viewportMoved(-moveOffset);
+     }
+@@ -279,12 +291,14 @@ void KisPrescaledProjection::recalculateCache(KisUpdateInfoSP info)
+ 
+     m_d->projectionBackend->recalculateCache(ppInfo);
+ 
+-    if(!info->dirtyViewportRect().isEmpty())
++    // Nanquim: se a página toda vai ser refeita no próximo quadro, este pedaço já vai junto
++    if (!m_d->needsPreScale && !info->dirtyViewportRect().isEmpty())
+         updateScaledImage(ppInfo);
+ }
+ 
+ void KisPrescaledProjection::preScale()
+ {
++    m_d->needsPreScale = false;
+     if (!m_d->image) return;
+ 
+     m_d->prescaledQImage.fill(0);
+@@ -296,15 +310,34 @@ void KisPrescaledProjection::preScale()
+     QVector<QRect> patches =
+         KritaUtils::splitRectIntoPatches(imageRect, m_d->updatePatchSize);
+ 
++    // Nanquim: reduzir os pedaços da página é quase todo o custo do zoom e do giro. Cada pedaço
++    // só lê a página, então todos são reduzidos ao mesmo tempo, um por núcleo; só a colagem no
++    // quadro, que é rápida, fica em fila. O resultado é igual ao de um pedaço por vez.
++    struct ScaledPatch {
++        KisPPUpdateInfoSP info;
++        KisImagePatch patch;
++    };
++    QVector<ScaledPatch> scaled;
++    scaled.reserve(patches.size());
++
+     Q_FOREACH (const QRect& rc, patches) {
+         QRect viewportPatch = m_d->coordinatesConverter->imageToViewport(rc).toAlignedRect();
+         KisPPUpdateInfoSP info = getInitialUpdateInformation(QRect());
+         fillInUpdateInformation(viewportPatch, info);
+-        QPainter gc(&m_d->prescaledQImage);
+-        gc.setCompositionMode(QPainter::CompositionMode_Source);
+-        drawUsingBackend(gc, info);
++        if (!info->imageRect.isEmpty()) scaled.append({info, KisImagePatch()});
+     }
+ 
++    KisProjectionBackend *backend = m_d->projectionBackend;
++    QtConcurrent::blockingMap(scaled, [backend](ScaledPatch &item) {
++        item.patch = backend->getNearestPatch(item.info);
++        if (item.info->transfer == KisPPUpdateInfo::PATCH) item.patch.preScale(item.info->viewportRect);
++    });
++
++    QPainter gc(&m_d->prescaledQImage);
++    gc.setCompositionMode(QPainter::CompositionMode_Source);
++    for (ScaledPatch &item : scaled) {
++        item.patch.drawMe(gc, item.info->viewportRect, item.info->renderHints);
++    }
+ }
+ 
+ void KisPrescaledProjection::setDisplayConfig(const KisDisplayConfig &config)
+diff --git a/plugins/dockers/textproperties/TextPropertiesDock.cpp b/plugins/dockers/textproperties/TextPropertiesDock.cpp
+index a81522a43b..c35ed717af 100644
+--- a/plugins/dockers/textproperties/TextPropertiesDock.cpp
++++ b/plugins/dockers/textproperties/TextPropertiesDock.cpp
+@@ -18,6 +18,7 @@
+ 
+ #include <KisViewManager.h>
+ #include <kis_canvas_resource_provider.h>
++#include <kis_config.h>
+ 
+ #include <KLocalizedContext>
+ 
+@@ -36,10 +37,27 @@ TextPropertiesDock::TextPropertiesDock()
+     : QDockWidget(i18n("Text Properties"))
+     , d(new Private)
+ {
++    setEnabled(true);
++
++    // Nanquim: este painel é desenhado pela placa de vídeo. No Windows basta ele existir, mesmo
++    // escondido, para o Qt passar a janela inteira pela placa em todo quadro. Com a página
++    // mostrada pelo processador isso atrasa o traço, então ali ele só nasce ao ser aberto.
++    if (!KisConfig(true).useOpenGL()) {
++        setWidget(new QWidget(this)); // o Krita conta com widget() sempre preenchido
++        return;
++    }
++    createQuickWidget();
++}
++
++void TextPropertiesDock::createQuickWidget()
++{
++    if (m_quickWidget) return;
++    QWidget *placeholder = widget();
++
+     m_quickWidget = new KisQQuickWidget(this);
+ 
+     setWidget(m_quickWidget);
+-    setEnabled(true);
++    if (placeholder) placeholder->deleteLater();
+ 
+     m_quickWidget->setMinimumHeight(100);
+ 
+@@ -54,6 +72,12 @@ TextPropertiesDock::TextPropertiesDock()
+     m_quickWidget->setPalette(this->palette());
+ }
+ 
++void TextPropertiesDock::showEvent(QShowEvent *event)
++{
++    createQuickWidget();
++    QDockWidget::showEvent(event);
++}
++
+ TextPropertiesDock::~TextPropertiesDock()
+ {
+     delete m_quickWidget;
+diff --git a/plugins/dockers/textproperties/TextPropertiesDock.h b/plugins/dockers/textproperties/TextPropertiesDock.h
+index 43c703ac5a..f864d76399 100644
+--- a/plugins/dockers/textproperties/TextPropertiesDock.h
++++ b/plugins/dockers/textproperties/TextPropertiesDock.h
+@@ -32,9 +32,13 @@ public:
+ public Q_SLOTS:
+     QColor modalColorDialog(QColor oldColor);
+ 
++protected:
++    void showEvent(QShowEvent *event) override;
+ 
+ 
+ private:
++    void createQuickWidget();
++
+     QPointer<KisCanvas2> m_canvas;
+     KisQQuickWidget *m_quickWidget {0};
+ 
+-- 
+2.43.0
+
