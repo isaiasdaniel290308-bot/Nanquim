@@ -775,29 +775,33 @@ void showSettingsAt(KisMainWindow *mw, int initialTab)
             l->addWidget(cores);
             l->addWidget(nqDivider(p));
         }
-#ifdef Q_OS_WIN
-        {
-            KConfigGroup general = KSharedConfig::openConfig()->group("");
-            const bool winInk = general.readEntry("useWin8PointerInput", true);
+        if (NQ_PC) {
+            // Sempre pelo KisConfig: o Krita lê esta opção do kritadisplayrc antes de abrir, e o
+            // resto do Nanquim fica no kritarc. Gravada no arquivo errado, ela não faz nada.
+            const bool winInk = KisConfig(true).useWin8PointerInput();
             QWidget *penBox = new QWidget(p);
             QHBoxLayout *pb = new QHBoxLayout(penBox);
             pb->setContentsMargins(0, 0, 0, 0);
             QButtonGroup *penGroup = new QButtonGroup(penBox);
             pb->addLayout(chipRow(penBox, penGroup, {i18n("Windows Ink"), i18n("WinTab")}, winInk ? 0 : 1));
+            QPushButton *penTest = nqButton(i18n("Testar"), penBox);
+            pb->addWidget(penTest);
             l->addWidget(settingRow(p, i18n("Mesa digitalizadora"),
-                                    i18n("Windows Ink funciona direto na maioria das mesas modernas. "
-                                         "Troque para WinTab se notar falha de pressão. Vale ao reabrir."), penBox));
+                                    i18n("Sem pressão? Use o mesmo que o Clip Studio mostra em Preferências > Tablet: "
+                                         "TabletPC é Windows Ink, Wintab é WinTab. Vale ao reabrir."), penBox));
+            // linha azul com P mudando: a pressão chega. Linha vermelha: a caneta está virando mouse
+            QObject::connect(penTest, &QPushButton::clicked, d, [d]() {
+                TabletTestDialog tester(d);
+                tester.exec();
+            });
             l->addWidget(nqDivider(p));
             QObject::connect(penGroup, &QButtonGroup::idClicked, d, [mw](int id) {
-                KConfigGroup g = KSharedConfig::openConfig()->group("");
-                g.writeEntry("useWin8PointerInput", id == 0);
-                KSharedConfig::openConfig()->sync();
+                KisConfig(false).setUseWin8PointerInput(id == 0);
                 showToast(mw, id == 0
-                    ? i18n("Windows Ink ativado · reabra o Nanquim para aplicar")
-                    : i18n("WinTab ativado · reabra o Nanquim para aplicar"));
+                    ? i18n("Windows Ink escolhido · feche e abra o Nanquim para usar")
+                    : i18n("WinTab escolhido · feche e abra o Nanquim para usar"));
             });
         }
-#endif
         // estes três só valem com a página passando pela placa de vídeo
         const bool pageOnCard = KisConfig(true).useOpenGL();
         const auto addCardRow = [l, p, pageOnCard](QWidget *row) {

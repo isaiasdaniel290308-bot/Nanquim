@@ -232,6 +232,7 @@
 #include <strokes/freehand_stroke.h>
 #include <strokes/KisFreehandStrokeInfo.h>
 #include <kis_paint_information.h>
+#include "input/wintab/drawpile_tablettester/tablettester.h"
 
 // KisApplication.cpp: instala .kpp, .bundle e .sut
 bool nanquimImportResourcePublic(QWidget *parent, const QString &url);
@@ -416,8 +417,9 @@ void NanquimTabletUi::install(KisMainWindow *mw)
     }
 #elif defined(Q_OS_WIN)
     // perfil inicial otimizado para PC Windows (páginas grandes de HQ em 300-600 DPI):
-    // 65% RAM / 50% soft / 8 GiB swap, aceleração por GPU, Prévia instantânea (LOD)
-    // e Windows Ink ativo por padrão (alternável em Configurações > Desempenho).
+    // 65% RAM / 50% soft / 8 GiB swap, aceleração por GPU e Prévia instantânea (LOD).
+    // A entrada da caneta fica no padrão do Krita: WinTab, ou Windows Ink se não houver WinTab
+    // (alternável em Configurações > Desempenho).
     {
         KConfigGroup nq = KSharedConfig::openConfig()->group("Nanquim");
         if (!nq.readEntry("winPerfDefaultsV2", false)) {
@@ -428,7 +430,6 @@ void NanquimTabletUi::install(KisMainWindow *mw)
             if (icfg.maxSwapSize() < 8192) icfg.setMaxSwapSize(8192);
             KConfigGroup general = KSharedConfig::openConfig()->group("");
             general.writeEntry("useOpenGL", true);
-            general.writeEntry("useWin8PointerInput", true);
             nq.writeEntry("winPerfDefaultsV2", true);
             KSharedConfig::openConfig()->sync();
         }
