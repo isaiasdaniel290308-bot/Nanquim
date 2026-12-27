@@ -24,6 +24,8 @@ Guia para qualquer pessoa ou IA que for mexer no código do Nanquim nesta arquit
   4. `0004-Nanquim-identidade-e-abertura-android.patch` — nome, ícone, splash nativa, intents de importação e `versionCode` monotônico.
   5. `0008-Nanquim-pc-estavel.patch` — ícone dos Recentes sem abrir PSD/TIFF inteiro e salvamento automático que se espaça em páginas enormes. (O 0005 a 0007 cuidam de salvar, pincéis de efeito e abertura com faixa. Patch novo que vale no PC precisa entrar também na lista de `windows.yml`.)
   6. `0009-Nanquim-fontes-na-hora.patch` — fonte adicionada com o app aberto aparece sem reiniciar.
+  7. `0010-Nanquim-camada-cinza-rapida.patch` — camada em cinza numa página colorida é convertida por uma tabela de 256 tons, em vez de passar pixel a pixel pelo LittleCMS.
+  8. `0011-Nanquim-medidor-do-traco.patch` — medidor do traço em português, com a conclusão escrita.
 
 ## Como alterar arquivos próprios do Nanquim (`nanquim-src/`)
 
@@ -38,6 +40,13 @@ Guia para qualquer pessoa ou IA que for mexer no código do Nanquim nesta arquit
 
 - A opção de verdade da pré-visualização instantânea é `levelOfDetailEnabled`; use `KisConfig::setLevelOfDetailEnabled`. Ela só age com o zoom em 50% ou menos e com a página em "Alta qualidade" ou "Trilinear".
 - `NanquimVideo.inc.h` deixa trocar o Direct3D (ANGLE) pelo OpenGL da placa. O `canvasState` do Krita não detecta queda: é gravado no `kritarc` e lido do `kritadisplayrc`. Quem protege é o `videoTrial` (pedido, abrindo, ok).
+
+### Desempenho: o que já foi medido
+
+- **Camada em cinza** ocupa metade da memória da colorida. Sem o patch 0010 ela custava cerca de 7 vezes mais para juntar com o resto da página; com ele, fica perto da colorida. O resultado é igual pixel a pixel.
+- **Núcleos** (`NanquimCores.h` e `NanquimCores.inc.h`): Configurações > Desempenho > Núcleos do processador junta de novo um pedaço da página com todos, 3/4 e metade dos núcleos e fica com o mais rápido. Todos continuam sendo o padrão, a não ser que menos ganhe por mais de 6%.
+- **Prévia do Cenário 3D** (`Scene3dViewport`): leve enquanto algo muda, completa em outra thread quando para. `previewKey` precisa conhecer tudo o que muda o desenho: opção nova na prévia entra lá, senão a tela fica com a imagem antiga. O que roda na outra thread não pode ler nada do widget. Teste em `testes/previa.cpp`.
+- **O núcleo do Krita compila num Linux comum** (Ubuntu 24.04, Qt 5), sem o app: `cmake -G Ninja -DCMAKE_BUILD_TYPE=Release` e `ninja kritaimage kritalcmsengine`. Dá para medir e conferir um patch do motor em uns 30 minutos, antes de gastar uma build.
 
 ### Mexer nos prédios do Cenário 3D (`NanquimCityBuildings.h`)
 

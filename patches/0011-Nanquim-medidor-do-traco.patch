@@ -1,0 +1,70 @@
+From 2a592821606e79fe9a36f9445b48a812cbf7d765 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 27 Dec 2026 18:10:32 +0000
+Subject: [PATCH] =?UTF-8?q?Nanquim:=20medidor=20do=20tra=C3=A7o=20em=20por?=
+ =?UTF-8?q?tugu=C3=AAs?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Diz se o pincel acompanhou a caneta, em vez de só mostrar os números.
+---
+ libs/ui/kis_fps_decoration.cpp | 33 +++++++++++++++++++--------------
+ 1 file changed, 19 insertions(+), 14 deletions(-)
+
+diff --git a/libs/ui/kis_fps_decoration.cpp b/libs/ui/kis_fps_decoration.cpp
+index 99c60f60c2..8f74f025fd 100644
+--- a/libs/ui/kis_fps_decoration.cpp
++++ b/libs/ui/kis_fps_decoration.cpp
+@@ -97,29 +97,34 @@ bool KisFpsDecoration::draw(const QString &text, QSize &outSize)
+ 
+ QString KisFpsDecoration::getText() const
+ {
++    // Nanquim: em português e com a conclusão escrita, para dar para usar sem saber o que é px/ms
+     QStringList lines;
++    const auto number = [](qreal value) { return QString::number(value, 'f', 1).replace(QLatin1Char('.'), QLatin1Char(',')); };
+ 
+     if (KisOpenglCanvasDebugger::instance()->showFpsOnCanvas()) {
+         const qreal value = KisOpenglCanvasDebugger::instance()->accumulatedFps();
+-        lines << QString("Canvas FPS: %1").arg(QString::number(value, 'f', 1));
++        lines << QStringLiteral("Tela: %1 quadros por segundo").arg(qRound(value));
+     }
+ 
+     KisStrokeSpeedMonitor *monitor = KisStrokeSpeedMonitor::instance();
+ 
+     if (monitor->haveStrokeSpeedMeasurement()) {
+-        lines << QString("Last cursor/brush speed (px/ms): %1/%2%3")
+-                .arg(monitor->lastCursorSpeed(), 0, 'f', 1)
+-                .arg(monitor->lastRenderingSpeed(), 0, 'f', 1)
+-                .arg(monitor->lastStrokeSaturated() ? " (!)" : "");
+-        lines << QString("Last brush framerate: %1 fps")
+-                .arg(monitor->lastFps(), 0, 'f', 1);
+-
+-        lines << QString("Average cursor/brush speed (px/ms): %1/%2")
+-                .arg(monitor->avgCursorSpeed(), 0, 'f', 1)
+-                .arg(monitor->avgRenderingSpeed(), 0, 'f', 1);
+-        lines << QString("Average brush framerate: %1 fps")
+-                .arg(monitor->avgFps(), 0, 'f', 1);
++        if (monitor->lastCursorSpeed() <= 0.0) {
++            lines << QStringLiteral("Faça um traço para medir o pincel");
++            return lines.join(QLatin1Char('\n'));
++        }
++        lines << QStringLiteral("Último traço: %1")
++                .arg(monitor->lastStrokeSaturated() ? QStringLiteral("o pincel ficou para trás")
++                                                    : QStringLiteral("o pincel acompanhou a caneta"));
++        lines << QStringLiteral("Caneta %1 · pincel %2 (px/ms) · %3 quadros por segundo")
++                .arg(number(monitor->lastCursorSpeed()), number(monitor->lastRenderingSpeed()))
++                .arg(qRound(monitor->lastFps()));
++
++        if (monitor->avgCursorSpeed() > 0.0) { // o Krita só tira a média dos traços que atrasaram
++            lines << QStringLiteral("Média dos que atrasaram: caneta %1 · pincel %2")
++                    .arg(number(monitor->avgCursorSpeed()), number(monitor->avgRenderingSpeed()));
++        }
+     }
+ 
+-    return lines.join('\n');
++    return lines.join(QLatin1Char('\n'));
+ }
+-- 
+2.43.0
+

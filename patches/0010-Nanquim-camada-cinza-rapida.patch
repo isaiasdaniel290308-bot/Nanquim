@@ -1,0 +1,104 @@
+From 19d606eea3549f81030985cf382f775b10e8c191 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 27 Dec 2026 18:10:32 +0000
+Subject: [PATCH] =?UTF-8?q?Nanquim:=20camada=20em=20cinza=20r=C3=A1pida?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Camada em cinza ocupa metade da memória, mas cada pixel dela passava pelo conversor completo de
+perfis de cor toda vez que a página era montada. São só 256 tons: agora eles são convertidos uma vez
+e o resto é consulta a uma tabela, com o mesmo resultado. Blocos inteiros são convertidos de uma vez,
+em vez de linha por linha.
+---
+ libs/pigment/KoColorSpace.cpp                 |  9 +++++-
+ .../color/lcms2engine/IccColorSpaceEngine.cpp | 28 +++++++++++++++++++
+ 2 files changed, 36 insertions(+), 1 deletion(-)
+
+diff --git a/libs/pigment/KoColorSpace.cpp b/libs/pigment/KoColorSpace.cpp
+index d3f80df061..525c5c4e5c 100644
+--- a/libs/pigment/KoColorSpace.cpp
++++ b/libs/pigment/KoColorSpace.cpp
+@@ -544,13 +544,20 @@ void KoColorSpace::bitBlt(const KoColorSpace* srcSpace, const KoCompositeOp::Par
+             const bool noChannelFlags = params.channelFlags.isEmpty() ||
+                     params.channelFlags == srcSpace->channelFlags(true, true);
+ 
+-            if (noChannelFlags) {
++            if (noChannelFlags && params.srcRowStride == qint32(params.cols * srcSpace->pixelSize())) {
++                // Nanquim: linhas coladas na memória (um bloco inteiro da camada) vão de uma vez só.
++                // Uma chamada por linha de 64 pixels gastava mais procurando a conversão que convertendo.
++                srcSpace->convertPixelsTo(params.srcRowStart, conversionData, this, params.rows * params.cols,
++                                          renderingIntent, conversionFlags);
++            } else if (noChannelFlags) {
+                 for(qint32 row=0; row<params.rows; row++) {
+                     srcSpace->convertPixelsTo(params.srcRowStart + row * params.srcRowStride,
+                                               conversionData     + row * conversionBufferStride, this, params.cols,
+                                               renderingIntent, conversionFlags);
+                 }
++            }
+ 
++            if (noChannelFlags) {
+                 KoCompositeOp::ParameterInfo paramInfo(params);
+                 paramInfo.srcRowStart  = conversionData;
+                 paramInfo.srcRowStride = conversionBufferStride;
+diff --git a/plugins/color/lcms2engine/IccColorSpaceEngine.cpp b/plugins/color/lcms2engine/IccColorSpaceEngine.cpp
+index 1af71215d8..06f94c5284 100644
+--- a/plugins/color/lcms2engine/IccColorSpaceEngine.cpp
++++ b/plugins/color/lcms2engine/IccColorSpaceEngine.cpp
+@@ -7,6 +7,10 @@
+ 
+ #include "IccColorSpaceEngine.h"
+ 
++#include <cstring>
++
++#include <QVector>
++
+ #include <klocalizedstring.h>
+ 
+ #include <KoColorModelStandardIds.h>
+@@ -48,6 +52,19 @@ public:
+                                          conversionFlags);
+ 
+         Q_ASSERT(m_transform);
++
++        // Nanquim: camada em cinza de 8 bits numa página colorida de 8 bits. São só 256 tons,
++        // então converte todos uma vez e depois consulta a tabela, em vez de passar cada pixel
++        // pelo LittleCMS. O resultado é o mesmo: a cor só depende do tom, e o alfa é copiado à parte.
++        if (m_transform && srcColorSpaceType == TYPE_GRAYA_8 && dstColorSpaceType == TYPE_BGRA_8) {
++            quint8 tones[256 * 2];
++            for (int i = 0; i < 256; ++i) {
++                tones[2 * i] = quint8(i);
++                tones[2 * i + 1] = 255;
++            }
++            m_grayTable.resize(256 * 4);
++            cmsDoTransform(m_transform, tones, m_grayTable.data(), 256);
++        }
+     }
+ 
+     ~KoLcmsColorConversionTransformation() override
+@@ -61,11 +78,22 @@ public:
+     {
+         Q_ASSERT(m_transform);
+ 
++        if (!m_grayTable.isEmpty()) {
++            const quint8 *table = m_grayTable.constData();
++            for (qint32 i = 0; i < numPixels; ++i, src += 2, dst += 4) {
++                const quint8 alpha = src[1];
++                memcpy(dst, table + 4 * src[0], 4);
++                dst[3] = alpha;
++            }
++            return;
++        }
++
+         cmsDoTransform(m_transform, const_cast<quint8 *>(src), dst, numPixels);
+ 
+     }
+ private:
+     mutable cmsHTRANSFORM m_transform;
++    QVector<quint8> m_grayTable; // Nanquim: os 256 tons já convertidos, ou vazio
+ };
+ 
+ class KoLcmsColorProofingConversionTransformation : public KoColorProofingConversionTransformation
+-- 
+2.43.0
+

@@ -213,6 +213,9 @@
 #include "kis_config.h"
 #include "opengl/kis_opengl.h"
 #include "NanquimVideoInfo.h"
+#include "NanquimCores.h"
+#include <KisImageConfigNotifier.h>
+#include <QThread>
 #include "tool/kis_smoothing_options.h"
 #include "canvas/kis_canvas2.h"
 #include <KoToolBase.h>

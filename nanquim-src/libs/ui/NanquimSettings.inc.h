@@ -504,6 +504,7 @@ QWidget *settingRow(QWidget *parent, const QString &title, const QString &info, 
 }
 
 #include "NanquimVideo.inc.h"
+#include "NanquimCores.inc.h"
 
 // Relatório do medidor de fluidez: copia para colar numa conversa ou num issue
 void showAnimMeterSheet(KisMainWindow *mw)
@@ -770,6 +771,10 @@ void showSettingsAt(KisMainWindow *mw, int initialTab)
             l->addWidget(videoEngineRow(mw, p));
             l->addWidget(nqDivider(p));
         }
+        if (QWidget *cores = coresRow(mw, p)) {
+            l->addWidget(cores);
+            l->addWidget(nqDivider(p));
+        }
 #ifdef Q_OS_WIN
         {
             KConfigGroup general = KSharedConfig::openConfig()->group("");
@@ -838,8 +843,8 @@ void showSettingsAt(KisMainWindow *mw, int initialTab)
         QCheckBox *strokeMeter = new QCheckBox(p);
         strokeMeter->setChecked(KisConfig(true).enableBrushSpeedLogging());
         l->addWidget(settingRow(p, i18n("Medidor do traço"),
-                                i18n("Mostra em cima da página os quadros por segundo e a velocidade do pincel. "
-                                     "Um (!) avisa que o pincel não acompanhou a caneta. Bom para comparar ajustes."), strokeMeter));
+                                i18n("Mostra em cima da página os quadros por segundo e se o pincel acompanhou a caneta "
+                                     "no último traço. Bom para comparar ajustes."), strokeMeter));
         l->addWidget(nqDivider(p));
         QObject::connect(strokeMeter, &QCheckBox::toggled, d, [](bool on) {
             KisConfig cfg(false);

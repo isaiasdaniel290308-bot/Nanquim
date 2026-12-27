@@ -29,9 +29,13 @@
 #include <QDir>
 #include <QStandardPaths>
 #include <QElapsedTimer>
+#include <QFutureWatcher>
+#include <QTimer>
+#include <QtConcurrent>
 #include <QtMath>
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <functional>
 #include <queue>
 #include "NanquimTheme.h"
@@ -438,7 +442,8 @@ struct RenderOptions {
     double sunElevationDeg = 52.0;// altura do sol (12..85°)
     int selectedIndex = -1;
     double frameAspect = 0.0;     // proporção real da página/seleção
-    bool interactiveDrag = false; // true apenas durante arraste ativo (restaura qualidade total ao soltar)
+    bool interactiveDrag = false; // true só enquanto algo muda (a versão completa vem logo depois)
+    bool detailed = sceneDetailed(); // lido na criação: a versão completa é desenhada em outra thread
     const SceneGeometryCache *geomCache = nullptr;
 };
 
@@ -1493,7 +1498,7 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
                     ws.shade = drawShadowsPass && (opt.draftShading || activePass == PassShadowsOnly);
                     ws.unit = opt.draftStamp ? strokeScale / weightMul : 1.0;
                     ws.stroke = depthW * strokeScale;
-                    ws.detail = (fastDrag ? 0.28 : 1.0) * (sceneDetailed() ? 1.35 : 0.85);
+                    ws.detail = (fastDrag ? 0.28 : 1.0) * (opt.detailed ? 1.35 : 0.85);
                     ws.main = tintSel ? selCol : blueMain;
                     ws.sub = tintSel ? selCol : blueSub;
                     if (!tintSel && fogT > 0.05) {
@@ -1680,7 +1685,7 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
                 gs.shade = drawShadowsPass && (opt.draftShading || activePass == PassShadowsOnly);
                 gs.unit = opt.draftStamp ? strokeScale / weightMul : 1.0;
                 gs.stroke = qBound(0.56, 1.18 - df.styleDepth * 0.013, 1.15) * strokeScale;
-                gs.detail = sceneDetailed() ? 1.35 : 0.85;
+                gs.detail = opt.detailed ? 1.35 : 0.85;
                 gs.main = sel ? selCol : blueMain;
                 gs.sub = sel ? selCol : blueSub;
                 if (!sel && fogT > 0.05) {
@@ -1923,6 +1928,14 @@ public:
         setAttribute(Qt::WA_AcceptTouchEvents, true);
         setFocusPolicy(Qt::StrongFocus);
         m_uiSyncTimer.start();
+        m_settle.setSingleShot(true);
+        m_settle.setInterval(130);
+        QObject::connect(&m_settle, &QTimer::timeout, this, [this]() { startFinal(); });
+        QObject::connect(&m_job, &QFutureWatcher<Shot>::finished, this, [this]() {
+            m_final = m_job.result();
+            if (m_final.key == m_wanted) update();
+            else if (!m_settle.isActive()) startFinal(); // mudou enquanto desenhava: faz a de agora
+        });
         if (!loadLastScene(camera, objects)) {
             loadPreset(9, objects, camera);
         }
@@ -2333,9 +2346,16 @@ protected:
         e->accept();
     }
 
-    void paintEvent(QPaintEvent *) override
+    // Prévia em dois tempos: enquanto algo muda (dedo, zoom, controle deslizante) sai uma versão leve na
+    // hora; quando para, a completa é desenhada em outra thread e troca de lugar com ela. A tela nunca
+    // espera pela completa, que em cena cheia leva mais de um décimo de segundo.
+    struct Shot {
+        quint64 key = 0;
+        QImage image;
+    };
+
+    RenderOptions previewOptions() const
     {
-        QPainter g(this);
         RenderOptions ro;
         ro.showGrid = showGrid;
         ro.showHorizon = showHorizon;
@@ -2347,26 +2367,95 @@ protected:
         ro.sunElevationDeg = sunElevationDeg;
         ro.selectedIndex = selectedIndex;
         ro.frameAspect = frameAspect;
-        const bool fastDrag = (m_dragging || m_twoFinger);
-        ro.interactiveDrag = fastDrag;
+        return ro;
+    }
+
+    QRect previewRect() const { return rect().adjusted(2, 2, -2, -2); }
+
+    // Tudo o que muda o desenho da prévia; o que não está aqui não faz a cena ser redesenhada
+    quint64 previewKey(const RenderOptions &ro) const
+    {
+        const QSize sz = previewRect().size();
+        const double v[] = {
+            camera.yawDeg, camera.pitchDeg, camera.rollDeg, camera.dist, camera.focalMm, camera.fisheye,
+            camera.firstPerson ? 1.0 : 0.0, camera.target.x, camera.target.y, camera.target.z,
+            ro.sunAzimuthDeg, ro.sunElevationDeg, ro.frameAspect, double(ro.selectedIndex),
+            double(ro.showGrid | ro.showHorizon << 1 | ro.occludeHidden << 2 | ro.showShadows << 3
+                   | ro.showComposition << 4 | ro.autoCutWalls << 5 | ro.detailed << 6),
+            double(sz.width()), double(sz.height()), devicePixelRatioF(), double(NanquimTheme::palette().accent.rgba())};
+        quint64 h = m_geomCache.signature | 1;
+        for (double d : v) {
+            quint64 bits;
+            std::memcpy(&bits, &d, sizeof bits);
+            h = (h ^ bits) * 1099511628211ULL;
+            h ^= h >> 29;
+        }
+        return h | 1; // zero = nenhuma
+    }
+
+    void startFinal()
+    {
+        if (m_job.isRunning() || previewRect().width() < 8 || previewRect().height() < 8) return;
         m_geomCache.ensureBuilt(objects);
+        const RenderOptions ro = previewOptions();
+        const quint64 key = m_wanted = previewKey(ro);
+        if (m_final.key == key) return;
+        const QSize size = previewRect().size();
+        const qreal dpr = devicePixelRatioF();
+        const Camera cam = camera;
+        const QVector<SceneObject> objs = objects;
+        const SceneGeometryCache geo = m_geomCache; // cópia barata: os vetores são compartilhados
+        const QFont fnt = font();
+        m_job.setFuture(QtConcurrent::run([=]() {
+            Shot shot;
+            shot.key = key;
+            shot.image = QImage(size * dpr, QImage::Format_RGB32);
+            shot.image.setDevicePixelRatio(dpr);
+            RenderOptions full = ro;
+            full.geomCache = &geo;
+            QPainter g(&shot.image);
+            g.setFont(fnt);
+            paintScene(g, QRectF(QPointF(), QSizeF(size)), cam, objs, full);
+            return shot;
+        }));
+    }
+
+    void paintQuick(QPainter &g, const QRect &dst, RenderOptions ro)
+    {
+        // A resolução acompanha o aparelho: sobe enquanto o quadro sai folgado, desce quando aperta
+        const QSize sz(qMax(120, qRound(dst.width() * m_quickScale)), qMax(90, qRound(dst.height() * m_quickScale)));
+        if (m_dragBuf.size() != sz) m_dragBuf = QImage(sz, QImage::Format_RGB32);
+        ro.interactiveDrag = true;
         ro.geomCache = &m_geomCache;
-        const QRect dstRect = rect().adjusted(2, 2, -2, -2);
-        if (fastDrag && dstRect.width() >= 240 && dstRect.height() >= 180) {
-            // Renderiza em meia resolução (0.5x = 4x menos pixels na CPU) só enquanto arrasta;
-            // ao soltar o dedo, redesenha em resolução nativa 100% com AA e sombras!
-            const QSize halfSz(qMax(120, dstRect.width() / 2), qMax(90, dstRect.height() / 2));
-            if (m_dragBuf.size() != halfSz) {
-                m_dragBuf = QImage(halfSz, QImage::Format_RGB32);
-            }
-            {
-                QPainter bg(&m_dragBuf);
-                paintScene(bg, QRectF(0, 0, halfSz.width(), halfSz.height()), camera, objects, ro);
-            }
-            g.setRenderHint(QPainter::SmoothPixmapTransform, false);
-            g.drawImage(dstRect, m_dragBuf);
+        QElapsedTimer took;
+        took.start();
+        {
+            QPainter bg(&m_dragBuf);
+            paintScene(bg, QRectF(0, 0, sz.width(), sz.height()), camera, objects, ro);
+        }
+        const double ms = took.nsecsElapsed() / 1e6;
+        if (ms > 13.0) m_quickScale = qMax(0.4, m_quickScale * 0.85);
+        else if (ms < 6.0) m_quickScale = qMin(1.0, m_quickScale * 1.1);
+        g.setRenderHint(QPainter::SmoothPixmapTransform, false);
+        g.drawImage(dst, m_dragBuf);
+    }
+
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter g(this);
+        m_geomCache.ensureBuilt(objects);
+        const RenderOptions ro = previewOptions();
+        m_wanted = previewKey(ro);
+        if (m_final.key == m_wanted) {
+            g.drawImage(previewRect().topLeft(), m_final.image);
+            m_waiting = 0;
         } else {
-            paintScene(g, dstRect, camera, objects, ro);
+            paintQuick(g, previewRect(), ro);
+            // a contagem só recomeça quando a cena muda: repintar a mesma não pode adiar a completa
+            if (m_waiting != m_wanted) {
+                m_waiting = m_wanted;
+                m_settle.start();
+            }
         }
 
         // Gizmo 3D interativo sobre o objeto selecionado (apenas na prévia, nunca vai para o carimbo!)
@@ -2451,6 +2540,12 @@ private:
     };
     mutable SceneGeometryCache m_geomCache;
     QImage m_dragBuf;
+    double m_quickScale = 0.5;
+    QTimer m_settle;
+    quint64 m_wanted = 0;   // o desenho que a tela pede agora
+    quint64 m_waiting = 0;  // o que está esperando a contagem ou a outra thread
+    Shot m_final;           // o último que ficou pronto
+    QFutureWatcher<Shot> m_job;
     QElapsedTimer m_uiSyncTimer;
     QVector<UndoSnap> m_undoStack;
     QPointF m_lastPos;
