@@ -255,7 +255,7 @@ public:
         g->setRenderHint(QPainter::Antialiasing);
         const QRectF tile = QRectF(option.rect).adjusted(5, 4, -5, -4);
         if (index.data(BrushIdRole).toInt() == BRUSH_MORE_ID) {
-            QPen dash(QColor(84, 81, 74), 1.2, Qt::DashLine);
+            QPen dash(NanquimTheme::palette().border3, 1.2, Qt::DashLine);
             g->setPen(dash);
             g->setBrush(Qt::NoBrush);
             g->drawRoundedRect(tile.adjusted(0.5, 0.5, -0.5, -0.5), 9, 9);
@@ -280,7 +280,8 @@ public:
         QFont f = option.font;
         f.setPixelSize(11);
         g->setFont(f);
-        g->setPen(current ? NanquimTheme::palette().text : QColor(198, 193, 182));
+        const NanquimTheme::Palette &pal = NanquimTheme::palette();
+        g->setPen(current ? pal.text : NanquimTheme::mixColor(pal.text, pal.textMuted, 0.4));
         const QRectF label(tile.left() + 3, tile.bottom() - 22, tile.width() - 6, 18);
         g->drawText(label, Qt::AlignCenter,
                     QFontMetrics(f).elidedText(index.data(BrushShortRole).toString(), Qt::ElideRight, int(label.width())));
@@ -1011,19 +1012,19 @@ QDockWidget *buildBrushDock(KisMainWindow *mw)
     dock->setFeatures(QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetClosable);
     QWidget *body = new QWidget(dock);
     body->setObjectName(QStringLiteral("nanquimBrushColumn"));
-    body->setStyleSheet(QStringLiteral("QWidget#nanquimBrushColumn { background: #2e2d29; }"
-                                       "QFrame#nanquimBrushColumnCard { background: #2e2d29; border: 1px solid #4a4842; border-radius: 12px; }"));
+    // mesmo fundo das outras barras. A rolagem é fina para sobrar largura para o nome do pincel
+    body->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral(
+        "QWidget#nanquimBrushColumn { background: #24231f; }"
+        "QScrollBar:vertical { background: transparent; width: 6px; margin: 0; }"
+        "QScrollBar::handle:vertical { background: #5a574f; border-radius: 3px; min-height: 30px; }"
+        "QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::sub-page"
+        " { background: none; border: none; width: 0; height: 0; }")));
     QVBoxLayout *outer = new QVBoxLayout(body);
-    outer->setContentsMargins(8, 8, 6, 8);
-    QFrame *card = new QFrame(body);
-    card->setObjectName(QStringLiteral("nanquimBrushColumnCard"));
-    QVBoxLayout *inner = new QVBoxLayout(card);
-    inner->setContentsMargins(2, 6, 2, 6);
-    QListView *list = makeBrushList(card, true);
-    inner->addWidget(list);
-    outer->addWidget(card);
+    outer->setContentsMargins(4, 8, 2, 8);
+    QListView *list = makeBrushList(body, true);
+    outer->addWidget(list);
     dock->setWidget(body);
-    dock->setMinimumWidth(84);
+    dock->setMinimumWidth(88);
     QStandardItemModel *model = static_cast<QStandardItemModel*>(list->model());
 
     // a coluna mostra os favoritos do artista; o último quadradinho abre a janela de pincéis

@@ -19,6 +19,9 @@ python3 testes/simbolos.py
 echo "== Cor de destaque segue os Ajustes"
 python3 testes/destaque.py
 
+echo "== Estilos passam pela paleta do tema"
+python3 testes/cores.py
+
 echo "== Escala visual (cantos, fontes e pesos)"
 python3 testes/escala.py
 

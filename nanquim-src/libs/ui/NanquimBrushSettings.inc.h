@@ -336,7 +336,7 @@ QDockWidget *buildBrushSettingsDock(KisMainWindow *mw)
         QHBoxLayout *t = new QHBoxLayout();
         t->addWidget(nqLabel(title, "nqItem", body), 1);
         QLabel *v = nqLabel(QString(), "nqSmall", body);
-        v->setStyleSheet(QStringLiteral("font-size: 14px; color: #a8a398;"));
+        v->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral("font-size: 14px; color: #a8a398;")));
         t->addWidget(v);
         QSlider *s = new QSlider(Qt::Horizontal, body);
         s->setRange(min, max);
@@ -384,7 +384,7 @@ QDockWidget *buildBrushSettingsDock(KisMainWindow *mw)
     QHBoxLayout *strHead = new QHBoxLayout();
     strHead->addWidget(nqLabel(i18n("Força"), "nqItem", stabBlock), 1);
     QLabel *strVal = nqLabel(QString(), "nqSmall", stabBlock);
-    strVal->setStyleSheet(QStringLiteral("font-size: 14px; color: #a8a398;"));
+    strVal->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral("font-size: 14px; color: #a8a398;")));
     strHead->addWidget(strVal);
     sb->addLayout(strHead);
     QSlider *strength = new QSlider(Qt::Horizontal, stabBlock);

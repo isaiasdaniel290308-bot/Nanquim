@@ -338,13 +338,13 @@ public:
         QHBoxLayout *head = new QHBoxLayout();
         head->setSpacing(4);
         m_title = new QLabel(QStringLiteral("Referência"), this);
-        m_title->setStyleSheet(QStringLiteral("font-size: 13px; font-weight: 700; color: #eeeae0; background: transparent;"));
+        m_title->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral("font-size: 13px; font-weight: 700; color: #eeeae0; background: transparent;")));
         m_title->setAttribute(Qt::WA_TransparentForMouseEvents, true);
         head->addWidget(m_title, 1);
 
         m_prevBtn = makeMiniBtn(QStringLiteral("‹"), QStringLiteral("Imagem anterior"));
         m_countLbl = new QLabel(QStringLiteral("0/0"), this);
-        m_countLbl->setStyleSheet(QStringLiteral("font-size: 12px; color: #a8a398; padding: 0 2px; background: transparent;"));
+        m_countLbl->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral("font-size: 12px; color: #a8a398; padding: 0 2px; background: transparent;")));
         m_countLbl->setAttribute(Qt::WA_TransparentForMouseEvents, true);
         m_nextBtn = makeMiniBtn(QStringLiteral("›"), QStringLiteral("Próxima imagem"));
         m_minBtn  = makeMiniBtn(QStringLiteral("—"), QStringLiteral("Minimizar / expandir janela"));

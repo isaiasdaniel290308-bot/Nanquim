@@ -223,10 +223,10 @@ void buildQuickColors(KisMainWindow *mw)
 {
     QFrame *bar = new QFrame(mw);
     bar->setObjectName(QUICK_COLORS_ID);
-    bar->setStyleSheet(QStringLiteral(
+    bar->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral(
         "QFrame#nanquimQuickColors { background: " NQ_RELEVO2_BG "; border: 1px solid " NQ_RELEVO2_BORDA "; border-radius: 14px; }"
         "QFrame#nanquimQuickColors QToolButton { border: none; border-radius: 10px; padding: 0; background: transparent; }"
-        "QFrame#nanquimQuickColors QToolButton:pressed { background: #4a4842; }"));
+        "QFrame#nanquimQuickColors QToolButton:pressed { background: #4a4842; }")));
     QVBoxLayout *l = new QVBoxLayout(bar);
     l->setContentsMargins(6, 6, 6, 6);
     l->setSpacing(2);

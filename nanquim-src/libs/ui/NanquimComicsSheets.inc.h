@@ -699,8 +699,8 @@ void showScreentoneSheet(KisMainWindow *mw)
     QLabel *preview = new QLabel(d);
     preview->setFixedSize(172, 172);
     preview->setAlignment(Qt::AlignCenter);
-    preview->setStyleSheet(QStringLiteral(
-        "background: #f3eee3; border: 1px solid #524f48; border-radius: 14px;"));
+    preview->setStyleSheet(QStringLiteral("background: %1; border: 1px solid %2; border-radius: 14px;")
+                               .arg(NanquimTheme::palette().paper.name(), NanquimTheme::palette().border2.name()));
     body->addWidget(preview, 0, Qt::AlignTop);
 
     QVBoxLayout *controls = new QVBoxLayout();
@@ -986,8 +986,8 @@ void showExtractLineSheet(KisMainWindow *mw)
     QLabel *preview = new QLabel(d);
     preview->setFixedHeight(230);
     preview->setAlignment(Qt::AlignCenter);
-    preview->setStyleSheet(QStringLiteral(
-        "background: #f3eee3; border: 1px solid #524f48; border-radius: 14px;"));
+    preview->setStyleSheet(QStringLiteral("background: %1; border: 1px solid %2; border-radius: 14px;")
+                               .arg(NanquimTheme::palette().paper.name(), NanquimTheme::palette().border2.name()));
     root->addWidget(preview);
 
     QHBoxLayout *sensHead = new QHBoxLayout();

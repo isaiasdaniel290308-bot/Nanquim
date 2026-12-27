@@ -67,7 +67,7 @@ public:
         row1->setSpacing(5);
 
         m_title = new QLabel(QStringLiteral("Régua"), this);
-        m_title->setStyleSheet(QStringLiteral("font-size: 14px; font-weight: 700; color: #eeeae0; padding-right: 4px; background: transparent;"));
+        m_title->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral("font-size: 14px; font-weight: 700; color: #eeeae0; padding-right: 4px; background: transparent;")));
         m_title->setAttribute(Qt::WA_TransparentForMouseEvents, true);
         row1->addWidget(m_title);
 
@@ -122,7 +122,7 @@ public:
         ab->setContentsMargins(0, 0, 0, 0);
         ab->setSpacing(6);
         QLabel *al = new QLabel(QStringLiteral("Ângulo"), m_angleBox);
-        al->setStyleSheet(QStringLiteral("font-size: 12px; color: #a8a398; background: transparent;"));
+        al->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral("font-size: 12px; color: #a8a398; background: transparent;")));
         m_angleSlider = new QSlider(Qt::Horizontal, m_angleBox);
         m_angleSlider->setRange(-90, 90);
         m_angleSlider->setValue(0);
@@ -131,7 +131,7 @@ public:
         m_angleVal = new QLabel(QStringLiteral("0°"), m_angleBox);
         m_angleVal->setFixedWidth(36);
         m_angleVal->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-        m_angleVal->setStyleSheet(QStringLiteral("font-size: 12px; font-weight: 700; color: #eeeae0; background: transparent;"));
+        m_angleVal->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral("font-size: 12px; font-weight: 700; color: #eeeae0; background: transparent;")));
         ab->addWidget(al);
         ab->addWidget(m_angleSlider, 1);
         ab->addWidget(m_angleVal);
@@ -142,7 +142,7 @@ public:
         rb->setContentsMargins(0, 0, 0, 0);
         rb->setSpacing(6);
         QLabel *rl = new QLabel(QStringLiteral("Forma"), m_ratioBox);
-        rl->setStyleSheet(QStringLiteral("font-size: 12px; color: #a8a398; background: transparent;"));
+        rl->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral("font-size: 12px; color: #a8a398; background: transparent;")));
         m_ratioSlider = new QSlider(Qt::Horizontal, m_ratioBox);
         m_ratioSlider->setRange(20, 100);
         m_ratioSlider->setValue(55);
@@ -151,7 +151,7 @@ public:
         m_ratioVal = new QLabel(QStringLiteral("55%"), m_ratioBox);
         m_ratioVal->setFixedWidth(36);
         m_ratioVal->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-        m_ratioVal->setStyleSheet(QStringLiteral("font-size: 12px; font-weight: 700; color: #eeeae0; background: transparent;"));
+        m_ratioVal->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral("font-size: 12px; font-weight: 700; color: #eeeae0; background: transparent;")));
         rb->addWidget(rl);
         rb->addWidget(m_ratioSlider, 1);
         rb->addWidget(m_ratioVal);

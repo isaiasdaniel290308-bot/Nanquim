@@ -1224,7 +1224,7 @@ void showCommunityCatalogSheet(KisMainWindow *mw)
             thumb->setFixedSize(previewSize);
             thumb->setAlignment(Qt::AlignCenter);
             thumb->setProperty("nqPreviewUrl", it.previewUrl);
-            thumb->setStyleSheet(QStringLiteral("background: #3a3934; border-radius: 10px;"));
+            thumb->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral("background: #3a3934; border-radius: 10px;")));
             thumb->setPixmap(svgPixmap(QString::fromUtf8(it.downloadUrl.isEmpty() ? Svg::BOOK : Svg::BRUSH),
                                        NanquimTheme::palette().textFaint, 30));
             outer->addWidget(thumb, 0, Qt::AlignTop);
@@ -1238,7 +1238,7 @@ void showCommunityCatalogSheet(KisMainWindow *mw)
             QLabel *nameLbl = nqLabel(it.name, "nqItem", card, true);
             nameLbl->setMinimumWidth(0);
             nameLbl->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Minimum);
-            nameLbl->setStyleSheet(QStringLiteral("color: #eeeae0; font-size: 14px; font-weight: 700; background: transparent;"));
+            nameLbl->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral("color: #eeeae0; font-size: 14px; font-weight: 700; background: transparent;")));
             head->addWidget(nameLbl, 1);
 
             const bool isInstalled = installedIds->contains(it.id);
@@ -1253,9 +1253,9 @@ void showCommunityCatalogSheet(KisMainWindow *mw)
 
             QLabel *fmtBadge = new QLabel(it.format, card);
             fmtBadge->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
-            fmtBadge->setStyleSheet(QStringLiteral(
+            fmtBadge->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral(
                 "background: #3a3934; color: #cfcabf; border: 1px solid #524f48;"
-                " border-radius: 8px; padding: 2px 8px; font-size: 11px; font-weight: 600;"));
+                " border-radius: 8px; padding: 2px 8px; font-size: 11px; font-weight: 600;")));
             head->addWidget(fmtBadge, 0, Qt::AlignTop);
             cl->addLayout(head);
 

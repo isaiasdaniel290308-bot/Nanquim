@@ -762,8 +762,8 @@ void showMemoryWarning(KisMainWindow *mw, KisView *view)
     bar->setValue(qBound(10, int(100.0 * bytes / (2.0 * limit)), 100));
     bar->setTextVisible(false);
     bar->setFixedHeight(10);
-    bar->setStyleSheet(QStringLiteral("QProgressBar { background: #4a4842; border: none; border-radius: 5px; }"
-                                      "QProgressBar::chunk { background: #ffb020; border-radius: 5px; }"));
+    bar->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral("QProgressBar { background: #4a4842; border: none; border-radius: 5px; }"
+                                      "QProgressBar::chunk { background: #ffb020; border-radius: 5px; }")));
     root->addWidget(bar);
     QHBoxLayout *actions = new QHBoxLayout();
     actions->setSpacing(8);

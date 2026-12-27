@@ -339,7 +339,9 @@ protected:
         if (hasGrowth()) {
             // o fundo vira a cor da área de desenho junto com o crescimento; a página vai até o
             // lugar exato em que o Krita vai mostrá-la, então a troca no fim não dá pulo
-            g.fillRect(rect(), QColor(36, 35, 31, qRound(255 * qMin(1.0, m_p * 1.4))));
+            QColor fade = KisConfig(true).canvasBorderColor();
+            fade.setAlpha(qRound(255 * qMin(1.0, m_p * 1.4)));
+            g.fillRect(rect(), fade);
             const QSizeF pageSize = QSizeF(m_shot.size()) / m_shot.devicePixelRatio();
             QRectF target = fitPageInto(pageSize, storedCanvasArea(this));
             if (target.isEmpty()) {

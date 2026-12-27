@@ -734,9 +734,9 @@ void showExport(KisMainWindow *mw)
             if (progTitle) progTitle->setText(i18n("Exportado"));
             if (progBar) {
                 progBar->setValue(progBar->maximum());
-                progBar->setStyleSheet(QStringLiteral(
+                progBar->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral(
                     "QProgressBar { background: #4a4842; border: none; border-radius: 5px; }"
-                    "QProgressBar::chunk { border-radius: 5px; background: #5ec98c; }"));
+                    "QProgressBar::chunk { border-radius: 5px; background: #5ec98c; }")));
             }
             if (progInfo) {
                 const QString mb = QLocale().toString(exportedBytes / 1048576.0, 'f', 1);

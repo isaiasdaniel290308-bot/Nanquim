@@ -147,8 +147,8 @@ void showLayerOutlineSheet(KisMainWindow *mw)
     QLabel *preview = new QLabel(d);
     preview->setFixedHeight(200);
     preview->setAlignment(Qt::AlignCenter);
-    preview->setStyleSheet(QStringLiteral(
-        "background: #3a3934; border: 1px solid #524f48; border-radius: 14px;"));
+    preview->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral(
+        "background: #3a3934; border: 1px solid #524f48; border-radius: 14px;")));
     root->addWidget(preview);
 
     QHBoxLayout *thickHead = new QHBoxLayout();
@@ -439,8 +439,8 @@ void showWebtoonToolsSheet(KisMainWindow *mw, int initialTab)
     QFrame *phone = new QFrame(previewPage);
     phone->setFixedWidth(292);
     phone->setMinimumHeight(240);
-    phone->setStyleSheet(QStringLiteral(
-        "QFrame { background: #191815; border: 3px solid #524f48; border-radius: 26px; }"));
+    phone->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral(
+        "QFrame { background: #24231f; border: 3px solid #524f48; border-radius: 26px; }")));
     QVBoxLayout *phl = new QVBoxLayout(phone);
     phl->setContentsMargins(8, 12, 8, 12);
     phl->setSpacing(0);

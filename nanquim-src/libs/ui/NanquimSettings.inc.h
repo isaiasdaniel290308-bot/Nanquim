@@ -406,7 +406,7 @@ void populateCustomizePage(QWidget *pageWidget, QVBoxLayout *pageLayout, QDialog
         sw->setStyleSheet(QStringLiteral(
             "QPushButton { background: %1; border: 2px solid transparent; border-radius: 10px;"
             "  min-width: 44px; max-width: 44px; min-height: 44px; max-height: 44px; padding: 0; }"
-            "QPushButton:checked { border: 3px solid #eeeae0; }").arg(QLatin1String(accents[i].hex)));
+            "QPushButton:checked { border: 3px solid %2; }").arg(QLatin1String(accents[i].hex), NanquimTheme::palette().text.name()));
         const QString hx = QLatin1String(accents[i].hex);
         QObject::connect(sw, &QPushButton::clicked, d, [cur, hx, syncColorControls, commitNow]() {
             cur->accent = hx;

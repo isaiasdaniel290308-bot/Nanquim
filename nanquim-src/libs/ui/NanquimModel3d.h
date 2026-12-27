@@ -2719,7 +2719,8 @@ protected:
         if (renderStyle == StyleBlueLine) {
             glClearColor(0.985f, 0.98f, 0.965f, 1.0f);
         } else {
-            glClearColor(0.16f, 0.157f, 0.145f, 1.0f);
+            const QColor back = NanquimTheme::palette().bg;
+            glClearColor(float(back.redF()), float(back.greenF()), float(back.blueF()), 1.0f);
         }
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         glEnable(GL_DEPTH_TEST);

@@ -36,7 +36,7 @@ void toggleFilmstripDrawer(KisMainWindow *mw)
         QHBoxLayout *hdr = new QHBoxLayout();
         QLabel *capLabel = new QLabel(drawer);
         capLabel->setObjectName(QStringLiteral("nanquimStripTitle"));
-        capLabel->setStyleSheet(QStringLiteral("color: #eeeae0; font-size: 12px; font-weight: 700;"));
+        capLabel->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral("color: #eeeae0; font-size: 12px; font-weight: 700;")));
         QToolButton *closeBtn = new QToolButton(drawer);
         closeBtn->setIcon(designIcon(SVG_CLOSE, 16));
         closeBtn->setAutoRaise(true);

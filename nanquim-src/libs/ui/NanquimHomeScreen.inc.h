@@ -437,7 +437,9 @@ protected:
         QPainter g(this);
         g.setRenderHint(QPainter::Antialiasing);
         g.setRenderHint(QPainter::SmoothPixmapTransform);
-        g.fillRect(rect(), QColor(36, 35, 31, qRound(255 * (1.0 - m_p))));
+        QColor fade = KisConfig(true).canvasBorderColor();
+        fade.setAlpha(qRound(255 * (1.0 - m_p)));
+        g.fillRect(rect(), fade);
         if (m_fadeOnly) g.setOpacity(1.0 - m_p);
         const QRectF now(m_from.left() + (m_to.left() - m_from.left()) * m_p,
                          m_from.top() + (m_to.top() - m_from.top()) * m_p,
@@ -1350,11 +1352,11 @@ QWidget *buildGallery(KisMainWindow *mw)
                              : i18n("%1 páginas saíram da lista; os arquivos continuam no tablet", n));
     });
     QMenu *toChapterMenu = new QMenu(selToChapter);
-    toChapterMenu->setStyleSheet(QStringLiteral(
+    toChapterMenu->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral(
         "QMenu { background: #2e2d29; border: 1px solid #4a4842; border-radius: 12px; padding: 6px; }"
         "QMenu::item { color: #eeeae0; padding: 12px 22px; border-radius: 8px; font-size: 14px; }"
         "QMenu::item:selected { background: #4a4842; }"
-        "QMenu::separator { height: 1px; background: #4a4842; margin: 6px 10px; }"));
+        "QMenu::separator { height: 1px; background: #4a4842; margin: 6px 10px; }")));
     QObject::connect(selToChapter, &QPushButton::clicked, mw, [mw, state, selectMode, selToChapter, toChapterMenu, galleryGuard]() {
         toChapterMenu->clear();
         const QStringList paths = state->selected.values();
