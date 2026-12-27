@@ -132,7 +132,9 @@ void showScene3dSheet(KisMainWindow *mw)
         sa->setProperty("nanquimSmooth", true);
         tuneSmoothScroller(KisKineticScroller::createPreconfiguredScroller(sa));
         outHost = new QWidget(sa);
-        outHost->setStyleSheet(QStringLiteral("background: transparent;"));
+        // com o nome: sem ele o fundo transparente valia para os botões de dentro, e o escolhido sumia
+        outHost->setObjectName(QStringLiteral("nqTabHost"));
+        outHost->setStyleSheet(QStringLiteral("#nqTabHost { background: transparent; }"));
         outLayout = new QVBoxLayout(outHost);
         outLayout->setContentsMargins(2, 2, 8, 8);
         outLayout->setSpacing(9);
@@ -147,7 +149,7 @@ void showScene3dSheet(KisMainWindow *mw)
         QHBoxLayout *r = new QHBoxLayout();
         r->setSpacing(8);
         QLabel *tl = nqLabel(lbl, "nqSmall", parentHost);
-        tl->setFixedWidth(78);
+        tl->setFixedWidth(88);
         outSlider = new QSlider(Qt::Horizontal, parentHost);
         outSlider->setRange(minVal, maxVal);
         outSlider->setFocusPolicy(Qt::NoFocus);
@@ -319,7 +321,7 @@ void showScene3dSheet(KisMainWindow *mw)
     QVBoxLayout *bldLay = new QVBoxLayout(buildingBox);
     bldLay->setContentsMargins(0, 4, 0, 4);
     bldLay->setSpacing(6);
-    bldLay->addWidget(nqLabel(i18n("Controles do prédio (puxe a alça ↕ no topo para esticar)"), "nqItem", buildingBox));
+    bldLay->addWidget(nqLabel(i18n("Controles do prédio (puxe a alça ↕ no topo para esticar)"), "nqItem", buildingBox, true));
 
     QSlider *slFloors = nullptr;
     QLabel *vlFloors = nullptr;
@@ -598,7 +600,7 @@ void showScene3dSheet(KisMainWindow *mw)
         QButtonGroup *detailGroup = new QButtonGroup(scnHost);
         scnLay->addLayout(chipRow(scnHost, detailGroup, {i18n("Normal"), i18n("Detalhado")}, savedLevel));
         scnLay->addWidget(nqLabel(i18n("Detalhado deixa a cena mais pesada de mexer. Bom para a hora de passar para a página."),
-                                  "nqSmall", scnHost));
+                                  "nqSmall", scnHost, true));
         QObject::connect(detailGroup, &QButtonGroup::idClicked, d, [vp](int id) {
             NanquimScene3d::sceneDetailLevel() = qBound(0, id, 1);
             KConfigGroup cfg = KSharedConfig::openConfig()->group(QStringLiteral("Nanquim"));
@@ -769,13 +771,13 @@ void showScene3dSheet(KisMainWindow *mw)
 
     camLay->addWidget(nqDivider(camHost));
     camLay->addWidget(nqLabel(i18n("Visor e guias de composição"), "nqItem", camHost));
-    QCheckBox *chkGizmo = new QCheckBox(i18n("Alças 3D na tela (mover, elevar, esticar altura, girar)"), camHost);
+    QCheckBox *chkGizmo = new QCheckBox(i18n("Alças 3D para mover, esticar e girar"), camHost);
     chkGizmo->setChecked(true);
-    QCheckBox *chkCutWalls = new QCheckBox(i18n("Corte automático de paredes na frente da câmera"), camHost);
+    QCheckBox *chkCutWalls = new QCheckBox(i18n("Cortar paredes na frente da câmera"), camHost);
     chkCutWalls->setChecked(true);
-    QCheckBox *chkComp = new QCheckBox(i18n("Regra dos Terços e diagonais no visor"), camHost);
+    QCheckBox *chkComp = new QCheckBox(i18n("Regra dos terços e diagonais no visor"), camHost);
     chkComp->setChecked(false);
-    QCheckBox *chkHoriz = new QCheckBox(i18n("Linha do horizonte e pontos de fuga (5 PF no Peixe)"), camHost);
+    QCheckBox *chkHoriz = new QCheckBox(i18n("Linha do horizonte e pontos de fuga"), camHost);
     chkHoriz->setChecked(true);
     QCheckBox *chkGrid = new QCheckBox(i18n("Grade métrica no chão"), camHost);
     chkGrid->setChecked(true);

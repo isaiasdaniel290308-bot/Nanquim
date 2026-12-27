@@ -18,6 +18,8 @@
 #include <QFontMetrics>
 #include <QPointer>
 #include <QVariant>
+#include <QCoreApplication>
+#include <QScrollArea>
 #include <QtMath>
 #include <cmath>
 #include <functional>
@@ -438,6 +440,23 @@ protected:
     bool eventFilter(QObject *obj, QEvent *e) override
     {
         const QEvent::Type t = e->type();
+        if (t == QEvent::Wheel) {
+            // rodinha do mouse em cima de um controle, dentro de um painel que rola: quem anda é o painel.
+            // Sem isto, passar pela lista ia mudando os valores no caminho.
+            QSlider *over = qobject_cast<QSlider*>(obj);
+            if (!over || !belongsToNanquim(over)) return false;
+            for (QWidget *p = over->parentWidget(); p; p = p->parentWidget()) {
+                QScrollArea *area = qobject_cast<QScrollArea*>(p);
+                if (!area) continue;
+                const QWheelEvent *w = static_cast<QWheelEvent*>(e);
+                QWheelEvent pass(area->viewport()->mapFromGlobal(w->globalPosition().toPoint()), w->globalPosition(),
+                                 w->pixelDelta(), w->angleDelta(), w->buttons(), w->modifiers(), w->phase(), w->inverted());
+                QCoreApplication::sendEvent(area->viewport(), &pass);
+                e->accept();
+                return true;
+            }
+            return false;
+        }
         if (t != QEvent::MouseButtonPress && t != QEvent::MouseMove && t != QEvent::MouseButtonRelease) {
             return false;
         }

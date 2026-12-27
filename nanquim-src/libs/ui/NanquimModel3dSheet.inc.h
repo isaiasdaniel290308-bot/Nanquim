@@ -573,7 +573,7 @@ void showModel3dStudioSheet(KisMainWindow *mw)
         savedGrid->setSpacing(6);
         l->addWidget(savedHost);
         QHBoxLayout *myFoot = new QHBoxLayout();
-        QLabel *myNote = nqLabel(i18n("Tocar aplica a pose e mantém o físico escolhido."), "nqSmall", poseTabWidget);
+        QLabel *myNote = nqLabel(i18n("Tocar aplica a pose e mantém o físico escolhido."), "nqSmall", poseTabWidget, true);
         myNote->setWordWrap(true);
         myFoot->addWidget(myNote, 1);
         QPushButton *delMode = nqButton(i18n("Apagar…"), poseTabWidget);
@@ -975,7 +975,7 @@ void showModel3dStudioSheet(KisMainWindow *mw)
         };
         QVBoxLayout *lightInfo = new QVBoxLayout();
         lightInfo->setSpacing(8);
-        QLabel *ltip = nqLabel(i18n("Arraste dentro do círculo para luz frontal ou na borda para contraluz."), "nqSmall", host);
+        QLabel *ltip = nqLabel(i18n("Arraste dentro do círculo para luz frontal ou na borda para contraluz."), "nqSmall", host, true);
         ltip->setWordWrap(true);
         QCheckBox *chkRim = new QCheckBox(i18n("Luz de recorte (contraluz)"), host);
         chkRim->setChecked(true);

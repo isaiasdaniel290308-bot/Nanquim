@@ -14,9 +14,14 @@
 #include <QLabel>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QScrollArea>
+#include <QScrollBar>
+#include <QSlider>
 #include <QTimer>
 #include <QVBoxLayout>
+#include <QWheelEvent>
 #include <cstdio>
+#include "NanquimSlider.h"
 #include "NanquimWindowFit.h"
 
 static int falhas = 0;
@@ -231,6 +236,32 @@ int main(int argc, char **argv)
         check(area.contains(NanquimWindowFit::fitRect(QRect(900, 500, 440, 620), area))
               && NanquimWindowFit::fitRect(QRect(50, 60, 300, 200), area) == QRect(50, 60, 300, 200),
               "painel é encaixado na área, e o que já cabe não se mexe");
+    }
+    {
+        QWidget mw;
+        qApp->installEventFilter(new NanquimSlider::SliderTouchFilter(&mw));
+        QScrollArea *area = new QScrollArea(&mw);
+        area->resize(300, 200);
+        QWidget *host = new QWidget;
+        QVBoxLayout *l = new QVBoxLayout(host);
+        QSlider *preso = new QSlider(Qt::Horizontal, host);
+        preso->setValue(50);
+        l->addWidget(preso);
+        l->addSpacing(900);
+        area->setWidget(host);
+        QSlider *solto = new QSlider(Qt::Horizontal, &mw);
+        solto->setGeometry(0, 220, 300, 30);
+        solto->setValue(50);
+        mw.resize(320, 260);
+        mw.show();
+        esperar();
+        for (QSlider *s : {preso, solto}) {
+            const QPoint c = s->rect().center();
+            QWheelEvent roda(c, s->mapToGlobal(c), QPoint(), QPoint(0, -120), Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+            QApplication::sendEvent(s, &roda);
+        }
+        check(preso->value() == 50 && area->verticalScrollBar()->value() > 0, "rodinha sobre um controle rola o painel sem mudar o valor");
+        check(solto->value() != 50, "controle fora de painel com rolagem continua aceitando a rodinha");
     }
     std::printf("%s\n", falhas ? "FALHAS" : "OK");
     return falhas ? 1 : 0;

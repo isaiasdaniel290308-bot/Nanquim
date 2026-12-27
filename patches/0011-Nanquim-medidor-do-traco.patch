@@ -1,4 +1,4 @@
-From 2a592821606e79fe9a36f9445b48a812cbf7d765 Mon Sep 17 00:00:00 2001
+From 338ee227cac5bc3d624cf7a4179cc1cbc3a0ddc6 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sun, 27 Dec 2026 18:10:32 +0000
 Subject: [PATCH] =?UTF-8?q?Nanquim:=20medidor=20do=20tra=C3=A7o=20em=20por?=
@@ -9,14 +9,33 @@ Content-Transfer-Encoding: 8bit
 
 Diz se o pincel acompanhou a caneta, em vez de só mostrar os números.
 ---
- libs/ui/kis_fps_decoration.cpp | 33 +++++++++++++++++++--------------
- 1 file changed, 19 insertions(+), 14 deletions(-)
+ libs/ui/kis_fps_decoration.cpp | 43 +++++++++++++++++++++-------------
+ 1 file changed, 27 insertions(+), 16 deletions(-)
 
 diff --git a/libs/ui/kis_fps_decoration.cpp b/libs/ui/kis_fps_decoration.cpp
-index 99c60f60c2..8f74f025fd 100644
+index 99c60f60c2..f23a4a3ce8 100644
 --- a/libs/ui/kis_fps_decoration.cpp
 +++ b/libs/ui/kis_fps_decoration.cpp
-@@ -97,29 +97,34 @@ bool KisFpsDecoration::draw(const QString &text, QSize &outSize)
+@@ -83,10 +83,16 @@ bool KisFpsDecoration::draw(const QString &text, QSize &outSize)
+     QPainter painter(&m_pixmap);
+     painter.setFont(m_font);
+ 
++    // Nanquim: cartão escuro atrás do texto, senão ele some em cima do papel branco
++    painter.setRenderHint(QPainter::Antialiasing);
++    painter.setPen(Qt::NoPen);
++    painter.setBrush(QColor(0x16, 0x18, 0x1c, 225));
++    painter.drawRoundedRect(m_pixmap.rect(), 10, 10);
++
+     painter.setPen(QPen(QColor(0xF0, 0xF0, 0xF0)));
+-    painter.drawText(m_pixmap.rect().translated(1, 1), flags, text, &bounds);
++    painter.drawText(m_pixmap.rect().translated(12, 8), flags, text, &bounds);
+ 
+-    outSize = bounds.size() + QSize(1, 1);
++    outSize = bounds.size() + QSize(24, 16);
+ 
+     if (m_pixmap.width() < outSize.width() || m_pixmap.height() != outSize.height()) {
+         return false; // pixmap is too small and needs a resize. rarely happens.
+@@ -97,29 +103,34 @@ bool KisFpsDecoration::draw(const QString &text, QSize &outSize)
  
  QString KisFpsDecoration::getText() const
  {

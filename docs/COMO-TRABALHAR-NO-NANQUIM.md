@@ -47,6 +47,7 @@ Guia para qualquer pessoa ou IA que for mexer no código do Nanquim nesta arquit
 - **Núcleos** (`NanquimCores.h` e `NanquimCores.inc.h`): Configurações > Desempenho > Núcleos do processador junta de novo um pedaço da página com todos, 3/4 e metade dos núcleos e fica com o mais rápido. Todos continuam sendo o padrão, a não ser que menos ganhe por mais de 6%.
 - **Prévia do Cenário 3D** (`Scene3dViewport`): leve enquanto algo muda, completa em outra thread quando para. `previewKey` precisa conhecer tudo o que muda o desenho: opção nova na prévia entra lá, senão a tela fica com a imagem antiga. O que roda na outra thread não pode ler nada do widget. Teste em `testes/previa.cpp`.
 - **O núcleo do Krita compila num Linux comum** (Ubuntu 24.04, Qt 5), sem o app: `cmake -G Ninja -DCMAKE_BUILD_TYPE=Release` e `ninja kritaimage kritalcmsengine`. Dá para medir e conferir um patch do motor em uns 30 minutos, antes de gastar uma build.
+- **O aplicativo inteiro também abre num Linux comum**, com a interface do Nanquim: `ninja all`, `ninja install`, e na cópia de teste trocar por `#if 1` as linhas `#if defined(Q_OS_ANDROID) || defined(Q_OS_WIN)` de `KisMainWindow.cpp` e `KisApplication.cpp` (não vai para patch). Com `Xvfb` e `xdotool` dá para clicar e fotografar cada tela. Copiando arquivos para lá com `cp -a`, dê `touch` neles: a data antiga faz o `ninja` achar que nada mudou.
 
 ### Mexer nos prédios do Cenário 3D (`NanquimCityBuildings.h`)
 
