@@ -671,6 +671,12 @@ inline QString recolorStyle(const QString &qssIn)
         {"#2e2d29", "__NQ_SURF__",  p.surface.name()},
         {"#34332e", "__NQ_ELEV__",  p.elevated.name()},
         {"#3a3934", "__NQ_SURF2__", p.surface2.name()},
+        // tons da paleta antiga usados só numa peça ou outra
+        {"rgba(29, 28, 25,",  "__NQ_BRGBA3__", bgRgba},
+        {"#292824", "__NQ_BG2__",   p.bg.name()},
+        {"#2a2925", "__NQ_SURF3__", p.surface.name()},
+        {"#3d3c37", "__NQ_LINE2__", p.line.name()},
+        {"#6b675d", "__NQ_B4__",    p.border3.name()},
         {"#4a4842", "__NQ_LINE__",  p.line.name()},
         {"#524f48", "__NQ_B2__",    p.border2.name()},
         {"#5a574f", "__NQ_B3__",    p.border3.name()},

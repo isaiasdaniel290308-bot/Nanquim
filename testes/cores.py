@@ -4,7 +4,8 @@
 Essas cores são só marcadores: sem o tradutor, a peça aparece marrom no meio do tema."""
 import glob, os, re, sys
 
-MARCAS = re.compile(r'#(24231f|2e2d29|34332e|3a3934|4a4842|524f48|5a574f|eeeae0|a8a398)\b|\bNQ_RELEVO', re.I)
+MARCAS = re.compile(r'#(24231f|2e2d29|34332e|3a3934|4a4842|524f48|5a574f|eeeae0|a8a398|292824|2a2925|3d3c37|6b675d)\b|\bNQ_RELEVO'
+                    r'|rgba\((46, ?45, ?41|36, ?35, ?31|29, ?28, ?25),', re.I)
 raiz = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'nanquim-src', 'libs', 'ui')
 erros = []
 for nome in sorted(glob.glob(os.path.join(raiz, '*.h')) + glob.glob(os.path.join(raiz, '*.cpp'))):

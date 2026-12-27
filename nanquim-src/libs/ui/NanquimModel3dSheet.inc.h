@@ -127,7 +127,7 @@ void showModel3dStudioSheet(KisMainWindow *mw)
 
     QWidget *modeBar = new QWidget(vpStack);
     modeBar->setObjectName(QStringLiteral("nqModeBar"));
-    modeBar->setStyleSheet(QStringLiteral("#nqModeBar { background: rgba(46,45,41,235); border-radius: 22px; }"));
+    modeBar->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral("#nqModeBar { background: rgba(46,45,41,235); border-radius: 22px; }")));
     QHBoxLayout *mbl = new QHBoxLayout(modeBar);
     mbl->setContentsMargins(6, 5, 6, 5);
     mbl->setSpacing(6);
