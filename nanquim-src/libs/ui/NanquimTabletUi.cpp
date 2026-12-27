@@ -211,6 +211,8 @@
 #include <KisKineticScroller.h>
 #include <KoColorSpaceRegistry.h>
 #include "kis_config.h"
+#include "opengl/kis_opengl.h"
+#include "NanquimVideoInfo.h"
 #include "tool/kis_smoothing_options.h"
 #include "canvas/kis_canvas2.h"
 #include <KoToolBase.h>
@@ -423,7 +425,6 @@ void NanquimTabletUi::install(KisMainWindow *mw)
             if (icfg.maxSwapSize() < 8192) icfg.setMaxSwapSize(8192);
             KConfigGroup general = KSharedConfig::openConfig()->group("");
             general.writeEntry("useOpenGL", true);
-            general.writeEntry("useLodMode", true);
             general.writeEntry("useWin8PointerInput", true);
             nq.writeEntry("winPerfDefaultsV2", true);
             KSharedConfig::openConfig()->sync();
@@ -448,8 +449,18 @@ void NanquimTabletUi::install(KisMainWindow *mw)
             nq.writeEntry("winMemoryV3", true);
             KSharedConfig::openConfig()->sync();
         }
+        // O perfil acima gravava a pré-visualização instantânea com um nome que o Krita não lê
+        // ("useLodMode"), e ela ficava desligada no PC. Liga uma vez; depois vale a escolha
+        // da pessoa em Configurações > Desempenho.
+        if (!nq.readEntry("winInstantPreviewV1", false)) {
+            KisConfig(false).setLevelOfDetailEnabled(true);
+            KSharedConfig::openConfig()->group("").deleteEntry("useLodMode");
+            nq.writeEntry("winInstantPreviewV1", true);
+            KSharedConfig::openConfig()->sync();
+        }
     }
 #endif
+    if (NQ_PC) guardVideoEngine(mw);
     NanquimTheme::registerBundledFonts();
     NanquimTheme::applyAppFont();
     if (!s_classic) {

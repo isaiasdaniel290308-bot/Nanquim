@@ -503,6 +503,8 @@ QWidget *settingRow(QWidget *parent, const QString &title, const QString &info, 
     return row;
 }
 
+#include "NanquimVideo.inc.h"
+
 // Relatório do medidor de fluidez: copia para colar numa conversa ou num issue
 void showAnimMeterSheet(KisMainWindow *mw)
 {
@@ -764,6 +766,10 @@ void showSettingsAt(KisMainWindow *mw, int initialTab)
 #endif
                                 memBox));
         l->addWidget(nqDivider(p));
+        if (NQ_PC) {
+            l->addWidget(videoEngineRow(mw, p));
+            l->addWidget(nqDivider(p));
+        }
 #ifdef Q_OS_WIN
         {
             KConfigGroup general = KSharedConfig::openConfig()->group("");
@@ -797,7 +803,7 @@ void showSettingsAt(KisMainWindow *mw, int initialTab)
         fb->addLayout(chipRow(filterBox, filterGroup, {i18n("Alta qualidade"), i18n("Trilinear"), i18n("Bilinear")},
                               curFilter == 2 ? 1 : (curFilter == 1 || curFilter == 0) ? 2 : 0));
         l->addWidget(settingRow(p, i18n("Qualidade da página na tela"),
-                                i18n("Alta qualidade é a do Krita. Bilinear é a mais leve para o tablet. "
+                                i18n("Alta qualidade é a do Krita. Bilinear é a mais leve, mas desliga a pré-visualização instantânea. "
                                      "Não muda o arquivo, só como a página aparece."), filterBox));
         l->addWidget(nqDivider(p));
         const int curTexture = KisConfig(true).openGLTextureSize();
@@ -825,9 +831,22 @@ void showSettingsAt(KisMainWindow *mw, int initialTab)
         QCheckBox *lod = new QCheckBox(p);
         lod->setChecked(KisConfig(true).levelOfDetailEnabled());
         l->addWidget(settingRow(p, i18n("Pré-visualização instantânea"),
-                                i18n("Com o zoom abaixo de 100%, pincéis grandes e vários filtros aparecem primeiro numa "
+                                i18n("Com o zoom em 50% ou menos, pincéis grandes e vários filtros aparecem primeiro numa "
                                      "versão reduzida e terminam logo depois. Deixa páginas grandes mais leves."), lod));
         l->addWidget(nqDivider(p));
+        // o medidor do próprio Krita: quadros da página e velocidade do pincel, em cima do desenho
+        QCheckBox *strokeMeter = new QCheckBox(p);
+        strokeMeter->setChecked(KisConfig(true).enableBrushSpeedLogging());
+        l->addWidget(settingRow(p, i18n("Medidor do traço"),
+                                i18n("Mostra em cima da página os quadros por segundo e a velocidade do pincel. "
+                                     "Um (!) avisa que o pincel não acompanhou a caneta. Bom para comparar ajustes."), strokeMeter));
+        l->addWidget(nqDivider(p));
+        QObject::connect(strokeMeter, &QCheckBox::toggled, d, [](bool on) {
+            KisConfig cfg(false);
+            cfg.setEnableOpenGLFramerateLogging(on);
+            cfg.setEnableBrushSpeedLogging(on);
+            KisConfigNotifier::instance()->notifyConfigChanged();
+        });
         // diagnóstico da fase de otimização: marca os tempos de cada tela no
         // log do Krita (medir antes de mudar). Pode deixar desligado.
         QCheckBox *timing = new QCheckBox(p);

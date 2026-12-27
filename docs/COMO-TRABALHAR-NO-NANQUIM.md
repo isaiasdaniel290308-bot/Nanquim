@@ -6,7 +6,7 @@ Guia para qualquer pessoa ou IA que for mexer no código do Nanquim nesta arquit
 
 - **`KRITA_REF`**: commit estável do Krita no servidor oficial (`https://invent.kde.org/graphics/krita.git`). Hoje: `1706bc8e0469b330017001fe9ddf89ddbfe15950` (Krita 5.3.5 final).
 - **`nanquim-src/`**: arquivos 100% próprios do Nanquim (espelhando o caminho dentro do Krita).
-  - C++: `libs/ui/NanquimTabletUi.cpp`, `NanquimTabletUi.h`, `NanquimSutImport.cpp`, `NanquimSutImport.h`, `NanquimWheel.h`, `libs/global/NanquimStepTimer.h`, além dos cabeçalhos das peças grandes (`NanquimScene3d.h`, `NanquimModel3d.h`, `NanquimTheme.h`, `NanquimSubView.h`, `NanquimSlider.h`, `NanquimActionRuler.h`, `NanquimWindowFit.h`, `NanquimPageLight.h`, `NanquimFileThumb.h`, `NanquimTextPanel.h`).
+  - C++: `libs/ui/NanquimTabletUi.cpp`, `NanquimTabletUi.h`, `NanquimSutImport.cpp`, `NanquimSutImport.h`, `NanquimWheel.h`, `libs/global/NanquimStepTimer.h`, além dos cabeçalhos das peças grandes (`NanquimScene3d.h`, `NanquimModel3d.h`, `NanquimTheme.h`, `NanquimSubView.h`, `NanquimSlider.h`, `NanquimActionRuler.h`, `NanquimWindowFit.h`, `NanquimPageLight.h`, `NanquimFileThumb.h`, `NanquimTextPanel.h`, `NanquimVideoInfo.h`).
   - **Cenário 3D em dez cabeçalhos** (`libs/ui/`):
     - `NanquimScene3dGeometry.h`: vetores, objeto, câmera, faces, peças e materiais.
     - `NanquimSceneParts.h`: `PartBuilder`, a caixa de ferramentas para montar objetos (caixa, torno, tubo, folhagem, figura chapada, acabamento).
@@ -33,6 +33,11 @@ Guia para qualquer pessoa ou IA que for mexer no código do Nanquim nesta arquit
 4. Rode `testes/checar.sh` (cerca de 1 min, precisa de `g++`, `qtbase5-dev` e `libqt5svg5-dev`). Ele compila os cabeçalhos que só dependem do Qt e roda os testes da Cena 3D (faces que somem, em todos os objetos e presets) e do Estúdio 3D (modelos, poses e pés no chão).
 5. Mexeu na conversa com o Krita (`.inc.h` ou `.cpp`)? Rode também `testes/checar-krita.sh`. Ele confere a interface inteira contra os cabeçalhos de verdade do Krita, com os patches aplicados, e pega antes da build o erro de API que ela só mostraria depois de 40 minutos. A primeira vez baixa o Krita; as seguintes levam uns 15 segundos. Pacotes no Ubuntu: `libboost-dev libeigen3-dev liblcms2-dev libfreetype-dev libharfbuzz-dev libfontconfig1-dev libkf5config-dev libkf5i18n-dev libkf5coreaddons-dev libkf5widgetsaddons-dev libkf5guiaddons-dev libkf5itemviews-dev libkf5completion-dev libkf5itemmodels-dev libqt5opengl5-dev qtdeclarative5-dev qtbase5-dev libqt5svg5-dev`.
 6. Faça commit normal no Git. Os workflows `Checar código` (os mesmos testes, cerca de 2 min) e `Verificar patches` (colisões e marcas de conflito) rodam sozinhos. Só depois vale rodar a build Android.
+
+### Motor de vídeo e pré-visualização instantânea (PC)
+
+- A opção de verdade da pré-visualização instantânea é `levelOfDetailEnabled`; use `KisConfig::setLevelOfDetailEnabled`. Ela só age com o zoom em 50% ou menos e com a página em "Alta qualidade" ou "Trilinear".
+- `NanquimVideo.inc.h` deixa trocar o Direct3D (ANGLE) pelo OpenGL da placa. O `canvasState` do Krita não detecta queda: é gravado no `kritarc` e lido do `kritadisplayrc`. Quem protege é o `videoTrial` (pedido, abrindo, ok).
 
 ### Mexer nos prédios do Cenário 3D (`NanquimCityBuildings.h`)
 
