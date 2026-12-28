@@ -200,15 +200,15 @@ QString balloonPath(int kind, const QRectF &r, qreal unit)
 }
 
 
-void addBalloonButton(KisMainWindow *mw, QToolBar *top)
+// Requadro e Balão no topo ligam a ferramenta; os prontos ficam na barra dela
+void addToolButton(KisMainWindow *mw, QToolBar *top, const char *toolId, const QString &name, const char *svg)
 {
-    // a ferramenta Balão; os prontos com texto ficam na barra dela ("Com texto…")
-    QToolButton *b = iconButton(top, i18n("Balão"), designIcon(Svg::BALLOON), true);
+    QToolButton *b = iconButton(top, name, designIcon(svg), true);
     b->setProperty(NEEDS_CANVAS, true);
     KoToolManager *tm = KoToolManager::instance();
-    auto sync = [b, tm]() { b->setChecked(tm->activeToolId() == QLatin1String(NanquimBalloon::TOOL_ID)); };
-    QObject::connect(b, &QToolButton::clicked, mw, [mw, b, sync]() {
-        if (QAction *a = act(mw, NanquimBalloon::TOOL_ID)) a->trigger();
+    auto sync = [b, tm, toolId]() { b->setChecked(tm->activeToolId() == QLatin1String(toolId)); };
+    QObject::connect(b, &QToolButton::clicked, mw, [mw, b, sync, toolId]() {
+        if (QAction *a = act(mw, toolId)) a->trigger();
         // o toque marca o botão na hora; depois a marca volta a seguir a ferramenta de verdade
         QTimer::singleShot(150, b, sync);
     });

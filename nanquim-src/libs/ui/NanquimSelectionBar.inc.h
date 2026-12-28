@@ -7,7 +7,8 @@
 // ---------------------------------------------------------------------------
 // Barras contextuais: cápsula horizontal compacta no rodapé que só aparece
 // com a ferramenta dela ativa, e some ao voltar para o pincel ou sair do
-// desenho. Hoje são duas: Seleção (aqui) e Balão (NanquimBalloonBar.inc.h).
+// desenho. São três: Seleção (aqui), Balão (NanquimBalloonBar.inc.h) e Requadro
+// (NanquimFrameBar.inc.h).
 // ---------------------------------------------------------------------------
 const QString SELECTION_BAR_ID = QStringLiteral("nanquimSelectionBar");
 QPointer<NanquimOverlay> s_selBarOverlay;
@@ -180,6 +181,24 @@ QToolButton *contextBarButton(QFrame *bar, const QString &label, const QString &
     b->setAutoRaise(true);
     b->setFocusPolicy(Qt::NoFocus);
     bar->layout()->addWidget(b);
+    return b;
+}
+
+// botão que mostra a escolha atual e abre um menu; a setinha à direita avisa
+QToolButton *contextBarMenu(QFrame *bar, const QString &tip, QMenu *menu)
+{
+    QToolButton *b = contextBarButton(bar, QString(), tip);
+    b->setIcon(designIcon(Svg::CHEVRON_DOWN));
+    b->setIconSize(QSize(16, 16));
+    b->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    b->setLayoutDirection(Qt::RightToLeft);
+    // abre para cima: a barra mora no pé da tela, e o menu do próprio botão
+    // caía em cima dela
+    QObject::connect(b, &QToolButton::clicked, menu, [b, menu]() {
+        menu->setStyleSheet(NanquimTheme::unifiedMenuStyle());
+        menu->setFont(NanquimTheme::uiFont());
+        menu->popup(b->mapToGlobal(QPoint(0, -menu->sizeHint().height() - 10)));
+    });
     return b;
 }
 

@@ -18,12 +18,6 @@ void updateBalloonBar(KisMainWindow *mw, bool animate)
                      s_balloonBarOverlay, animate);
 }
 
-void placeContextBars(KisMainWindow *mw)
-{
-    placeContextBar(mw, SELECTION_BAR_ID);
-    placeContextBar(mw, BALLOON_BAR_ID);
-}
-
 void buildBalloonBar(KisMainWindow *mw)
 {
     using namespace NanquimBalloon;
@@ -52,24 +46,8 @@ void buildBalloonBar(KisMainWindow *mw)
         kindButtons << qMakePair(b, kind);
     }
 
-    auto menuButton = [bar](const QString &tip, QMenu *menu) {
-        QToolButton *b = contextBarButton(bar, QString(), tip);
-        // a setinha à direita avisa que abre um menu (o texto é a escolha atual)
-        b->setIcon(designIcon(Svg::CHEVRON_DOWN));
-        b->setIconSize(QSize(16, 16));
-        b->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-        b->setLayoutDirection(Qt::RightToLeft);
-        // abre para cima: a barra mora no pé da tela, e o menu do próprio botão
-        // caía em cima dela
-        QObject::connect(b, &QToolButton::clicked, menu, [b, menu]() {
-            menu->setStyleSheet(NanquimTheme::unifiedMenuStyle());
-            menu->setFont(NanquimTheme::uiFont());
-            menu->popup(b->mapToGlobal(QPoint(0, -menu->sizeHint().height() - 10)));
-        });
-        return b;
-    };
     QMenu *kindMenu = new QMenu(bar);
-    QToolButton *moreKinds = menuButton(i18n("Outras formas de balão"), kindMenu);
+    QToolButton *moreKinds = contextBarMenu(bar, i18n("Outras formas de balão"), kindMenu);
     moreKinds->setCheckable(true);
     for (const KindItem &k : others) {
         const Kind kind = k.kind;
@@ -81,14 +59,14 @@ void buildBalloonBar(KisMainWindow *mw)
     // --- encontro e fundo: o botão mostra a escolha atual ---------------------
     const QStringList meets = {i18n("Juntar"), i18n("Ficar na frente"), i18n("Ficar atrás")};
     QMenu *meetMenu = new QMenu(bar);
-    QToolButton *meet = menuButton(i18n("O que acontece quando a forma nova encosta no desenho"), meetMenu);
+    QToolButton *meet = contextBarMenu(bar, i18n("O que acontece quando a forma nova encosta no desenho"), meetMenu);
     for (int i = 0; i < meets.size(); i++) {
         QObject::connect(meetMenu->addAction(meets[i]), &QAction::triggered, bar,
                          [i]() { Options::instance()->setMeet(Meet(i)); });
     }
     const QStringList fills = {i18n("Fundo branco"), i18n("Cor de fundo"), i18n("Cor do pincel")};
     QMenu *fillMenu = new QMenu(bar);
-    QToolButton *fill = menuButton(i18n("Cor que preenche a forma"), fillMenu);
+    QToolButton *fill = contextBarMenu(bar, i18n("Cor que preenche a forma"), fillMenu);
     for (int i = 0; i < fills.size(); i++) {
         QObject::connect(fillMenu->addAction(fills[i]), &QAction::triggered, bar,
                          [i]() { Options::instance()->setFillColor(FillColor(i)); });

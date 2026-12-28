@@ -17,6 +17,7 @@
 #include "NanquimPageLight.h"
 #include "NanquimTextPanel.h"
 #include "NanquimBalloon.h"
+#include "NanquimFrameTool.h"
 
 #include <QAction>
 #include <QApplication>
@@ -269,6 +270,7 @@ namespace
 
 #include "NanquimSelectionBar.inc.h"
 #include "NanquimBalloonBar.inc.h"
+#include "NanquimFrameBar.inc.h"
 
 
 #include "NanquimGallery.inc.h"
@@ -469,10 +471,14 @@ void NanquimTabletUi::install(KisMainWindow *mw)
     if (NQ_PC) guardVideoEngine(mw);
     NanquimTheme::registerBundledFonts();
     NanquimTheme::applyAppFont();
-    // a ferramenta é nossa: não há arquivo .action do Krita com o nome dela
+    // ferramentas nossas: não há arquivo .action do Krita com o nome delas
     if (QAction *balloon = act(mw, NanquimBalloon::TOOL_ID)) {
         balloon->setText(i18n("Balão"));
         balloon->setToolTip(i18n("Balão: desenha o contorno e preenche o fundo"));
+    }
+    if (QAction *frame = act(mw, NanquimFrame::TOOL_ID)) {
+        frame->setText(i18n("Requadro"));
+        frame->setToolTip(i18n("Requadro: corta e desenha os quadros da página"));
     }
     if (!s_classic) {
         buildColorDock(mw);   // antes da barra: o botão de cor abre este painel
@@ -485,6 +491,7 @@ void NanquimTabletUi::install(KisMainWindow *mw)
         buildFocusWidgets(mw);
         buildSelectionBar(mw);
         buildBalloonBar(mw);
+        buildFrameBar(mw);
         if (QAction *canvasOnly = act(mw, "view_show_canvas_only")) {
             QPointer<KisMainWindow> guard(mw);
             // quatro dedos ou botão de foco: guarda as barras atuais e traz a barra
@@ -866,8 +873,7 @@ void NanquimTabletUi::applyLayout(KisMainWindow *mw, bool canvasMode)
         setKritaChromeHidden(mw, NANQUIM_ESTUDIO);
         showFocusBarAnimated(mw, false, false);
     }
-    updateSelectionBar(mw, false);
-    updateBalloonBar(mw, false);
+    updateContextBars(mw, false);
     updateTextPanel(mw, false);
     setThumbDockVisible(mw, canvasMode);
     // a barra lateral antiga fica guardada (o estúdio tem a coluna dele)

@@ -1,4 +1,4 @@
-From 533333a2b731a01a77b060eb6fff58a365c51f28 Mon Sep 17 00:00:00 2001
+From ebaafc9d21b03db246ca77c3c6a5b7a51337dcfe Mon Sep 17 00:00:00 2001
 From: Nanquim <nanquim@local>
 Date: Fri, 27 Nov 2026 22:17:32 +0000
 Subject: [PATCH] Nanquim: ganchos da interface de tablet, tema, fontes e
@@ -8,9 +8,9 @@ Conecta NanquimTabletUi, NanquimSutImport, fontes Satoshi/Montserrat, tema escur
 ---
  krita/CMakeLists.txt                         |   1 +
  krita/data/themes/CMakeLists.txt             |   1 +
- libs/ui/CMakeLists.txt                       |   3 +
- libs/ui/KisApplication.cpp                   | 118 ++++++++++++++++++-
- libs/ui/KisMainWindow.cpp                    |  46 +++++++-
+ libs/ui/CMakeLists.txt                       |   4 +
+ libs/ui/KisApplication.cpp                   | 120 ++++++++++++++++++-
+ libs/ui/KisMainWindow.cpp                    |  46 ++++++-
  libs/ui/KisUiFont.cpp                        |  30 +++++
  libs/ui/KisViewManager.cpp                   |  28 +++++
  libs/ui/input/KisPopupWidgetAction.cpp       |   5 +
@@ -18,7 +18,7 @@ Conecta NanquimTabletUi, NanquimSutImport, fontes Satoshi/Montserrat, tema escur
  libs/widgetutils/KoFileDialog.cpp            |  22 ++++
  libs/widgetutils/kis_icon_utils.cpp          |  14 +++
  plugins/dockers/layerdocker/NodeDelegate.cpp |  43 +++++++
- 12 files changed, 310 insertions(+), 5 deletions(-)
+ 12 files changed, 313 insertions(+), 5 deletions(-)
 
 diff --git a/krita/CMakeLists.txt b/krita/CMakeLists.txt
 index e47ec92751..07fa8404d5 100644
@@ -45,35 +45,37 @@ index b0c8184967..07248d11d6 100644
  )
  
 diff --git a/libs/ui/CMakeLists.txt b/libs/ui/CMakeLists.txt
-index 767bc9bd5c..e966579200 100644
+index 767bc9bd5c..b9dddc140b 100644
 --- a/libs/ui/CMakeLists.txt
 +++ b/libs/ui/CMakeLists.txt
-@@ -433,6 +433,9 @@ set(kritaui_LIB_SRCS
+@@ -433,6 +433,10 @@ set(kritaui_LIB_SRCS
      KisImportUserFeedbackInterface.cpp
      kis_async_action_feedback.cpp
      KisMainWindow.cpp
 +    NanquimTabletUi.cpp
 +    NanquimBalloon.cpp
++    NanquimFrameTool.cpp
 +    NanquimSutImport.cpp
      KisOpenPane.cpp
      KisPart.cpp
      KisTemplate.cpp
 diff --git a/libs/ui/KisApplication.cpp b/libs/ui/KisApplication.cpp
-index 2550218330..ccc597c508 100644
+index 2550218330..cd8ed25b74 100644
 --- a/libs/ui/KisApplication.cpp
 +++ b/libs/ui/KisApplication.cpp
-@@ -5,6 +5,10 @@
+@@ -5,6 +5,11 @@
   * SPDX-License-Identifier: LGPL-2.0-or-later
   */
  
 +#include "NanquimSutImport.h"
 +#include "NanquimBalloon.h"
++#include "NanquimFrameTool.h"
 +#include <KisTagModel.h>
 +#include <KisTagResourceModel.h>
  #include "KisApplication.h"
  
  #include <stdlib.h>
-@@ -29,6 +33,14 @@
+@@ -29,6 +34,14 @@
  #include <QFile>
  #include <QLocale>
  #include <QMessageBox>
@@ -88,7 +90,7 @@ index 2550218330..ccc597c508 100644
  #include <QProcessEnvironment>
  #include <QStringList>
  #include <QStyle>
-@@ -78,6 +90,10 @@
+@@ -78,6 +91,10 @@
  #include <KisResourceServerProvider.h>
  #include <KoResourceServerProvider.h>
  #include "opengl/kis_opengl.h"
@@ -99,15 +101,16 @@ index 2550218330..ccc597c508 100644
  #include "kis_spin_box_unit_manager.h"
  #include "kis_document_aware_spin_box_unit_manager.h"
  #include "KisViewManager.h"
-@@ -502,6 +518,7 @@ void KisApplication::loadPlugins()
+@@ -502,6 +519,8 @@ void KisApplication::loadPlugins()
      KisGeneratorRegistry::instance();
      KisPaintOpRegistry::instance();
      KoToolRegistry::instance();
 +    NanquimBalloon::registerTool();
++    NanquimFrame::registerTool();
      KoDockRegistry::instance();
      KisMetadataBackendRegistry::instance();
  }
-@@ -510,7 +527,9 @@ bool KisApplication::start(const KisApplicationArguments &args)
+@@ -510,7 +529,9 @@ bool KisApplication::start(const KisApplicationArguments &args)
  {
      KisScopedPerformanceLogger perfLog(QStringLiteral("KisApplication::start"));
  #ifdef Q_OS_ANDROID
@@ -118,7 +121,7 @@ index 2550218330..ccc597c508 100644
  #endif
  
      KisConfig cfg(false);
-@@ -567,6 +586,15 @@ bool KisApplication::start(const KisApplicationArguments &args)
+@@ -567,6 +588,15 @@ bool KisApplication::start(const KisApplicationArguments &args)
  #endif
  
      KConfigGroup group(KSharedConfig::openConfig(), "theme");
@@ -134,7 +137,7 @@ index 2550218330..ccc597c508 100644
  #ifndef Q_OS_HAIKU
      Digikam::ThemeManager themeManager;
      themeManager.setCurrentTheme(group.readEntry("Theme", "Krita dark"));
-@@ -808,8 +836,8 @@ bool KisApplication::start(const KisApplicationArguments &args)
+@@ -808,8 +838,8 @@ bool KisApplication::start(const KisApplicationArguments &args)
                      return true;
                  }
                  else if (d->mainWindow) {
@@ -145,7 +148,7 @@ index 2550218330..ccc597c508 100644
                      }
                      else {
                          KisMainWindow::OpenFlags flags = d->batchRun ? KisMainWindow::BatchMode : KisMainWindow::None;
-@@ -868,6 +896,7 @@ bool KisApplication::start(const KisApplicationArguments &args)
+@@ -868,6 +898,7 @@ bool KisApplication::start(const KisApplicationArguments &args)
      if (!d->earlyFileOpenEvents.isEmpty()) {
          hideSplashScreen();
          Q_FOREACH(QString fileName, d->earlyFileOpenEvents) {
@@ -153,7 +156,7 @@ index 2550218330..ccc597c508 100644
              d->mainWindow->openDocument(fileName, QFlags<KisMainWindow::OpenFlag>());
          }
      }
-@@ -1144,6 +1173,85 @@ void KisApplication::remoteArguments(const QString &message)
+@@ -1144,6 +1175,85 @@ void KisApplication::remoteArguments(const QString &message)
      executeRemoteArguments(unpackedMessage, mw);
  }
  
@@ -239,7 +242,7 @@ index 2550218330..ccc597c508 100644
  void KisApplication::fileOpenRequested(const QString &url)
  {
      if (!d->mainWindow) {
-@@ -1151,6 +1259,10 @@ void KisApplication::fileOpenRequested(const QString &url)
+@@ -1151,6 +1261,10 @@ void KisApplication::fileOpenRequested(const QString &url)
          return;
      }
  

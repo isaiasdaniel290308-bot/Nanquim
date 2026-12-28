@@ -459,7 +459,8 @@ void buildTopBar(KisMainWindow *mw)
     hubBtn->setProperty(NEEDS_CANVAS, true);
     QObject::connect(hubBtn, &QToolButton::clicked, mw, [mw]() { showComicHubSheet(mw); });
     top->addWidget(hubBtn);
-    addBalloonButton(mw, top);
+    addToolButton(mw, top, NanquimFrame::TOOL_ID, i18n("Requadro"), Svg::PANELS);
+    addToolButton(mw, top, NanquimBalloon::TOOL_ID, i18n("Balão"), Svg::BALLOON);
 
     top->addSeparator();
 

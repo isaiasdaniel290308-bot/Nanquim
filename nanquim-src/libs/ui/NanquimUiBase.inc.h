@@ -437,6 +437,7 @@ const char *nqToolSvg(const QString &toolId)
         {QStringLiteral("KritaShape/KisToolEllipse"), Svg::ELLIPSE},
         {QStringLiteral("KisToolSelectElliptical"), Svg::SELECT_ELLIPSE},
         {QLatin1String(NanquimBalloon::TOOL_ID), Svg::BALLOON},
+        {QLatin1String(NanquimFrame::TOOL_ID), Svg::PANELS},
         {QStringLiteral("PanTool"), Svg::HAND},
         {QStringLiteral("ZoomTool"), Svg::ZOOM},
         {QStringLiteral("ToolReferenceImages"), Svg::REFERENCE},
@@ -470,6 +471,7 @@ void updateSelectionBar(KisMainWindow *mw, bool animate = true);
 void buildSelectionBar(KisMainWindow *mw);
 void updateBalloonBar(KisMainWindow *mw, bool animate = true);
 void buildBalloonBar(KisMainWindow *mw);
+void buildFrameBar(KisMainWindow *mw);
 void buildTextPanel(KisMainWindow *mw);
 void updateTextPanel(KisMainWindow *mw, bool animate = true);
 void placeTextPanel(KisMainWindow *mw);

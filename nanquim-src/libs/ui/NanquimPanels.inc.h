@@ -1040,7 +1040,7 @@ private:
                                "nanquimThumbDock", "nanquimSwatch", "nanquimExpandTab", "nanquimToolsFlyout",
                                "nanquimQuickColors", "nanquimFocusBar", "nanquimFocusFile", "nanquimFocusBrush",
                                "nanquimFocusPanels", "nanquimFocusExit",
-                               "nanquimFocusSize", "nanquimFocusSizeButton", "nanquimSelectionBar", "nanquimBalloonBar",
+                               "nanquimFocusSize", "nanquimFocusSizeButton", "nanquimSelectionBar", "nanquimBalloonBar", "nanquimFrameBar",
                                "nanquimSubView", "nanquimActionRuler"}) {
             if (QWidget *w = m_mw->findChild<QWidget*>(QLatin1String(id), Qt::FindDirectChildrenOnly)) {
                 if (w->isVisible() && QRect(w->mapToGlobal(QPoint(0, 0)), w->size()).contains(global)) return false;

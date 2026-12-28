@@ -19,6 +19,7 @@
 | Interface nova, peça 3 (design "Main"): galeria com novas páginas e recentes | Feito (testado no Tab S10 Lite) | 0018 |
 | Requadros (arranjos prontos), balões de fala vetoriais, capítulos na galeria | Em teste | 0034 |
 | Ferramenta Balão: contorno com a caneta, fundo automático, formas que se juntam, ficam na frente ou atrás | Em teste | 0013 |
+| Requadros livres: cortar a página com um risco, quadro em polígono ou à mão, puxar cantos e calhas, tapar fora | Em teste | — |
 | Time-lapse automático (quadro por traço, sem pausas) e exportação em MP4 | Em teste | 0026 |
 | Inserir imagem como camada; remover desenhos da galeria | Em teste | 0025 |
 | Pincéis do Nanquim: etiqueta com pincéis leves do motor nativo, aberta por padrão | Em teste | 0030 |

@@ -53,6 +53,7 @@ checar() { "$C" -std=c++17 -fPIC -fsyntax-only -w -fno-operator-names "${REGRAS[
 checar -include "$RAIZ/testes/stub/nomes_windows.h" "$K/libs/ui/NanquimTabletUi.cpp"
 checar "$K/libs/ui/NanquimSutImport.cpp"
 checar -include "$RAIZ/testes/stub/nomes_windows.h" "$K/libs/ui/NanquimBalloon.cpp"
+checar -include "$RAIZ/testes/stub/nomes_windows.h" "$K/libs/ui/NanquimFrameTool.cpp"
 echo "OK: a interface compila contra os cabeçalhos do Krita"
 
 # Os arquivos do Krita que os patches mudam. Só conta o erro em linha que veio de um patch: aqui faltam

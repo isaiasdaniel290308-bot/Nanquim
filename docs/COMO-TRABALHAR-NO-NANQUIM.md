@@ -61,6 +61,15 @@ Guia para qualquer pessoa ou IA que for mexer no código do Nanquim nesta arquit
 - Duas ferramentas com a mesma prioridade na mesma seção trocam de lugar na caixa do Clássico a cada abertura.
 - Barra contextual nova no modo Tablet: `newContextBar`, `contextBarButton`, `contextBarDivider` e `updateContextBar`, em `NanquimSelectionBar.inc.h`.
 
+### Ferramenta Requadro (`NanquimFrameTool.cpp`, `NanquimFrameGeometry.h`, `NanquimFrameBar.inc.h`)
+
+- Os quadros são formas vetoriais na camada "Requadros", a mesma dos arranjos prontos. A ferramenta lê a camada de novo a cada gesto (`Page`), então desfazer, a Faca do Krita e a edição de nós não a deixam desatualizada.
+- A geometria trabalha com polígonos em pixels e só depende do Qt. Teste em `testes/requadros.cpp`.
+- **Calha inteira:** `gutterEdges` junta todos os lados que formam a mesma calha. Puxar um lado anda com todos; puxar um canto gira todos em volta da outra ponta, e a largura não muda.
+- **Tapar fora** é uma forma branca chamada "Calha", atrás das bordas, refeita a cada mudança. Esconde a arte das camadas de baixo sem apagar nada; o que deve sair do quadro fica numa camada acima de Requadros.
+- `mouseMoveEvent` também chega durante o arrasto. O que ele muda (o destaque de quem está debaixo da caneta) precisa parar enquanto `mode()` é `PAINT_MODE`.
+- `KoToolBase` já tem `cut()`, `copy()` e `paste()`: função nossa com esses nomes, chamada de dentro da ferramenta, precisa do namespace.
+
 ### Pressão da caneta (PC)
 
 - Windows entrega a caneta por dois caminhos, WinTab e Windows Ink, e o app só ouve um. O Krita vem em WinTab e troca sozinho para o Ink se não houver WinTab instalado.

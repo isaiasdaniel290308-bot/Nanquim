@@ -193,6 +193,7 @@ static QVector<FocusBarItemSpec> focusBarCatalog()
         {"shape",       "Retângulo",                    Svg::RECT,      "KritaShape/KisToolRectangle",         true},
         {"ellipse",     "Elipse",                       Svg::ELLIPSE,   "KritaShape/KisToolEllipse",           true},
         {"balloon",     "Balão",                        Svg::BALLOON,   NanquimBalloon::TOOL_ID,               true},
+        {"frame",       "Requadro",                     Svg::PANELS,    NanquimFrame::TOOL_ID,                 true},
         {"gradient",    "Degradê",                      Svg::GRADIENT,  "KritaFill/KisToolGradient",           true},
         {"crop",        "Recortar página",              Svg::CROP,      "KisToolCrop",                         true},
         {"hub",         "Central de Quadrinhos",        Svg::HUB,       nullptr,                               false},
@@ -732,6 +733,7 @@ void buildFocusWidgets(KisMainWindow *mw)
         else if (id == QLatin1String("KisToolTransform")) name = i18n("Transformar");
         else if (id == QLatin1String("KritaSelected/KisToolColorSampler")) name = i18n("Conta-gotas");
         else if (id == QLatin1String(NanquimBalloon::TOOL_ID)) name = i18n("Balão");
+        else if (id == QLatin1String(NanquimFrame::TOOL_ID)) name = i18n("Requadro");
         if (name.isEmpty()) return;
         const QString key = id + (erasing ? QStringLiteral("-e") : QString());
         if (key == last) return;
