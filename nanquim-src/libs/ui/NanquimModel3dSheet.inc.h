@@ -1069,7 +1069,7 @@ void showModel3dStudioSheet(KisMainWindow *mw)
             vp->update();
         });
 
-        QCheckBox *chkGrid = new QCheckBox(i18n("Grade de perspectiva (curva no olho de peixe)"), host);
+        QCheckBox *chkGrid = new QCheckBox(i18n("Grade de perspectiva"), host);
         QObject::connect(chkGrid, &QCheckBox::toggled, d, [vp](bool on) {
             vp->showGrid = on;
             vp->update();
