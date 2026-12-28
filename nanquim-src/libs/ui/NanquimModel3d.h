@@ -11,7 +11,9 @@
 #include <QOpenGLFunctions>
 #include <QOpenGLShaderProgram>
 #include <QOpenGLBuffer>
+#include <QOpenGLFramebufferObject>
 #include <QMatrix4x4>
+#include <QVector2D>
 #include <QVector3D>
 #include <QVector4D>
 #include <QQuaternion>
@@ -1830,6 +1832,151 @@ enum GuideFlag {
     GuideAll = 63
 };
 
+// A lente da câmera. O shader do corpo, as guias, as alças e a grade usam esta mesma conta,
+// senão a guia sai do lugar assim que a imagem curva. fish 0 = lente reta; 1 = olho de peixe
+// (a distância ao centro cresce com o ângulo, não com a tangente: 5 pontos de fuga).
+// Os números 4.2 e 1.12 são os mesmos do Cenário 3D (NanquimScene3dGeometry.h).
+struct Lens
+{
+    QMatrix4x4 view;    // mundo -> câmera (olha para -Z)
+    QMatrix4x4 mvp;     // só vale com a lente reta
+    QVector3D camPos;
+    float scale = 1.0f; // quanto uma tangente de 1 ocupa da meia altura do quadro
+    float aspect = 1.0f;
+    float fish = 0.0f;
+
+    bool curved() const { return fish > 0.005f; }
+
+    // distância ao centro, para um raio que sai a theta radianos do eixo da lente
+    float radius(float theta) const
+    {
+        const float straight = theta < 1.55f ? qMin(std::tan(theta), 4.2f) : 4.2f;
+        return straight * (1.0f - fish) + 1.12f * theta * fish;
+    }
+
+    // ponto já no espaço da câmera -> pixel do quadro w x h
+    QPointF camToPixel(const QVector3D &c, qreal w, qreal h, bool &ok) const
+    {
+        const float z = -c.z();
+        const float r = std::hypot(c.x(), c.y());
+        float k; // multiplica x e y
+        if (!curved()) {
+            ok = z > 0.02f;
+            if (!ok) return QPointF();
+            k = 1.0f / z;
+        } else {
+            const float theta = std::atan2(r, z);
+            ok = theta < 2.6f; // atrás da câmera a imagem abre num anel
+            if (!ok) return QPointF();
+            k = r > 1e-6f ? radius(theta) / r : 0.0f;
+        }
+        return QPointF((c.x() * k * scale / aspect * 0.5 + 0.5) * w, (0.5 - c.y() * k * scale * 0.5) * h);
+    }
+    QPointF toPixel(const QVector3D &world, qreal w, qreal h, bool &ok) const { return camToPixel(view.map(world), w, h, ok); }
+};
+
+// Grade de perspectiva: uma sala quadriculada em volta do modelo, o horizonte (altura do
+// olho) e os pontos de fuga. Com a lente reta sai a perspectiva comum; com o olho de peixe
+// as mesmas linhas saem curvas, e é nelas que o desenho se apoia.
+struct LensGrid
+{
+    QVector3D center;     // no chão, embaixo do modelo
+    float cell = 0.45f;   // lado do quadrado (1/4 da altura do modelo: duas cabeças)
+
+    static void worldLine(QPainter &g, const Lens &lens, const QVector3D &a, const QVector3D &b, qreal w, qreal h)
+    {
+        QVector3D ca = lens.view.map(a), cb = lens.view.map(b);
+        bool ok0 = false, ok1 = false;
+        if (!lens.curved()) {
+            const float zNear = -0.05f; // corta o pedaço que passa para trás da câmera
+            if (ca.z() > zNear && cb.z() > zNear) return;
+            if (ca.z() > zNear) ca += (cb - ca) * ((zNear - ca.z()) / (cb.z() - ca.z()));
+            else if (cb.z() > zNear) cb += (ca - cb) * ((zNear - cb.z()) / (ca.z() - cb.z()));
+            const QPointF p0 = lens.camToPixel(ca, w, h, ok0), p1 = lens.camToPixel(cb, w, h, ok1);
+            if (ok0 && ok1) g.drawLine(p0, p1);
+            return;
+        }
+        QPolygonF run;
+        const int n = 40;
+        for (int i = 0; i <= n; ++i) {
+            const QPointF p = lens.camToPixel(ca + (cb - ca) * (float(i) / n), w, h, ok0);
+            if (ok0) { run << p; continue; }
+            if (run.size() > 1) g.drawPolyline(run);
+            run.clear();
+        }
+        if (run.size() > 1) g.drawPolyline(run);
+    }
+
+    // w, h: tamanho do quadro. strong: cor das linhas mestras; o resto sai mais claro.
+    // pen: engrossa ou afina tudo (no papel a grade fica mais fina que o corpo)
+    void paint(QPainter &g, const Lens &lens, qreal w, qreal h, const QColor &strong, qreal pen = 1.0) const
+    {
+        const int half = 5, tall = 7;
+        const float R = half * cell, H = tall * cell;
+        const QVector3D o = center;
+        const QVector3D cam = lens.camPos - o;
+        QColor thin = strong, room = strong;
+        thin.setAlphaF(strong.alphaF() * 0.42);
+        room.setAlphaF(strong.alphaF() * 0.80);
+        const QPen thinPen(thin, 1.1 * pen, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+        const QPen roomPen(room, 1.9 * pen, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+        g.setBrush(Qt::NoBrush);
+
+        // Uma face: origem + dois lados, em quadrados. Só entra a que mostra o lado de dentro.
+        auto face = [&](const QVector3D &p, const QVector3D &u, int nu, const QVector3D &v, int nv) {
+            for (int i = 0; i <= nu; ++i) {
+                g.setPen(i == 0 || i == nu ? roomPen : thinPen);
+                worldLine(g, lens, o + p + u * (cell * i), o + p + u * (cell * i) + v * (cell * nv), w, h);
+            }
+            for (int j = 0; j <= nv; ++j) {
+                g.setPen(j == 0 || j == nv ? roomPen : thinPen);
+                worldLine(g, lens, o + p + v * (cell * j), o + p + v * (cell * j) + u * (cell * nu), w, h);
+            }
+        };
+        const QVector3D X(1, 0, 0), Y(0, 1, 0), Z(0, 0, 1);
+        if (cam.y() > 0.0f) face(QVector3D(-R, 0, -R), X, 2 * half, Z, 2 * half);   // chão
+        if (cam.y() < H && lens.curved()) face(QVector3D(-R, H, -R), X, 2 * half, Z, 2 * half); // teto
+        if (cam.z() > -R) face(QVector3D(-R, 0, -R), X, 2 * half, Y, tall);
+        if (cam.z() < R)  face(QVector3D(-R, 0, R),  X, 2 * half, Y, tall);
+        if (cam.x() > -R) face(QVector3D(-R, 0, -R), Z, 2 * half, Y, tall);
+        if (cam.x() < R)  face(QVector3D(R, 0, -R),  Z, 2 * half, Y, tall);
+
+        // Horizonte: todas as direções na altura do olho
+        g.setPen(QPen(strong, 2.6 * pen, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        const float distant = 1000.0f;
+        const int n = 96;
+        QPolygonF run;
+        for (int i = 0; i <= n; ++i) {
+            const float t = float(i) * 6.2831853f / n;
+            bool ok = false;
+            const QPointF p = lens.toPixel(lens.camPos + QVector3D(std::cos(t), 0.0f, std::sin(t)) * distant, w, h, ok);
+            if (ok) { run << p; continue; }
+            if (run.size() > 1) g.drawPolyline(run);
+            run.clear();
+        }
+        if (run.size() > 1) g.drawPolyline(run);
+
+        // Pontos de fuga: para onde correm a largura, a altura e a profundidade
+        const QVector3D axes[6] = {X, -X, Y, -Y, Z, -Z};
+        g.setPen(QPen(strong, 2.0 * pen, Qt::SolidLine, Qt::RoundCap));
+        for (const QVector3D &a : axes) {
+            bool ok = false;
+            const QPointF p = lens.toPixel(lens.camPos + a * distant, w, h, ok);
+            if (!ok || p.x() < 0 || p.y() < 0 || p.x() > w || p.y() > h) continue;
+            g.drawEllipse(p, 7.0, 7.0);
+            g.drawLine(p - QPointF(12, 0), p + QPointF(12, 0));
+            g.drawLine(p - QPointF(0, 12), p + QPointF(0, 12));
+        }
+
+        // Borda da lente: o que está exatamente ao lado da câmera (90 graus)
+        if (lens.fish > 0.1f) {
+            const qreal r = lens.radius(1.5707963f) * lens.scale * 0.5 * h;
+            g.setPen(roomPen);
+            g.drawEllipse(QPointF(w * 0.5, h * 0.5), r, r);
+        }
+    }
+};
+
 struct AnatomyGuides
 {
     bool bodyOk = false;
@@ -2004,9 +2151,10 @@ struct AnatomyGuides
     }
 
     // --------------------------------------------------------------------------------------
-    void paint(QPainter &g, const GltfModel &m, const QMatrix4x4 &mvp, const QVector3D &camPos,
+    void paint(QPainter &g, const GltfModel &m, const Lens &lens,
                int w, int h, int flags, bool lightBg, bool ink) const
     {
+        const QVector3D camPos = lens.camPos;
         if (!m.valid || !headOk) return;
         const bool body = bodyOk && m.skinned && m.rig.hasBodyRig();
         if (!body && !bustOk) return;
@@ -2021,12 +2169,7 @@ struct AnatomyGuides
         if (ink) cAction = cVolume = cTilt = cBone = cText = cSoft = QColor(0x22, 0x22, 0x22);
         const qreal wk = ink ? 0.8 : 1.0;
 
-        auto proj = [&](const QVector3D &wp, bool &ok) -> QPointF {
-            const QVector4D clip = mvp * QVector4D(wp, 1.0f);
-            if (clip.w() <= 0.02f) { ok = false; return QPointF(); }
-            ok = true;
-            return QPointF((clip.x() / clip.w() * 0.5f + 0.5f) * w, (0.5f - clip.y() / clip.w() * 0.5f) * h);
-        };
+        auto proj = [&](const QVector3D &wp, bool &ok) -> QPointF { return lens.toPixel(wp, w, h, ok); };
         auto withAlpha = [](QColor c, qreal a) { c.setAlphaF(qBound(0.0, a, 1.0)); return c; };
         // Polilinha 3D: trechos visíveis cheios, escondidos em tracejado fino
         auto polyVis = [&](const QVector<QVector3D> &P, const QVector<bool> &vis, const QColor &col,
@@ -2444,7 +2587,49 @@ public:
     float pitchDeg = 8.0f;
     float dist = 3.2f;
     float focalMm = 40.0f;
+    float fisheye = 0.0f;       // 0 = lente reta, 1 = olho de peixe
     QVector3D target = QVector3D(0.0f, 0.92f, 0.0f);
+
+    // Grade de perspectiva em volta do modelo e o desenho da página por cima dele. Com um dos
+    // dois ligado, a moldura mostra a página: o que está dentro dela é o que vai para o papel.
+    bool showGrid = false;
+    bool showDrawing = false;
+    float pageAspect = 0.0f;    // largura / altura da página (ou da seleção)
+    QImage drawingInk;          // só o traço da página, com o papel transparente
+    qreal drawingOpacity = 1.0; // página pintada ou escura fica translúcida, senão tapa o modelo
+
+    bool framed() const { return pageAspect > 0.0f && (showGrid || showDrawing); }
+    QRectF frameRect() const
+    {
+        const QRectF all(0, 0, width(), height());
+        if (!framed()) return all;
+        const QRectF room = all.adjusted(10, 10, -10, -10);
+        const QSizeF s = QSizeF(pageAspect * 1000.0, 1000.0).scaled(room.size(), Qt::KeepAspectRatio);
+        return QRectF(room.center() - QPointF(s.width(), s.height()) * 0.5, s);
+    }
+
+    // Tira o papel branco do desenho. Por cima do branco o resultado é igual ao original.
+    void setDrawing(const QImage &page)
+    {
+        QImage out = page.convertToFormat(QImage::Format_ARGB32);
+        qint64 ink = 0;
+        for (int y = 0; y < out.height(); ++y) {
+            QRgb *row = reinterpret_cast<QRgb*>(out.scanLine(y));
+            for (int x = 0; x < out.width(); ++x) {
+                const int a0 = qAlpha(row[x]);
+                const int r = 255 - (255 - qRed(row[x])) * a0 / 255;
+                const int g = 255 - (255 - qGreen(row[x])) * a0 / 255;
+                const int b = 255 - (255 - qBlue(row[x])) * a0 / 255;
+                const int a = 255 - qMin(r, qMin(g, b));
+                ink += a;
+                row[x] = a == 0 ? qRgba(0, 0, 0, 0)
+                                : qRgba((r - 255 + a) * 255 / a, (g - 255 + a) * 255 / a, (b - 255 + a) * 255 / a, a);
+            }
+        }
+        const bool covered = ink > qint64(255 * 0.25) * out.width() * out.height();
+        drawingOpacity = covered ? 0.5 : 1.0;
+        drawingInk = out.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    }
 
     std::function<void()> onPoseChanged;
 
@@ -2502,7 +2687,9 @@ public:
         PoseParams fresh;
         fresh.copyBodyFrom(pose); // o físico escolhido vale para o modelo novo também
         pose = fresh;
-        frameModel();
+        // Do masculino para o feminino a câmera e a lente ficam; do corpo para o busto, não
+        const float h = model.bboxMax.y() - model.bboxMin.y();
+        if (m_framedHeight < h * 0.75f || m_framedHeight > h * 1.33f) frameModel();
         if (model.skinned) model.applyPose(pose);
         guides.measure(model); // marcos medidos na bind-pose (com o físico), antes de posar
         model.shapeChanged = false;
@@ -2521,6 +2708,47 @@ public:
         yawDeg = 22.0f;
         pitchDeg = 8.0f;
         focalMm = 40.0f;
+        fisheye = 0.0f;
+        m_framedHeight = h;
+        update();
+    }
+
+    // Enquadramentos de olho de peixe: a lente só exagera o corpo com a câmera bem perto.
+    enum FishShot { FishAbove = 0, FishBelow, FishFist, FishFace };
+    void fishShot(FishShot shot)
+    {
+        if (!model.valid) return;
+        const float h = qMax(0.2f, model.bboxMax.y() - model.bboxMin.y());
+        const QVector3D mid = (model.bboxMin + model.bboxMax) * 0.5f;
+        fisheye = 1.0f;
+        if (!model.skinned || !model.rig.hasBodyRig()) { // busto
+            target = mid;
+            yawDeg = shot == FishAbove ? 24.0f : 14.0f;
+            pitchDeg = shot == FishAbove ? 50.0f : (shot == FishBelow ? -46.0f : 4.0f);
+            focalMm = 12.0f;
+            dist = h * 1.15f;
+            update();
+            return;
+        }
+        const QVector3D head = model.nodeWorldPos(model.rig.head);
+        const QVector3D pelvis = model.nodeWorldPos(model.rig.pelvis);
+        const QVector3D chest = pelvis + (head - pelvis) * 0.62f;
+        if (shot == FishAbove) {
+            target = pelvis + (head - pelvis) * 0.42f; yawDeg = 22.0f; pitchDeg = 56.0f; dist = h * 0.50f; focalMm = 14.0f;
+        } else if (shot == FishBelow) {
+            target = pelvis - QVector3D(0.0f, h * 0.07f, 0.0f); yawDeg = -24.0f; pitchDeg = -40.0f; dist = h * 0.56f; focalMm = 9.0f;
+        } else if (shot == FishFace) {
+            target = head + QVector3D(0.0f, h * 0.03f, 0.0f); yawDeg = 16.0f; pitchDeg = 14.0f; dist = h * 0.165f; focalMm = 9.0f;
+        } else {
+            // na linha do punho, um palmo à frente dele
+            const QVector3D fist = model.nodeWorldPos(model.rig.handR);
+            const QVector3D v = fist - chest;
+            target = chest;
+            yawDeg = qRadiansToDegrees(std::atan2(v.x(), v.z())) + 9.0f;
+            pitchDeg = qBound(-60.0f, float(qRadiansToDegrees(std::asin(v.y() / qMax(0.01f, v.length())))) + 4.0f, 60.0f);
+            dist = v.length() + h * 0.13f;
+            focalMm = 11.0f;
+        }
         update();
     }
 
@@ -2540,36 +2768,142 @@ public:
     // Captura imagem limpa (sem alças IK) para mandar à Janela de Referência
     QImage captureCleanReference()
     {
-        const bool prev = showHandles;
+        const bool prevHandles = showHandles, prevDrawing = showDrawing;
+        const QRectF frame = frameRect();
+        const bool crop = framed();
         showHandles = false;
+        showDrawing = false; // a página já está na tela; a referência é o modelo
+        m_capturing = true;
         repaint();
         QImage img = grabFramebuffer();
-        showHandles = prev;
+        showHandles = prevHandles;
+        showDrawing = prevDrawing;
+        m_capturing = false;
         update();
+        if (crop && !img.isNull()) {
+            const qreal k = qreal(img.width()) / qMax(1, width());
+            img = img.copy(QRectF(frame.topLeft() * k, frame.size() * k).toRect());
+        }
         return img;
     }
 
-    // Captura carimbo Rascunho Azul com fundo 100% transparente
-    QImage captureBlueDraft(const QSize &targetSize)
+    // Contorno de espessura igual, tirado da distância que o shader deixou no alfa: a borda do
+    // corpo e onde um membro passa na frente do outro (dedos, braço sobre o tronco). Deixa o
+    // alfa do corpo cheio.
+    static QImage contours(QImage &body, qreal radius)
     {
-        const bool prevH = showHandles;
-        const RenderStyle prevS = renderStyle;
-        const bool prevG = showGuides;
-        showHandles = false;
-        renderStyle = StyleBlueLine;
-        m_cutsInDraft = (prevS == StyleDoll); // no estilo Boneco o rascunho leva as linhas de corte
-        showGuides = showGuides && guidesInDraft;
-        m_guideInk = true;
-        repaint();
-        QImage fb = grabFramebuffer().convertToFormat(QImage::Format_ARGB32);
-        showHandles = prevH;
-        renderStyle = prevS;
-        showGuides = prevG;
-        m_guideInk = false;
-        m_cutsInDraft = false;
-        update();
-        if (fb.isNull()) return QImage();
+        const int w = body.width(), h = body.height();
+        QImage out(w, h, QImage::Format_ARGB32_Premultiplied);
+        out.fill(Qt::transparent);
+        const int step = 3; // dos 204 níveis da faixa: cerca de 3 cm num corpo inteiro
+        const int r = qMax(0, qRound(radius));
+        QVector<QRgb*> rows(h);
+        for (int y = 0; y < h; ++y) rows[y] = reinterpret_cast<QRgb*>(out.scanLine(y));
+        auto mark = [&](int cx, int cy) {
+            for (int y = qMax(0, cy - r); y <= qMin(h - 1, cy + r); ++y)
+                for (int x = qMax(0, cx - r); x <= qMin(w - 1, cx + r); ++x)
+                    if ((x - cx) * (x - cx) + (y - cy) * (y - cy) <= r * r + r) rows[y][x] = qRgb(0x24, 0x72, 0xd6);
+        };
+        for (int y = 0; y + 1 < h; ++y) {
+            const QRgb *a = reinterpret_cast<const QRgb*>(body.constScanLine(y));
+            const QRgb *b = reinterpret_cast<const QRgb*>(body.constScanLine(y + 1));
+            for (int x = 0; x + 1 < w; ++x) {
+                const int d = qAlpha(a[x]);
+                if (qAbs(d - qAlpha(a[x + 1])) >= step || qAbs(d - qAlpha(b[x])) >= step) mark(x, y);
+            }
+        }
+        for (int y = 0; y < h; ++y) {
+            QRgb *row = reinterpret_cast<QRgb*>(body.scanLine(y));
+            for (int x = 0; x < w; ++x) if (qAlpha(row[x])) row[x] |= 0xff000000u;
+        }
+        return out;
+    }
 
+    // Carimbo do rascunho azul, com fundo transparente. O corpo é desenhado de novo no tamanho
+    // do papel (até 2600 px), não ampliado da tela. grid, se vier, recebe a grade numa
+    // imagem à parte, sem as linhas que passam por trás do corpo.
+    QImage captureBlueDraft(const QSize &targetSize, QImage *grid = nullptr)
+    {
+        if (!m_glReady || !m_prog || !targetSize.isValid()) return QImage();
+        const bool page = framed();
+        const float aspect = page ? pageAspect : float(width()) / qMax(1.0f, float(height()));
+        const Lens lens = makeLens(aspect, page ? float(height() / frameRect().height()) : 1.0f);
+        const QSize fit = QSizeF(aspect * 1000.0, 1000.0).scaled(targetSize, Qt::KeepAspectRatio).toSize();
+        QSize px = fit;
+        if (qMax(px.width(), px.height()) > 2600) px.scale(2600, 2600, Qt::KeepAspectRatio);
+
+        const float reach = (model.bboxMax - model.bboxMin).length() * 0.6f;
+        const float middle = (lens.camPos - (model.bboxMin + model.bboxMax) * 0.5f).length();
+        const float nearest = qMax(0.0f, middle - reach);
+        const QVector2D depth(nearest, 1.0f / qMax(0.01f, middle + reach - nearest));
+
+        makeCurrent();
+        QImage body;
+        while (body.isNull() && qMin(px.width(), px.height()) >= 64) {
+            QOpenGLFramebufferObject fbo(px, QOpenGLFramebufferObject::CombinedDepthStencil);
+            if (fbo.isValid() && fbo.bind()) {
+                glViewport(0, 0, px.width(), px.height());
+                glDisable(GL_SCISSOR_TEST);
+                glDisable(GL_BLEND);
+                glClearColor(0.985f, 0.98f, 0.965f, 0.0f); // alfa 0 onde não há corpo
+                glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+                // no estilo Boneco o rascunho leva as linhas de corte
+                drawMesh(lens, StyleBlueLine, renderStyle == StyleDoll, depth);
+                QImage raw(px, QImage::Format_RGBA8888);
+                glPixelStorei(GL_PACK_ALIGNMENT, 4);
+                glReadPixels(0, 0, px.width(), px.height(), GL_RGBA, GL_UNSIGNED_BYTE, raw.bits());
+                fbo.release();
+                body = raw.mirrored().convertToFormat(QImage::Format_ARGB32);
+            } else {
+                px /= 2; // placa sem memória para esse tamanho
+            }
+        }
+        glBindFramebuffer(GL_FRAMEBUFFER, defaultFramebufferObject());
+        glViewport(0, 0, int(width() * devicePixelRatioF()), int(height() * devicePixelRatioF()));
+        doneCurrent();
+        update();
+        if (body.isNull()) return QImage();
+
+        // As guias têm traço de tela; a escala engrossa na proporção do papel
+        const qreal zoom = px.height() / (page ? frameRect().height() : qreal(height()));
+        const QImage outline = contours(body, 0.42 * zoom);
+        const QSizeF viewSize(px.width() / zoom, px.height() / zoom);
+        auto toPage = [&](const QImage &img) {
+            if (px == targetSize) return img;
+            QImage out(targetSize, QImage::Format_ARGB32);
+            out.fill(Qt::transparent);
+            QPainter p(&out);
+            p.setRenderHint(QPainter::SmoothPixmapTransform, true);
+            p.drawImage(QRect(QPoint((targetSize.width() - fit.width()) / 2, (targetSize.height() - fit.height()) / 2), fit), img);
+            return out;
+        };
+        if (grid) {
+            QImage lines(px, QImage::Format_ARGB32_Premultiplied);
+            lines.fill(Qt::transparent);
+            QPainter p(&lines);
+            p.setRenderHint(QPainter::Antialiasing, true);
+            p.scale(zoom, zoom);
+            m_grid.paint(p, lens, viewSize.width(), viewSize.height(), QColor(0x24, 0x72, 0xd6, 190), 0.55);
+            p.resetTransform();
+            p.setCompositionMode(QPainter::CompositionMode_DestinationOut);
+            p.drawImage(0, 0, body);
+            p.end();
+            *grid = toPage(lines);
+        }
+
+        QImage fb(px, QImage::Format_ARGB32);
+        fb.fill(QColor(251, 250, 246));
+        {
+            QPainter p(&fb);
+            p.drawImage(0, 0, body);
+            p.drawImage(0, 0, outline);
+            if (showGuides && guidesInDraft && model.valid) {
+                p.setRenderHint(QPainter::Antialiasing, true);
+                p.scale(zoom, zoom);
+                p.setFont(font());
+                guides.paint(p, model, lens, qRound(viewSize.width()), qRound(viewSize.height()), guideFlags, true, true);
+            }
+        }
         // Converte fundo branco em transparência limpa (Non-Photo Blue #2472d6)
         for (int y = 0; y < fb.height(); ++y) {
             QRgb *row = reinterpret_cast<QRgb*>(fb.scanLine(y));
@@ -2582,17 +2916,29 @@ public:
                 row[x] = (alpha < 6) ? qRgba(0, 0, 0, 0) : qRgba(0x24, 0x72, 0xd6, alpha);
             }
         }
-        if (targetSize.isValid() && targetSize.width() >= 16 && targetSize.height() >= 16) {
-            QImage out(targetSize, QImage::Format_ARGB32);
-            out.fill(Qt::transparent);
-            const QImage scaled = fb.scaled(targetSize, Qt::KeepAspectRatio, Qt::SmoothTransformation);
-            QPainter p(&out);
-            p.drawImage((targetSize.width() - scaled.width()) / 2,
-                        (targetSize.height() - scaled.height()) / 2, scaled);
-            return out;
-        }
-        return fb;
+        return toPage(fb);
     }
+
+    // zoom: quanto o quadro pedido é menor que a tela (a moldura da página)
+    Lens makeLens(float aspect, float zoom = 1.0f) const
+    {
+        const float yr = qDegreesToRadians(yawDeg);
+        const float pr = qDegreesToRadians(pitchDeg);
+        Lens lens;
+        lens.camPos = target + QVector3D(
+            dist * std::sin(yr) * std::cos(pr),
+            dist * std::sin(pr),
+            dist * std::cos(yr) * std::cos(pr));
+        lens.view.lookAt(lens.camPos, target, QVector3D(0.0f, 1.0f, 0.0f));
+        lens.scale = qBound(8.0f, focalMm, 120.0f) / 12.0f * zoom;
+        lens.aspect = aspect;
+        lens.fish = qBound(0.0f, fisheye, 1.0f);
+        QMatrix4x4 proj;
+        proj.perspective(float(qRadiansToDegrees(2.0 * std::atan(1.0 / lens.scale))), aspect, 0.05f, 40.0f);
+        lens.mvp = proj * lens.view;
+        return lens;
+    }
+    Lens viewLens() const { return makeLens(float(width()) / qMax(1.0f, float(height()))); }
 
 protected:
     void initializeGL() override
@@ -2608,13 +2954,30 @@ protected:
             "attribute vec4 aCutD;\n"
             "attribute vec4 aCutA;\n"
             "uniform mat4 uMvp;\n"
+            "uniform mat4 uView;\n"
+            "uniform vec3 uLens;\n" // escala, proporção do quadro, olho de peixe
             "uniform vec3 uCamPos;\n"
+            "varying float vBehind;\n"
+            "varying float vDist;\n"
             "varying vec3 vNorm;\n"
             "varying vec3 vView;\n"
             "varying vec4 vCutD;\n"
             "varying vec4 vCutA;\n"
             "void main() {\n"
-            "  gl_Position = uMvp * vec4(aPos, 1.0);\n"
+            "  vBehind = 0.0;\n"
+            "  vDist = length(uCamPos - aPos);\n"
+            "  if (uLens.z > 0.005) {\n"
+            "    // Olho de peixe: a mesma conta de Lens::camToPixel\n"
+            "    vec3 c = (uView * vec4(aPos, 1.0)).xyz;\n"
+            "    float r = max(length(c.xy), 1e-6);\n"
+            "    float theta = atan(r, -c.z);\n"
+            "    float straight = theta < 1.55 ? min(tan(theta), 4.2) : 4.2;\n"
+            "    vec2 p = c.xy * (mix(straight, 1.12 * theta, uLens.z) / r * uLens.x);\n"
+            "    gl_Position = vec4(p.x / uLens.y, p.y, length(c) / 20.0 - 1.0, 1.0);\n"
+            "    vBehind = theta - 2.6;\n"
+            "  } else {\n"
+            "    gl_Position = uMvp * vec4(aPos, 1.0);\n"
+            "  }\n"
             "  vNorm = normalize(aNorm);\n"
             "  vView = normalize(uCamPos - aPos);\n"
             "  vCutD = aCutD;\n"
@@ -2631,7 +2994,11 @@ protected:
             "uniform float uRim;\n"
             "uniform int uStyle;\n"
             "uniform float uCuts;\n"
+            "uniform vec2 uDepth;\n" // carimbo: distância mínima e 1/faixa; 0 na tela
+            "varying float vBehind;\n"
+            "varying float vDist;\n"
             "void main() {\n"
+            "  if (vBehind > 0.0) discard;\n"
             "  vec3 N = normalize(vNorm);\n"
             "  vec3 V = normalize(vView);\n"
             "  if (dot(N, V) < 0.0) N = -N;\n"
@@ -2652,7 +3019,7 @@ protected:
             "    float crease = (1.0 - smoothstep(0.0, 0.12, abs(ndl - 0.18))) * 0.45;\n"
             "    float ink = clamp(edge + crease + seam * 0.85, 0.0, 1.0);\n"
             "    vec3 col = mix(vec3(0.985, 0.98, 0.965), vec3(0.14, 0.45, 0.84), ink);\n"
-            "    gl_FragColor = vec4(col, 1.0);\n"
+            "    gl_FragColor = vec4(col, uDepth.y > 0.0 ? clamp(0.2 + 0.8 * (vDist - uDepth.x) * uDepth.y, 0.2, 1.0) : 1.0);\n"
             "    return;\n"
             "  }\n"
             "  if (uStyle == 1) {\n"
@@ -2684,133 +3051,143 @@ protected:
         m_glReady = true;
     }
 
-    QMatrix4x4 computeMvp(QVector3D &outCamPos) const
+    // depth: no carimbo, guarda a distância de cada ponto no alfa (ver contours)
+    void drawMesh(const Lens &lens, RenderStyle style, bool draftCuts, const QVector2D &depth = QVector2D())
     {
-        const float yr = qDegreesToRadians(yawDeg);
-        const float pr = qDegreesToRadians(pitchDeg);
-        outCamPos = target + QVector3D(
-            dist * std::sin(yr) * std::cos(pr),
-            dist * std::sin(pr),
-            dist * std::cos(yr) * std::cos(pr));
+        if (!model.valid || model.gpuVerts.isEmpty()) return;
+        glEnable(GL_DEPTH_TEST);
+        glDepthMask(GL_TRUE);
+        if (m_buffersDirty) {
+            m_vbo.bind();
+            m_vbo.allocate(model.gpuVerts.constData(), model.gpuVerts.size() * int(sizeof(VertexGpu)));
+            m_ebo.bind();
+            if (model.useU16Indices) {
+                m_ebo.allocate(model.indices16.constData(), model.indices16.size() * int(sizeof(uint16_t)));
+            } else {
+                m_ebo.allocate(model.indices32.constData(), model.indices32.size() * int(sizeof(uint32_t)));
+            }
+            m_buffersDirty = false;
+            m_vertsDirty = false;
+        } else if (m_vertsDirty) {
+            m_vbo.bind();
+            m_vbo.write(0, model.gpuVerts.constData(), model.gpuVerts.size() * int(sizeof(VertexGpu)));
+            m_vertsDirty = false;
+        }
 
-        QMatrix4x4 view;
-        view.lookAt(outCamPos, target, QVector3D(0.0f, 1.0f, 0.0f));
+        m_prog->bind();
+        m_vbo.bind();
+        m_ebo.bind();
 
-        QMatrix4x4 proj;
-        const float fovY = float(qRadiansToDegrees(2.0 * std::atan(12.0 / qBound(16.0f, focalMm, 120.0f))));
-        const float aspect = float(width()) / qMax(1.0f, float(height()));
-        proj.perspective(fovY, aspect, 0.05f, 40.0f);
-        return proj * view;
-    }
+        const QVector3D camF = (target - lens.camPos).normalized();
+        const QVector3D camR = QVector3D::crossProduct(camF, QVector3D(0, 1, 0)).normalized();
+        const QVector3D camU = QVector3D::crossProduct(camR, camF).normalized();
+        const QVector3D worldLight = (camR * lightDir.x() + camU * lightDir.y() - camF * lightDir.z()).normalized();
 
-    QPointF projectWorld(const QMatrix4x4 &mvp, const QVector3D &wp, bool &ok) const
-    {
-        const QVector4D clip = mvp * QVector4D(wp, 1.0f);
-        if (clip.w() <= 0.02f) { ok = false; return QPointF(-9999, -9999); }
-        ok = true;
-        const float nx = clip.x() / clip.w();
-        const float ny = clip.y() / clip.w();
-        return QPointF((nx * 0.5f + 0.5f) * width(), (0.5f - ny * 0.5f) * height());
+        m_prog->setUniformValue("uMvp", lens.mvp);
+        m_prog->setUniformValue("uView", lens.view);
+        m_prog->setUniformValue("uLens", QVector3D(lens.scale, lens.aspect, lens.fish));
+        m_prog->setUniformValue("uCamPos", lens.camPos);
+        m_prog->setUniformValue("uDepth", depth);
+        m_prog->setUniformValue("uLight", worldLight);
+        m_prog->setUniformValue("uRim", rimLight ? 1.0f : 0.0f);
+        // O shader trata o Boneco como Argila com os cortes ligados
+        const bool doll = (style == StyleDoll);
+        m_prog->setUniformValue("uStyle", doll ? int(StyleClay) : int(style));
+        m_prog->setUniformValue("uCuts", (doll || draftCuts) ? 1.0f : 0.0f);
+
+        const int posLoc = m_prog->attributeLocation("aPos");
+        const int normLoc = m_prog->attributeLocation("aNorm");
+        const int cutDLoc = m_prog->attributeLocation("aCutD");
+        const int cutALoc = m_prog->attributeLocation("aCutA");
+        m_prog->enableAttributeArray(posLoc);
+        m_prog->enableAttributeArray(normLoc);
+        m_prog->setAttributeBuffer(posLoc, GL_FLOAT, 0, 3, sizeof(VertexGpu));
+        m_prog->setAttributeBuffer(normLoc, GL_FLOAT, 3 * sizeof(float), 3, sizeof(VertexGpu));
+        if (cutDLoc >= 0) {
+            m_prog->enableAttributeArray(cutDLoc);
+            m_prog->setAttributeBuffer(cutDLoc, GL_FLOAT, 6 * sizeof(float), 4, sizeof(VertexGpu));
+        }
+        if (cutALoc >= 0) {
+            m_prog->enableAttributeArray(cutALoc);
+            m_prog->setAttributeBuffer(cutALoc, GL_FLOAT, 10 * sizeof(float), 4, sizeof(VertexGpu));
+        }
+
+        if (model.useU16Indices) {
+            glDrawElements(GL_TRIANGLES, model.indices16.size(), GL_UNSIGNED_SHORT, nullptr);
+        } else {
+            glDrawElements(GL_TRIANGLES, model.indices32.size(), GL_UNSIGNED_INT, nullptr);
+        }
+
+        m_prog->disableAttributeArray(posLoc);
+        m_prog->disableAttributeArray(normLoc);
+        if (cutDLoc >= 0) m_prog->disableAttributeArray(cutDLoc);
+        if (cutALoc >= 0) m_prog->disableAttributeArray(cutALoc);
+        m_ebo.release();
+        m_vbo.release();
+        m_prog->release();
     }
 
     void paintGL() override
     {
         if (!m_glReady || !m_prog) return;
-        if (renderStyle == StyleBlueLine) {
-            glClearColor(0.985f, 0.98f, 0.965f, 1.0f);
-        } else {
-            const QColor back = NanquimTheme::palette().bg;
-            glClearColor(float(back.redF()), float(back.greenF()), float(back.blueF()), 1.0f);
-        }
+        const Lens lens = viewLens();
+        const NanquimTheme::Palette &pal = NanquimTheme::palette();
+        const bool lightBg = renderStyle == StyleBlueLine || showDrawing;
+        const QRectF frame = frameRect();
+        const QColor paper = QColor::fromRgbF(0.985, 0.98, 0.965);
+        const QColor back = lightBg ? paper : pal.bg;
+        glClearColor(float(back.redF()), float(back.greenF()), float(back.blueF()), 1.0f);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-        glEnable(GL_DEPTH_TEST);
 
-        QVector3D camPos;
-        const QMatrix4x4 mvp = computeMvp(camPos);
-
-        if (model.valid && !model.gpuVerts.isEmpty()) {
-            if (m_buffersDirty) {
-                m_vbo.bind();
-                m_vbo.allocate(model.gpuVerts.constData(), model.gpuVerts.size() * int(sizeof(VertexGpu)));
-                m_ebo.bind();
-                if (model.useU16Indices) {
-                    m_ebo.allocate(model.indices16.constData(), model.indices16.size() * int(sizeof(uint16_t)));
-                } else {
-                    m_ebo.allocate(model.indices32.constData(), model.indices32.size() * int(sizeof(uint32_t)));
-                }
-                m_buffersDirty = false;
-                m_vertsDirty = false;
-            } else if (m_vertsDirty) {
-                m_vbo.bind();
-                m_vbo.write(0, model.gpuVerts.constData(), model.gpuVerts.size() * int(sizeof(VertexGpu)));
-                m_vertsDirty = false;
-            }
-
-            m_prog->bind();
-            m_vbo.bind();
-            m_ebo.bind();
-
-            const QVector3D camF = (target - camPos).normalized();
-            const QVector3D camR = QVector3D::crossProduct(camF, QVector3D(0, 1, 0)).normalized();
-            const QVector3D camU = QVector3D::crossProduct(camR, camF).normalized();
-            const QVector3D worldLight = (camR * lightDir.x() + camU * lightDir.y() - camF * lightDir.z()).normalized();
-
-            m_prog->setUniformValue("uMvp", mvp);
-            m_prog->setUniformValue("uCamPos", camPos);
-            m_prog->setUniformValue("uLight", worldLight);
-            m_prog->setUniformValue("uRim", rimLight ? 1.0f : 0.0f);
-            // O shader trata o Boneco como Argila com os cortes ligados
-            const bool doll = (renderStyle == StyleDoll);
-            m_prog->setUniformValue("uStyle", doll ? int(StyleClay) : int(renderStyle));
-            m_prog->setUniformValue("uCuts", (doll || (renderStyle == StyleBlueLine && m_cutsInDraft)) ? 1.0f : 0.0f);
-
-            const int posLoc = m_prog->attributeLocation("aPos");
-            const int normLoc = m_prog->attributeLocation("aNorm");
-            const int cutDLoc = m_prog->attributeLocation("aCutD");
-            const int cutALoc = m_prog->attributeLocation("aCutA");
-            m_prog->enableAttributeArray(posLoc);
-            m_prog->enableAttributeArray(normLoc);
-            m_prog->setAttributeBuffer(posLoc, GL_FLOAT, 0, 3, sizeof(VertexGpu));
-            m_prog->setAttributeBuffer(normLoc, GL_FLOAT, 3 * sizeof(float), 3, sizeof(VertexGpu));
-            if (cutDLoc >= 0) {
-                m_prog->enableAttributeArray(cutDLoc);
-                m_prog->setAttributeBuffer(cutDLoc, GL_FLOAT, 6 * sizeof(float), 4, sizeof(VertexGpu));
-            }
-            if (cutALoc >= 0) {
-                m_prog->enableAttributeArray(cutALoc);
-                m_prog->setAttributeBuffer(cutALoc, GL_FLOAT, 10 * sizeof(float), 4, sizeof(VertexGpu));
-            }
-
-            if (model.useU16Indices) {
-                glDrawElements(GL_TRIANGLES, model.indices16.size(), GL_UNSIGNED_SHORT, nullptr);
-            } else {
-                glDrawElements(GL_TRIANGLES, model.indices32.size(), GL_UNSIGNED_INT, nullptr);
-            }
-
-            m_prog->disableAttributeArray(posLoc);
-            m_prog->disableAttributeArray(normLoc);
-            if (cutDLoc >= 0) m_prog->disableAttributeArray(cutDLoc);
-            if (cutALoc >= 0) m_prog->disableAttributeArray(cutALoc);
-            m_ebo.release();
-            m_vbo.release();
-            m_prog->release();
+        m_grid.center = QVector3D((model.bboxMin.x() + model.bboxMax.x()) * 0.5f, model.bboxMin.y(), (model.bboxMin.z() + model.bboxMax.z()) * 0.5f);
+        m_grid.cell = qMax(0.02f, (model.bboxMax.y() - model.bboxMin.y()) * 0.25f);
+        if (showGrid && model.valid) {
+            QPainter under(this); // atrás do corpo
+            under.setRenderHint(QPainter::Antialiasing, true);
+            QColor line = lightBg ? QColor(0x24, 0x72, 0xd6) : accentLight();
+            line.setAlpha(lightBg ? 200 : 135);
+            m_grid.paint(under, lens, width(), height(), line);
+            under.end();
+            glDisable(GL_BLEND);
+            glDisable(GL_SCISSOR_TEST);
+            glDisable(GL_STENCIL_TEST);
+            glClear(GL_DEPTH_BUFFER_BIT);
         }
+        drawMesh(lens, renderStyle, false);
 
         // Desenha as 7 alças IK limpas e badge por cima com QPainter
         glDisable(GL_DEPTH_TEST);
         QPainter g(this);
         g.setRenderHint(QPainter::Antialiasing, true);
-        const NanquimTheme::Palette &pal = NanquimTheme::palette();
 
+        if (showDrawing && !drawingInk.isNull()) {
+            g.setRenderHint(QPainter::SmoothPixmapTransform, true);
+            g.setOpacity(drawingOpacity);
+            g.drawImage(frame, drawingInk);
+            g.setOpacity(1.0);
+        }
         if (showGuides && model.valid) {
-            guides.paint(g, model, mvp, camPos, width(), height(), guideFlags, renderStyle == StyleBlueLine, m_guideInk);
+            guides.paint(g, model, lens, width(), height(), guideFlags, lightBg, false);
+        }
+        if (framed() && !m_capturing) {
+            // Moldura da página: fora dela nada vai para o papel
+            QPainterPath out;
+            out.addRect(QRectF(rect()));
+            QPainterPath in;
+            in.addRect(frame);
+            QColor shade = pal.bg;
+            shade.setAlpha(lightBg ? 235 : 190);
+            g.fillPath(out.subtracted(in), shade);
+            g.setPen(QPen(pal.line, 1.5));
+            g.setBrush(Qt::NoBrush);
+            g.drawRect(frame);
         }
 
         for (int j = 0; j < JCount; ++j) m_jointScreen[j] = QPointF(-9999, -9999);
         for (int k = 0; k < 3; ++k) m_ringPts[k].clear();
         const bool jointsOn = showHandles && poseMode == 1 && model.valid && model.skinned
             && !model.jointGroup.isEmpty();
-        if (jointsOn) paintJoints(g, mvp, camPos);
+        if (jointsOn) paintJoints(g, lens);
 
         if (showHandles && poseMode == 0 && model.valid && model.skinned && model.rig.hasBodyRig()) {
             const int nodeIds[HCount] = {
@@ -2826,7 +3203,7 @@ protected:
                 bool ok = false;
                 QVector3D wp = model.nodeWorldPos(nodeIds[i]);
                 if (i == HHead) wp += QVector3D(0.0f, 0.14f, 0.0f);
-                const QPointF sp = projectWorld(mvp, wp, ok);
+                const QPointF sp = lens.toPixel(wp, width(), height(), ok);
                 m_handleScreen[i] = ok ? sp : QPointF(-9999, -9999);
                 if (!ok) continue;
 
@@ -2845,10 +3222,11 @@ protected:
             paintJointLegend(g);
         } else if (showHandles) {
             const QString badge = model.valid
-                ? QStringLiteral("%1 · Lente %2 mm%3")
+                ? QStringLiteral("%1 · Lente %2 mm%3%4")
                     .arg(model.title)
                     .arg(qRound(focalMm))
-                    .arg(model.skinned ? QStringLiteral(" · Puxe uma alça ou gire fora") : QStringLiteral(" · Arraste para girar"))
+                    .arg(fisheye > 0.02f ? QStringLiteral(" · Peixe %1%").arg(qRound(fisheye * 100.0f)) : QString())
+                    .arg(fisheye > 0.02f ? QString() : model.skinned ? QStringLiteral(" · Puxe uma alça ou gire fora") : QStringLiteral(" · Arraste para girar"))
                 : QStringLiteral("Nenhum modelo carregado (toque em Abrir .glb)");
             QFont f = font();
             f.setPixelSize(12);
@@ -2900,14 +3278,7 @@ protected:
                         dist = qBound(0.25f, float(dist * (m_lastTouchSpan / span)), 12.0f);
                         m_lastTouchSpan = span;
                     }
-                    QVector3D camPos;
-                    computeMvp(camPos);
-                    const QVector3D camF = (target - camPos).normalized();
-                    const QVector3D camR = QVector3D::crossProduct(camF, QVector3D(0, 1, 0)).normalized();
-                    const QVector3D camU = QVector3D::crossProduct(camR, camF).normalized();
-                    const float panS = dist * 0.0020f;
-                    target += -camR * float(d.x() * panS) + camU * float(d.y() * panS);
-                    update();
+                    pan(d);
                 }
                 if (e->type() == QEvent::TouchEnd) m_twoFinger = false;
                 e->accept();
@@ -2918,9 +3289,27 @@ protected:
         return QOpenGLWidget::event(e);
     }
 
+    // Move o modelo no quadro: dois dedos no tablet, botão direito ou do meio no PC
+    void pan(const QPointF &d)
+    {
+        const QVector3D camF = (target - viewLens().camPos).normalized();
+        const QVector3D camR = QVector3D::crossProduct(camF, QVector3D(0, 1, 0)).normalized();
+        const QVector3D camU = QVector3D::crossProduct(camR, camF).normalized();
+        const float panS = dist * 0.0020f;
+        target += -camR * float(d.x() * panS) + camU * float(d.y() * panS);
+        update();
+    }
+
     void mousePressEvent(QMouseEvent *e) override
     {
-        if (m_twoFinger || e->button() != Qt::LeftButton) return;
+        if (m_twoFinger) return;
+        if (e->button() == Qt::RightButton || e->button() == Qt::MiddleButton) {
+            m_lastPos = e->pos();
+            m_panning = true;
+            e->accept();
+            return;
+        }
+        if (e->button() != Qt::LeftButton) return;
         m_lastPos = e->pos();
         m_dragging = true;
         m_draggingHandle = -1;
@@ -2988,6 +3377,12 @@ protected:
 
     void mouseMoveEvent(QMouseEvent *e) override
     {
+        if (m_panning && !m_twoFinger) {
+            pan(e->pos() - m_lastPos);
+            m_lastPos = e->pos();
+            e->accept();
+            return;
+        }
         if (!m_dragging || m_twoFinger) return;
         const QPointF d = e->pos() - m_lastPos;
         m_lastPos = e->pos();
@@ -2999,8 +3394,7 @@ protected:
         }
 
         if (m_draggingHandle >= 0 && model.skinned) {
-            QVector3D camPos;
-            computeMvp(camPos);
+            const QVector3D camPos = viewLens().camPos;
             const QVector3D camF = (target - camPos).normalized();
             const QVector3D camR = QVector3D::crossProduct(camF, QVector3D(0, 1, 0)).normalized();
             const QVector3D camU = QVector3D::crossProduct(camR, camF).normalized();
@@ -3040,6 +3434,7 @@ protected:
 
     void mouseReleaseEvent(QMouseEvent *e) override
     {
+        m_panning = false;
         m_dragging = false;
         m_draggingHandle = -1;
         m_draggingRing = -1;
@@ -3068,14 +3463,15 @@ private:
         return QColor(0xe6, 0xb4, 0x5a);                       // direito
     }
 
-    void paintJoints(QPainter &g, const QMatrix4x4 &mvp, const QVector3D &camPos)
+    void paintJoints(QPainter &g, const Lens &lens)
     {
+        const QVector3D camPos = lens.camPos;
         bool ok = false;
         float depth[JCount];
         for (int j = 0; j < JCount; ++j) {
             depth[j] = 0.0f;
             if (!model.jointValid[j]) continue;
-            const QPointF sp = projectWorld(mvp, model.jointPivot[j], ok);
+            const QPointF sp = lens.toPixel(model.jointPivot[j], width(), height(), ok);
             if (!ok) continue;
             m_jointScreen[j] = sp;
             depth[j] = (model.jointPivot[j] - camPos).length();
@@ -3109,7 +3505,7 @@ private:
                 for (int i = 0; i <= N; ++i) {
                     const float t = float(i) * 6.2831853f / N;
                     const QVector3D w = P + (a * std::cos(t) + b * std::sin(t)) * rad;
-                    const QPointF sp = projectWorld(mvp, w, ok);
+                    const QPointF sp = lens.toPixel(w, width(), height(), ok);
                     if (!ok) { pts.clear(); break; }
                     pts.push_back(sp);
                     front.push_back((w - camPos).length() <= pivotDepth);
@@ -3218,8 +3614,7 @@ private:
     {
         const int sj = selectedJoint;
         const int k = m_draggingRing;
-        QVector3D camPos;
-        computeMvp(camPos);
+        const QVector3D camPos = viewLens().camPos;
         const QVector3D ax = model.jointAxis[sj][k];
         const QVector3D toCam = (camPos - model.jointPivot[sj]).normalized();
         const float facing = QVector3D::dotProduct(ax, toCam);
@@ -3252,8 +3647,9 @@ private:
     QOpenGLShaderProgram *m_prog = nullptr;
     QOpenGLBuffer m_vbo = QOpenGLBuffer(QOpenGLBuffer::VertexBuffer);
     QOpenGLBuffer m_ebo = QOpenGLBuffer(QOpenGLBuffer::IndexBuffer);
-    bool m_guideInk = false; // guias em traço escuro único durante o carimbo do rascunho
-    bool m_cutsInDraft = false; // linhas do boneco articulado no carimbo do rascunho
+    LensGrid m_grid;
+    float m_framedHeight = 0.0f; // altura do modelo que a câmera enquadrou por último
+    bool m_capturing = false;    // sem a moldura da página na imagem da referência
     bool m_glReady = false;
     bool m_buffersDirty = false;
     bool m_vertsDirty = false;
@@ -3261,6 +3657,7 @@ private:
     QPointF m_handleScreen[HCount];
     QPointF m_lastPos;
     bool m_dragging = false;
+    bool m_panning = false;
     int m_draggingHandle = -1;
     int m_draggingRing = -1;
     QPointF m_ringCenter;

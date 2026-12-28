@@ -92,6 +92,21 @@ inline QStringList nanquimSavedPoses()
     return files;
 }
 
+// Onde o rascunho 3D entra: a seleção, se houver uma de bom tamanho; senão a página toda
+static QRect nanquimStampRect(KisViewManager *vm, KisImageSP image, KisSelectionSP *selection = nullptr)
+{
+    KisSelectionSP sel = vm->selection();
+    if (!sel) sel = image->globalSelection();
+    if (sel) {
+        const QRect sr = sel->selectedExactRect().intersected(image->bounds());
+        if (sr.width() >= 16 && sr.height() >= 16) {
+            if (selection) *selection = sel;
+            return sr;
+        }
+    }
+    return image->bounds();
+}
+
 void showModel3dStudioSheet(KisMainWindow *mw)
 {
     if (!mw) return;
@@ -107,7 +122,7 @@ void showModel3dStudioSheet(KisMainWindow *mw)
     root->setContentsMargins(18, 14, 18, 14);
     root->setSpacing(10);
     root->addLayout(sheetHeader(d,
-        i18n("Puxe as alças para posar · arraste fora para girar · pinça para zoom"),
+        i18n("Puxe as alças para posar · arraste fora para girar · pinça para zoom · dois dedos (ou botão direito) para mover"),
         i18n("Estúdio 3D (Corpo e Rosto)")));
 
     QHBoxLayout *body = new QHBoxLayout();
@@ -124,6 +139,9 @@ void showModel3dStudioSheet(KisMainWindow *mw)
     QGridLayout *vpGrid = new QGridLayout(vpStack);
     vpGrid->setContentsMargins(0, 0, 0, 0);
     vpGrid->addWidget(vp, 0, 0);
+    const QRect pageRect = nanquimStampRect(vm, view->image());
+    vp->pageAspect = float(pageRect.width()) / qMax(1, pageRect.height());
+    auto syncLensFn = std::make_shared<std::function<void()>>();
 
     QWidget *modeBar = new QWidget(vpStack);
     modeBar->setObjectName(QStringLiteral("nqModeBar"));
@@ -162,14 +180,16 @@ void showModel3dStudioSheet(KisMainWindow *mw)
     auto addViewBtn = [&](const QString &lbl, float yaw, float pitch, float focal, float distMult) {
         QPushButton *b = nqButton(lbl, d);
         b->setStyleSheet(QStringLiteral("padding: 0 11px; min-height: 36px; font-size: 12px;"));
-        QObject::connect(b, &QPushButton::clicked, d, [vp, yaw, pitch, focal, distMult]() {
+        QObject::connect(b, &QPushButton::clicked, d, [vp, yaw, pitch, focal, distMult, syncLensFn]() {
             const float h = qMax(0.2f, vp->model.bboxMax.y() - vp->model.bboxMin.y());
             vp->yawDeg = yaw;
             vp->pitchDeg = pitch;
             vp->focalMm = focal;
+            vp->fisheye = 0.0f;
             vp->dist = h * distMult;
             vp->target = (vp->model.bboxMin + vp->model.bboxMax) * 0.5f;
             vp->update();
+            if (*syncLensFn) (*syncLensFn)();
         });
         camBar->addWidget(b);
     };
@@ -177,9 +197,13 @@ void showModel3dStudioSheet(KisMainWindow *mw)
     addViewBtn(i18n("3/4"),       28.0f,   8.0f, 40.0f, 1.95f);
     addViewBtn(i18n("De cima"),   24.0f,  38.0f, 30.0f, 1.85f);
     addViewBtn(i18n("Herói 24mm"), 20.0f, -22.0f, 24.0f, 1.55f);
+    // Olho de peixe com a grade curva; o resto dos enquadramentos fica na aba Luz e Estilo
+    QPushButton *fishBtn = nqButton(i18n("Peixe"), d);
+    fishBtn->setStyleSheet(QStringLiteral("padding: 0 11px; min-height: 36px; font-size: 12px;"));
+    camBar->addWidget(fishBtn);
     camBar->addStretch(1);
 
-    QCheckBox *chkHandles = new QCheckBox(i18n("Mostrar alças"), d);
+    QCheckBox *chkHandles = new QCheckBox(i18n("Alças"), d);
     chkHandles->setChecked(true);
     QObject::connect(chkHandles, &QCheckBox::toggled, d, [vp](bool on) {
         vp->showHandles = on;
@@ -193,6 +217,17 @@ void showModel3dStudioSheet(KisMainWindow *mw)
         vp->update();
     });
     camBar->addWidget(chkGuides);
+    // O desenho da página por cima do modelo, para acertar pose e lente por ele
+    QCheckBox *chkDrawing = new QCheckBox(i18n("Meu desenho"), d);
+    QPointer<KisView> pageView(view);
+    QObject::connect(chkDrawing, &QCheckBox::toggled, d, [vp, pageView, pageRect](bool on) {
+        if (on && vp->drawingInk.isNull() && pageView && pageView->image()) {
+            vp->setDrawing(pageView->image()->projection()->createThumbnailUncached(1400, 1400, pageRect, 3));
+        }
+        vp->showDrawing = on;
+        vp->update();
+    });
+    camBar->addWidget(chkDrawing);
     leftCol->addLayout(camBar);
     body->addLayout(leftCol, 1);
 
@@ -686,7 +721,7 @@ void showModel3dStudioSheet(KisMainWindow *mw)
         for (int i = 0; i < 6; ++i) {
             QPushButton *pb = nqButton(i18n(poseNames[i]), poseTabWidget);
             pb->setStyleSheet(QStringLiteral("padding: 0 8px; min-height: 38px; font-size: 12px;"));
-            QObject::connect(pb, &QPushButton::clicked, d, [vp, i, syncHandUiFn]() {
+            QObject::connect(pb, &QPushButton::clicked, d, [vp, i, syncHandUiFn, syncLensFn]() {
                 vp->pushUndo();
                 const NanquimModel3d::PoseParams body = vp->pose;
                 vp->pose = NanquimModel3d::posePreset(i);
@@ -695,6 +730,7 @@ void showModel3dStudioSheet(KisMainWindow *mw)
                     vp->yawDeg = -14.0f;
                     vp->pitchDeg = 4.0f;
                     vp->focalMm = 24.0f;
+                    if (*syncLensFn) (*syncLensFn)();
                 }
                 if (*syncHandUiFn) (*syncHandUiFn)();
                 vp->applyPoseAndUpload();
@@ -892,9 +928,10 @@ void showModel3dStudioSheet(KisMainWindow *mw)
     }
 
     *syncRigFn = [vp, slHead, slShoulder, slLeg, slMuscle, slChest, slWaist, slHip, physiqueBox, poseTabWidget,
-                  jointBox, modeBar, modePull, syncJointUiFn]() {
+                  jointBox, modeBar, modePull, syncJointUiFn, syncLensFn]() {
         const bool hasRig = vp->model.valid && vp->model.skinned && vp->model.rig.hasBodyRig();
         const bool hasBody = hasRig && !vp->model.jointGroup.isEmpty(); // físico precisa do rig completo
+        if (*syncLensFn) (*syncLensFn)(); // trocar para o busto volta à lente de fábrica
         if (slHead) slHead->setEnabled(hasRig);
         if (slShoulder) slShoulder->setEnabled(hasRig);
         if (slLeg) slLeg->setEnabled(hasRig);
@@ -991,26 +1028,92 @@ void showModel3dStudioSheet(KisMainWindow *mw)
         l->addLayout(lightRow);
 
         l->addWidget(nqDivider(host));
-        QHBoxLayout *lensRow = new QHBoxLayout();
-        lensRow->setSpacing(8);
-        QLabel *ll = nqLabel(i18n("Lente"), "nqSmall", host);
-        ll->setFixedWidth(52);
-        QSlider *slLens = new QSlider(Qt::Horizontal, host);
-        slLens->setRange(18, 85);
-        slLens->setValue(40);
-        slLens->setProperty("nanquimSliderUnit", QStringLiteral(" mm"));
-        QLabel *vlLens = nqLabel(QStringLiteral("40 mm"), "nqSmall", host);
-        vlLens->setFixedWidth(50);
-        vlLens->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        QLabel *lensTitle = nqLabel(i18n("Lente e perspectiva"), "nqItem", host);
+        l->addWidget(lensTitle);
+        auto addLensSlider = [&](const QString &lbl, int mn, int mx, const QString &unit, QSlider *&outS, QLabel *&outV) {
+            QHBoxLayout *r = new QHBoxLayout();
+            r->setSpacing(8);
+            QLabel *tl = nqLabel(lbl, "nqSmall", host);
+            tl->setFixedWidth(88);
+            outS = new QSlider(Qt::Horizontal, host);
+            outS->setRange(mn, mx);
+            outS->setProperty("nanquimSliderUnit", unit);
+            outV = nqLabel(QString(), "nqSmall", host);
+            outV->setFixedWidth(50);
+            outV->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+            r->addWidget(tl);
+            r->addWidget(outS, 1);
+            r->addWidget(outV);
+            l->addLayout(r);
+        };
+        QSlider *slLens = nullptr, *slFish = nullptr;
+        QLabel *vlLens = nullptr, *vlFish = nullptr;
+        addLensSlider(i18n("Lente"), 8, 85, QStringLiteral(" mm"), slLens, vlLens);
+        addLensSlider(i18n("Olho de Peixe"), 0, 100, QStringLiteral("%"), slFish, vlFish);
+        *syncLensFn = [vp, slLens, slFish, vlLens, vlFish]() {
+            const QSignalBlocker b1(slLens), b2(slFish);
+            slLens->setValue(qRound(vp->focalMm));
+            slFish->setValue(qRound(vp->fisheye * 100.0f));
+            vlLens->setText(QStringLiteral("%1 mm").arg(qRound(vp->focalMm)));
+            vlFish->setText(QStringLiteral("%1%").arg(qRound(vp->fisheye * 100.0f)));
+        };
+        (*syncLensFn)();
         QObject::connect(slLens, &QSlider::valueChanged, d, [vp, vlLens](int v) {
             vp->focalMm = float(v);
             vlLens->setText(QStringLiteral("%1 mm").arg(v));
             vp->update();
         });
-        lensRow->addWidget(ll);
-        lensRow->addWidget(slLens, 1);
-        lensRow->addWidget(vlLens);
-        l->addLayout(lensRow);
+        QObject::connect(slFish, &QSlider::valueChanged, d, [vp, vlFish](int v) {
+            vp->fisheye = v / 100.0f;
+            vlFish->setText(QStringLiteral("%1%").arg(v));
+            vp->update();
+        });
+
+        QCheckBox *chkGrid = new QCheckBox(i18n("Grade de perspectiva (curva no olho de peixe)"), host);
+        QObject::connect(chkGrid, &QCheckBox::toggled, d, [vp](bool on) {
+            vp->showGrid = on;
+            vp->update();
+        });
+        l->addWidget(chkGrid);
+
+        // A lente só exagera o corpo com a câmera bem perto: estes já chegam na distância certa
+        l->addWidget(nqLabel(i18n("Olho de peixe de perto"), "nqSmall", host));
+        QGridLayout *fishGrid = new QGridLayout();
+        fishGrid->setSpacing(6);
+        auto fishShot = [vp, chkGrid, syncLensFn, syncHandUiFn](NanquimModel3d::Model3dViewport::FishShot shot) {
+            if (shot == NanquimModel3d::Model3dViewport::FishFist && vp->model.skinned) {
+                vp->pushUndo();
+                const NanquimModel3d::PoseParams body = vp->pose;
+                vp->pose = NanquimModel3d::posePreset(3);
+                vp->pose.copyBodyFrom(body);
+                if (*syncHandUiFn) (*syncHandUiFn)();
+                vp->applyPoseAndUpload();
+                vp->notifyPose();
+            }
+            vp->fishShot(shot);
+            chkGrid->setChecked(true);
+            if (*syncLensFn) (*syncLensFn)();
+        };
+        const QStringList shotNames = {i18n("De cima"), i18n("De baixo"), i18n("Soco na lente"), i18n("Rosto")};
+        for (int i = 0; i < shotNames.size(); ++i) {
+            QPushButton *sb = nqButton(shotNames[i], host);
+            sb->setStyleSheet(QStringLiteral("padding: 0 8px; min-height: 38px; font-size: 12px;"));
+            QObject::connect(sb, &QPushButton::clicked, d, [fishShot, i]() {
+                fishShot(static_cast<NanquimModel3d::Model3dViewport::FishShot>(i));
+            });
+            fishGrid->addWidget(sb, i / 2, i % 2);
+        }
+        l->addLayout(fishGrid);
+        QObject::connect(fishBtn, &QPushButton::clicked, d, [fishShot, tabGroup, tabs, lensTitle]() {
+            fishShot(NanquimModel3d::Model3dViewport::FishBelow);
+            if (tabGroup->button(2)) tabGroup->button(2)->click();
+            // depois que a aba aparece, a parte da lente sobe para o alto da coluna
+            QTimer::singleShot(0, lensTitle, [tabs, lensTitle]() {
+                if (auto *sa = qobject_cast<QScrollArea*>(tabs->currentWidget())) {
+                    sa->verticalScrollBar()->setValue(lensTitle->y() - 4);
+                }
+            });
+        });
 
         // Guias de anatomia: liga/desliga por grupo (o botão "Guias" embaixo do visor mostra ou esconde todas)
         l->addWidget(nqDivider(host));
@@ -1088,40 +1191,40 @@ void showModel3dStudioSheet(KisMainWindow *mw)
         if (!v || !v->image() || !m) return;
         KisImageSP imgSp = v->image();
 
-        KisSelectionSP activeSel = m->selection();
-        if (!activeSel) activeSel = imgSp->globalSelection();
-        QRect target = imgSp->bounds();
-        bool clipped = false;
-        if (activeSel) {
-            const QRect sr = activeSel->selectedExactRect().intersected(imgSp->bounds());
-            if (sr.width() >= 16 && sr.height() >= 16) {
-                target = sr;
-                clipped = true;
-            }
-        }
+        KisSelectionSP activeSel;
+        const QRect target = nanquimStampRect(m, imgSp, &activeSel);
         if (target.isEmpty()) return;
 
-        const QImage stampImg = vp->captureBlueDraft(target.size());
+        const bool withGrid = vp->showGrid;
+        QImage gridImg;
+        const QImage stampImg = vp->captureBlueDraft(target.size(), withGrid ? &gridImg : nullptr);
         d->accept();
         if (stampImg.isNull()) return;
-
-        KisPaintLayerSP layer = new KisPaintLayer(imgSp, i18n("Rascunho azul — Modelo 3D"), OPACITY_OPAQUE_U8);
-        if (clipped) {
-            KisPaintDeviceSP tmp = new KisPaintDevice(imgSp->colorSpace());
-            tmp->convertFromQImage(stampImg, nullptr, target.x(), target.y());
-            KisPainter painter(layer->paintDevice(), activeSel);
-            painter.bitBlt(target.x(), target.y(), tmp, target.x(), target.y(), target.width(), target.height());
-            painter.end();
-        } else {
-            layer->paintDevice()->convertFromQImage(stampImg, nullptr, target.x(), target.y());
-        }
 
         KisNodeSP active = m->activeNode();
         KisNodeSP parent = (active && active->parent()) ? active->parent() : KisNodeSP(imgSp->root());
         KisNodeSP above = (active && active->parent()) ? active : parent->lastChild();
         KisNodeCommandsAdapter adapter(m);
-        adapter.addNode(layer, parent, above);
-        showToast(mwGuard, i18n("Modelo 3D aplicado em rascunho azul (ignorado ao exportar)"));
+        auto addDraft = [&](const QString &name, const QImage &img) {
+            KisPaintLayerSP layer = new KisPaintLayer(imgSp, name, OPACITY_OPAQUE_U8);
+            if (activeSel) {
+                KisPaintDeviceSP tmp = new KisPaintDevice(imgSp->colorSpace());
+                tmp->convertFromQImage(img, nullptr, target.x(), target.y());
+                KisPainter painter(layer->paintDevice(), activeSel);
+                painter.bitBlt(target.x(), target.y(), tmp, target.x(), target.y(), target.width(), target.height());
+                painter.end();
+            } else {
+                layer->paintDevice()->convertFromQImage(img, nullptr, target.x(), target.y());
+            }
+            adapter.addNode(layer, parent, above);
+            above = layer;
+        };
+        // A grade vai numa camada só dela, embaixo do corpo, para poder ser escondida
+        if (withGrid) addDraft(i18n("Rascunho — Grade de perspectiva"), gridImg);
+        addDraft(i18n("Rascunho azul — Modelo 3D"), stampImg);
+        showToast(mwGuard, withGrid
+            ? i18n("Modelo 3D e grade aplicados em rascunho azul (ignorados ao exportar)")
+            : i18n("Modelo 3D aplicado em rascunho azul (ignorado ao exportar)"));
     });
 
     // Carrega o modelo Masculino assim que o diálogo abrir

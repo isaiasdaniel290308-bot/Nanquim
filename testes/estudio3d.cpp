@@ -230,6 +230,55 @@ int main(int argc, char **argv)
     std::printf("== Face_Bust_Study.glb: carregou=%d vértices=%d\n", okB, int(bust.gpuVerts.size()));
     check(okB && bust.valid && !bust.gpuVerts.isEmpty(), "carregar o busto", "Face_Bust_Study.glb");
 
+    // ---- Lente: reta igual à câmera comum, olho de peixe curvo e sem saltos
+    {
+        auto view = [](float fish) {
+            Lens l;
+            l.camPos = QVector3D(0.4f, 1.2f, 2.0f);
+            l.view.lookAt(l.camPos, QVector3D(0.0f, 0.9f, 0.0f), QVector3D(0, 1, 0));
+            l.scale = 1.2f;
+            l.aspect = 0.7f;
+            l.fish = fish;
+            QMatrix4x4 proj;
+            proj.perspective(float(qRadiansToDegrees(2.0 * std::atan(1.0 / l.scale))), l.aspect, 0.05f, 40.0f);
+            l.mvp = proj * l.view;
+            return l;
+        };
+        const Lens straight = view(0.0f), fish = view(1.0f);
+        bool same = true, ok = false;
+        for (const QVector3D &w : {QVector3D(0, 0, 0), QVector3D(0.5f, 1.8f, 0.2f), QVector3D(-1, 0.3f, -2)}) {
+            const QVector4D c = straight.mvp * QVector4D(w, 1.0f);
+            const QPointF matrix((c.x() / c.w() * 0.5 + 0.5) * 700.0, (0.5 - c.y() / c.w() * 0.5) * 1000.0);
+            same = same && QLineF(matrix, straight.toPixel(w, 700, 1000, ok)).length() < 0.05 && ok;
+        }
+        check(same, "a lente reta dá o mesmo que a matriz do desenho", "lente");
+
+        bool grows = true, smooth = true;
+        for (float mix : {0.3f, 1.0f}) {
+            const Lens l = view(mix);
+            for (float t = 0.02f; t < 2.6f; t += 0.02f) {
+                grows = grows && l.radius(t) > l.radius(t - 0.02f);
+                smooth = smooth && l.radius(t) - l.radius(t - 0.02f) < 0.25f;
+            }
+        }
+        check(grows && smooth, "o raio cresce com o ângulo, sem saltos", "lente");
+
+        // uma reta que não passa pelo centro: o meio sai da corda só com o olho de peixe
+        auto bow = [&](const Lens &l) {
+            const QVector3D a(-1.5f, 0.0f, 0.0f), b(1.5f, 0.0f, 0.0f);
+            const QPointF p = l.toPixel(a, 700, 1000, ok), q = l.toPixel(b, 700, 1000, ok);
+            const QPointF m = l.toPixel(QVector3D(0.2f, 0.0f, 0.0f), 700, 1000, ok), d = q - p;
+            return std::abs(d.x() * (m.y() - p.y()) - d.y() * (m.x() - p.x())) / std::hypot(d.x(), d.y());
+        };
+        check(bow(straight) < 0.05 && bow(fish) > 15.0, "a linha do chão só curva no olho de peixe", "lente");
+
+        straight.toPixel(QVector3D(0.8f, 1.5f, 4.0f), 700, 1000, ok);
+        check(!ok, "ponto atrás da câmera fica fora na lente reta", "lente");
+        fish.camToPixel(QVector3D(1.0f, 0.0f, 0.0f), 700, 1000, ok);
+        check(ok, "o olho de peixe mostra o que está bem ao lado da câmera", "lente");
+        std::printf("== Lente: reta confere com a matriz, peixe curva %.0f px a linha do chão\n", bow(fish));
+    }
+
     std::printf("\n%s\n", failures ? "FALHOU" : "OK");
     return failures ? 1 : 0;
 }

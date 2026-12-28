@@ -84,6 +84,12 @@ Guia para qualquer pessoa ou IA que for mexer no código do Nanquim nesta arquit
 - Pré-visualização instantânea, qualidade da página e blocos de textura só existem com a placa; por isso somem das configurações neste modo.
 - **A build de Windows abre no Wine**, sem placa de vídeo: `apt install wine64`, ambiente limpo (`env -i`, senão o Wine cai com `free(): invalid pointer`), `Xvfb` e `krita.exe --nosplash C:\\pagina.kra`. Dá para desenhar com `XTestFakeMotionEvent` a 240 pontos por segundo e medir de quanto em quanto tempo a tinta aparece. Mouse não é caneta: pressão e Windows Ink ainda precisam do PC de verdade.
 
+### Mexer na câmera do Estúdio 3D (`NanquimModel3d.h`)
+
+- Toda projeção passa pela struct `Lens`. O vertex shader repete a conta de `Lens::camToPixel`: mudou uma, muda a outra, senão as alças e as guias saem de cima do corpo.
+- Com a grade ou "Meu desenho" ligados, a moldura mostra a página e o carimbo recorta por ela. Sem os dois, o carimbo encaixa a vista inteira na largura da página, como sempre foi.
+- O rascunho é desenhado de novo num framebuffer no tamanho do papel. O alfa desse desenho guarda a distância, e `contours` tira dela o contorno de espessura igual.
+
 ### Mexer nos prédios do Cenário 3D (`NanquimCityBuildings.h`)
 
 - Cada tipo é uma função da classe `CityBuilding` e uma linha em `citySpec()` (tamanho de fábrica, altura do andar, nome). Tipo novo entra **no fim** da lista, porque a cena salva guarda o número dele.
