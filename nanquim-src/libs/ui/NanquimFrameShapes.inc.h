@@ -202,9 +202,16 @@ QString balloonPath(int kind, const QRectF &r, qreal unit)
 
 void addBalloonButton(KisMainWindow *mw, QToolBar *top)
 {
-    // abre "Requadros e balões" já na aba de balões
-    QToolButton *b = iconButton(top, i18n("Balões de fala"), designIcon(Svg::BALLOON));
+    // a ferramenta Balão; os prontos com texto ficam na barra dela ("Com texto…")
+    QToolButton *b = iconButton(top, i18n("Balão"), designIcon(Svg::BALLOON), true);
     b->setProperty(NEEDS_CANVAS, true);
-    QObject::connect(b, &QToolButton::clicked, mw, [mw]() { showComicsSheet(mw, 1); });
+    KoToolManager *tm = KoToolManager::instance();
+    auto sync = [b, tm]() { b->setChecked(tm->activeToolId() == QLatin1String(NanquimBalloon::TOOL_ID)); };
+    QObject::connect(b, &QToolButton::clicked, mw, [mw, b, sync]() {
+        if (QAction *a = act(mw, NanquimBalloon::TOOL_ID)) a->trigger();
+        // o toque marca o botão na hora; depois a marca volta a seguir a ferramenta de verdade
+        QTimer::singleShot(150, b, sync);
+    });
+    QObject::connect(tm, &KoToolManager::changedTool, b, [sync](KoCanvasController *) { sync(); });
     top->addWidget(b);
 }

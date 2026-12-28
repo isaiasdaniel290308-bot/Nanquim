@@ -26,6 +26,7 @@ Guia para qualquer pessoa ou IA que for mexer no código do Nanquim nesta arquit
   6. `0009-Nanquim-fontes-na-hora.patch` — fonte adicionada com o app aberto aparece sem reiniciar.
   7. `0010-Nanquim-camada-cinza-rapida.patch` — camada em cinza numa página colorida é convertida por uma tabela de 256 tons, em vez de passar pixel a pixel pelo LittleCMS.
   8. `0011-Nanquim-medidor-do-traco.patch` — medidor do traço em português, com a conclusão escrita.
+  9. `0013-Nanquim-ganchos-do-balao.patch` — três pontos virtuais no traço do Krita, para a ferramenta Balão juntar o traço com a camada do jeito dela. Não muda nada nas outras ferramentas.
 
 ## Como alterar arquivos próprios do Nanquim (`nanquim-src/`)
 
@@ -48,6 +49,16 @@ Guia para qualquer pessoa ou IA que for mexer no código do Nanquim nesta arquit
 - **Prévia do Cenário 3D** (`Scene3dViewport`): leve enquanto algo muda, completa em outra thread quando para. `previewKey` precisa conhecer tudo o que muda o desenho: opção nova na prévia entra lá, senão a tela fica com a imagem antiga. O que roda na outra thread não pode ler nada do widget. Teste em `testes/previa.cpp`.
 - **O núcleo do Krita compila num Linux comum** (Ubuntu 24.04, Qt 5), sem o app: `cmake -G Ninja -DCMAKE_BUILD_TYPE=Release` e `ninja kritaimage kritalcmsengine`. Dá para medir e conferir um patch do motor em uns 30 minutos, antes de gastar uma build.
 - **O aplicativo inteiro também abre num Linux comum**, com a interface do Nanquim: `ninja all`, `ninja install`, e na cópia de teste trocar por `#if 1` as linhas `#if defined(Q_OS_ANDROID) || defined(Q_OS_WIN)` de `KisMainWindow.cpp` e `KisApplication.cpp` (não vai para patch). Com `Xvfb` e `xdotool` dá para clicar e fotografar cada tela. Copiando arquivos para lá com `cp -a`, dê `touch` neles: a data antiga faz o `ninja` achar que nada mudou.
+
+### Ferramenta Balão (`NanquimBalloon.cpp`, `NanquimBalloonShapes.h`, `NanquimBalloonBar.inc.h`)
+
+- Um balão é um grupo "Balão N" com duas camadas de pintura, "Linha" e "Fundo". **Os nomes identificam o balão ao reabrir o arquivo**, por isso não são traduzidos: renomear uma das duas faz a próxima forma começar outro balão.
+- A caneta usa o pincel atual num traço à parte (indireto). Ao soltar, `Stroke::mergePatch` junta tudo em pedaços de 256 px, em paralelo. A conta está em `meetMasks`: em "Juntar", a tinta nova some onde já havia miolo, e o miolo novo apaga a tinta velha. Por isso vale para qualquer pincel, sem vetor.
+- O traço fecha sozinho quando a ponta volta a menos de 25% do tamanho dele (`shouldCloseLine`). Traço aberto (rabicho, manga, mecha) ganha o fundo, mas a boca fica sem linha.
+- Criar as camadas e desenhar é um passo só no desfazer. `RefreshOnUndo` precisa ser o primeiro comando do grupo: no desfazer ele roda por último, limpa a tela e devolve a camada ativa.
+- `QPainterPath::setFillRule` num caminho vazio já cria um ponto em (0, 0). Escolha a regra só no fim.
+- Duas ferramentas com a mesma prioridade na mesma seção trocam de lugar na caixa do Clássico a cada abertura.
+- Barra contextual nova no modo Tablet: `newContextBar`, `contextBarButton`, `contextBarDivider` e `updateContextBar`, em `NanquimSelectionBar.inc.h`.
 
 ### Pressão da caneta (PC)
 

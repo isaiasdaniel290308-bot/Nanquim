@@ -5,17 +5,17 @@
  */
 
 // ---------------------------------------------------------------------------
-// Barra contextual de Seleção: cápsula horizontal compacta no rodapé que só
-// aparece quando uma ferramenta de seleção está ativa, e some ao voltar para
-// o pincel ou sair do desenho.
+// Barras contextuais: cápsula horizontal compacta no rodapé que só aparece
+// com a ferramenta dela ativa, e some ao voltar para o pincel ou sair do
+// desenho. Hoje são duas: Seleção (aqui) e Balão (NanquimBalloonBar.inc.h).
 // ---------------------------------------------------------------------------
 const QString SELECTION_BAR_ID = QStringLiteral("nanquimSelectionBar");
 QPointer<NanquimOverlay> s_selBarOverlay;
 
-void placeSelectionBar(KisMainWindow *mw)
+void placeContextBar(KisMainWindow *mw, const QString &barId)
 {
     if (!mw) return;
-    QFrame *bar = mw->findChild<QFrame*>(SELECTION_BAR_ID);
+    QFrame *bar = mw->findChild<QFrame*>(barId);
     QWidget *central = mw->centralWidget();
     if (!bar || !central) return;
     const QRect area(central->mapTo(mw, QPoint(0, 0)), central->size());
@@ -25,7 +25,16 @@ void placeSelectionBar(KisMainWindow *mw)
         const int winBottom = mw->mapToGlobal(QPoint(0, mw->height())).y();
         bottomInset = qBound(0, winBottom - (avail.bottom() + 1), 160);
     }
-    bar->adjustSize();
+    // janela estreita: saem os botões que também existem em outro lugar
+    const QList<QToolButton*> buttons = bar->findChildren<QToolButton*>(QString(), Qt::FindDirectChildrenOnly);
+    auto showExtras = [&](bool on) {
+        for (QToolButton *b : buttons) {
+            if (b->property("nanquimExtra").toBool()) b->setVisible(on);
+        }
+        bar->adjustSize();
+    };
+    showExtras(true);
+    if (bar->width() > area.width() - 24) showExtras(false);
     const int x = qBound(area.left() + 12, area.center().x() - bar->width() / 2,
                          qMax(area.left() + 12, area.right() - 12 - bar->width() + 1));
     const int y = qMax(area.top() + 12, area.bottom() - bottomInset - 14 - bar->height() + 1);
@@ -33,24 +42,27 @@ void placeSelectionBar(KisMainWindow *mw)
     if (bar->isVisible()) bar->raise();
 }
 
-void updateSelectionBar(KisMainWindow *mw, bool animate)
+// mostra a barra quando a ferramenta ativa começa com toolPrefix; name entra
+// no medidor de animações ("<name> entrando")
+void updateContextBar(KisMainWindow *mw, const QString &barId, const char *toolPrefix, const QString &name,
+                      QPointer<NanquimOverlay> &overlay, bool animate)
 {
     if (!mw || s_classic) return;
-    QFrame *bar = mw->findChild<QFrame*>(SELECTION_BAR_ID);
+    QFrame *bar = mw->findChild<QFrame*>(barId);
     if (!bar) return;
     const bool onCanvas = mw->property("nanquimOnCanvas").toBool();
     KoToolManager *tm = KoToolManager::instance();
     const QString active = tm ? tm->activeToolId() : QString();
-    const bool want = onCanvas && active.startsWith(QLatin1String("KisToolSelect"));
+    const bool want = onCanvas && active.startsWith(QLatin1String(toolPrefix));
     const bool cur = bar->property("nanquimSelOpen").toBool();
     if (want == cur) {
-        if (want) placeSelectionBar(mw);
+        if (want) placeContextBar(mw, barId);
         return;
     }
     bar->setProperty("nanquimSelOpen", want);
-    if (s_selBarOverlay) {
-        s_selBarOverlay->deleteLater();
-        s_selBarOverlay.clear();
+    if (overlay) {
+        overlay->deleteLater();
+        overlay.clear();
     }
 
     if (!want) {
@@ -74,11 +86,11 @@ void updateSelectionBar(KisMainWindow *mw, bool animate)
             g.setOpacity(qBound(0.0, 1.0 - e, 1.0));
             g.drawPixmap(reduced ? base : (base + QPointF(0, e * dist)), shot);
         });
-        runOverlay(s_selBarOverlay, o, reduced ? 100 : 120, QEasingCurve::Linear, {}, QStringLiteral("Barra de seleção saindo"));
+        runOverlay(overlay, o, reduced ? 100 : 120, QEasingCurve::Linear, {}, name + QStringLiteral(" saindo"));
         return;
     }
 
-    placeSelectionBar(mw);
+    placeContextBar(mw, barId);
     if (!animate || !mw->centralWidget() || !mw->centralWidget()->isVisible()) {
         bar->show();
         bar->raise();
@@ -86,7 +98,7 @@ void updateSelectionBar(KisMainWindow *mw, bool animate)
     }
     bar->ensurePolished();
     bar->adjustSize();
-    placeSelectionBar(mw);
+    placeContextBar(mw, barId);
     const QRect geom(bar->mapTo(mw, QPoint(0, 0)), bar->size());
     const QPixmap shot = lightShot(bar->grab());
     bar->hide();
@@ -112,14 +124,19 @@ void updateSelectionBar(KisMainWindow *mw, bool animate)
     });
     QPointer<KisMainWindow> mwGuard(mw);
     QPointer<QFrame> barGuard(bar);
-    runOverlay(s_selBarOverlay, o, reduced ? 105 : 165, QEasingCurve::Linear, [mwGuard, barGuard]() {
+    runOverlay(overlay, o, reduced ? 105 : 165, QEasingCurve::Linear, [mwGuard, barGuard, barId]() {
         if (!mwGuard || !barGuard) return;
         if (barGuard->property("nanquimSelOpen").toBool()) {
-            placeSelectionBar(mwGuard);
+            placeContextBar(mwGuard, barId);
             barGuard->show();
             barGuard->raise();
         }
-    }, QStringLiteral("Barra de seleção entrando"));
+    }, name + QStringLiteral(" entrando"));
+}
+
+void updateSelectionBar(KisMainWindow *mw, bool animate)
+{
+    updateContextBar(mw, SELECTION_BAR_ID, "KisToolSelect", QStringLiteral("Barra de seleção"), s_selBarOverlay, animate);
 }
 
 const char *SELECTION_BAR_STYLE =
@@ -134,16 +151,50 @@ const char *SELECTION_BAR_STYLE =
     "QFrame#nanquimSelectionBar QToolButton#nanquimSelTone:pressed { background: #2f7568; color: #ffffff; }"
     "QFrame#nanquimSelectionBar QToolButton#nanquimSelClear:pressed { background: #4a2933; border: 1px solid #ff6b8b; }";
 
-void buildSelectionBar(KisMainWindow *mw)
+QString contextBarStyle(const QString &barId)
+{
+    return NanquimTheme::recolorStyle(QString::fromUtf8(SELECTION_BAR_STYLE).replace(SELECTION_BAR_ID, barId))
+           + NanquimTheme::panelTextureRule(QStringLiteral("QFrame#") + barId);
+}
+
+// a moldura de uma barra, escondida e vazia; quem chama enche o layout
+QFrame *newContextBar(KisMainWindow *mw, const QString &barId)
 {
     QFrame *bar = new QFrame(mw);
-    bar->setObjectName(SELECTION_BAR_ID);
-    bar->setStyleSheet(NanquimTheme::recolorStyle(QLatin1String(SELECTION_BAR_STYLE))
-                       + NanquimTheme::panelTextureRule(QStringLiteral("QFrame#nanquimSelectionBar")));
-
+    bar->setObjectName(barId);
+    bar->setStyleSheet(contextBarStyle(barId));
+    bar->setProperty("nanquimSelOpen", false);
     QHBoxLayout *l = new QHBoxLayout(bar);
     l->setContentsMargins(6, 5, 6, 5);
     l->setSpacing(4);
+    bar->hide();
+    return bar;
+}
+
+QToolButton *contextBarButton(QFrame *bar, const QString &label, const QString &tip, bool checkable = false)
+{
+    QToolButton *b = new QToolButton(bar);
+    b->setText(label);
+    b->setToolTip(tip);
+    b->setCheckable(checkable);
+    b->setAutoRaise(true);
+    b->setFocusPolicy(Qt::NoFocus);
+    bar->layout()->addWidget(b);
+    return b;
+}
+
+void contextBarDivider(QFrame *bar)
+{
+    QFrame *div = new QFrame(bar);
+    div->setObjectName(QStringLiteral("nanquimSelDivider"));
+    div->setFixedSize(1, 24);
+    static_cast<QHBoxLayout*>(bar->layout())->addWidget(div, 0, Qt::AlignVCenter);
+}
+
+void buildSelectionBar(KisMainWindow *mw)
+{
+    QFrame *bar = newContextBar(mw, SELECTION_BAR_ID);
+    QHBoxLayout *l = static_cast<QHBoxLayout*>(bar->layout());
 
     QPointer<KisMainWindow> mwGuard(mw);
     struct SelMode { const char *label; const char *id; };
@@ -156,21 +207,12 @@ void buildSelectionBar(KisMainWindow *mw)
     for (const SelMode &m : modes) {
         QAction *a = act(mw, m.id);
         if (!a) continue;
-        QToolButton *b = new QToolButton(bar);
-        b->setText(i18n(m.label));
-        b->setToolTip(i18n(m.label));
-        b->setCheckable(true);
-        b->setAutoRaise(true);
-        b->setFocusPolicy(Qt::NoFocus);
+        QToolButton *b = contextBarButton(bar, i18n(m.label), i18n(m.label), true);
         QObject::connect(b, &QToolButton::clicked, a, &QAction::trigger);
-        l->addWidget(b);
         modeButtons << qMakePair(b, QString::fromLatin1(m.id));
     }
 
-    QFrame *div = new QFrame(bar);
-    div->setObjectName(QStringLiteral("nanquimSelDivider"));
-    div->setFixedSize(1, 24);
-    l->addWidget(div, 0, Qt::AlignVCenter);
+    contextBarDivider(bar);
 
     // Ação de mangá em 1 toque: retícula recortada pela seleção ativa
     {
@@ -249,10 +291,7 @@ void buildSelectionBar(KisMainWindow *mw)
         }
     }
 
-    QFrame *div2 = new QFrame(bar);
-    div2->setObjectName(QStringLiteral("nanquimSelDivider"));
-    div2->setFixedSize(1, 24);
-    l->addWidget(div2, 0, Qt::AlignVCenter);
+    contextBarDivider(bar);
 
     for (const SelAct &sa : endActs) addSelBtn(sa);
 
@@ -269,9 +308,7 @@ void buildSelectionBar(KisMainWindow *mw)
         });
         QTimer::singleShot(0, bar, syncModes);
     }
-    bar->setProperty("nanquimSelOpen", false);
     bar->adjustSize();
-    bar->hide();
 }
 
 void applyFocusVisibility(KisMainWindow *mw)

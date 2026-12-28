@@ -360,7 +360,7 @@ void showComicHubSheet(KisMainWindow *mw)
              [mwGuard]() { if (mwGuard) toggleActionRuler(mwGuard); }},
             {Svg::PANELS, i18n("Requadros"), i18n("Organiza a página em 9 arranjos de quadros."), true,
              [mwGuard]() { if (mwGuard) showComicsSheet(mwGuard, 0); }},
-            {Svg::BALLOON, i18n("Balões de fala"), i18n("Balões vetoriais para colocar e ajustar."), true,
+            {Svg::BALLOON, i18n("Balões com texto"), i18n("Balão pronto, já com a fala. Para desenhar à mão, use o botão Balão do topo."), true,
              [mwGuard]() { if (mwGuard) showComicsSheet(mwGuard, 1); }},
             {Svg::TYPE, i18n("Onomatopeias (SFX)"), i18n("Letras afiadas com contorno duplo, halo e perspectiva."), true,
              [mwGuard]() { if (mwGuard) showOnomatopoeiaSheet(mwGuard); }},

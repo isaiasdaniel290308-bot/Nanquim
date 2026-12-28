@@ -343,6 +343,7 @@ namespace Svg
 const char *GALLERY = "<rect x='3.5' y='3.5' width='7' height='7' rx='1.5'/><rect x='13.5' y='3.5' width='7' height='7' rx='1.5'/><rect x='3.5' y='13.5' width='7' height='7' rx='1.5'/><rect x='13.5' y='13.5' width='7' height='7' rx='1.5'/>";
 const char *BACK = "<path d='M15 6l-6 6 6 6'/>";
 const char *FORWARD = "<path d='M9 6l6 6-6 6'/>";
+const char *CHEVRON_DOWN = "<path d='M7 10l5 5 5-5'/>";
 const char *UNDO = "<path d='M9 14L4 9l5-5'/><path d='M4 9h10.5a5.5 5.5 0 0 1 0 11H11'/>";
 const char *REDO = "<path d='M15 14l5-5-5-5'/><path d='M20 9H9.5a5.5 5.5 0 0 0 0 11H13'/>";
 const char *PEN = "<path d='M15 4l5 5L9.5 19.5 4 20l.5-5.5z'/><path d='M13 6l5 5'/>";
@@ -435,6 +436,7 @@ const char *nqToolSvg(const QString &toolId)
         {QStringLiteral("KritaShape/KisToolRectangle"), Svg::RECT},
         {QStringLiteral("KritaShape/KisToolEllipse"), Svg::ELLIPSE},
         {QStringLiteral("KisToolSelectElliptical"), Svg::SELECT_ELLIPSE},
+        {QLatin1String(NanquimBalloon::TOOL_ID), Svg::BALLOON},
         {QStringLiteral("PanTool"), Svg::HAND},
         {QStringLiteral("ZoomTool"), Svg::ZOOM},
         {QStringLiteral("ToolReferenceImages"), Svg::REFERENCE},
@@ -463,9 +465,11 @@ void showLayersGuideSheet(KisMainWindow *mw);
 void showFocusBarAnimated(KisMainWindow *mw, bool visible, bool animate);
 void focusBarOpenPage(KisMainWindow *mw, const QString &path);
 void placeStudio(KisMainWindow *mw);
-void placeSelectionBar(KisMainWindow *mw);
+void placeContextBars(KisMainWindow *mw);
 void updateSelectionBar(KisMainWindow *mw, bool animate = true);
 void buildSelectionBar(KisMainWindow *mw);
+void updateBalloonBar(KisMainWindow *mw, bool animate = true);
+void buildBalloonBar(KisMainWindow *mw);
 void buildTextPanel(KisMainWindow *mw);
 void updateTextPanel(KisMainWindow *mw, bool animate = true);
 void placeTextPanel(KisMainWindow *mw);

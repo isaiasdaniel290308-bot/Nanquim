@@ -78,9 +78,8 @@ void applyNanquimTheme(KisMainWindow *mw)
         flyout->setStyleSheet(NanquimTheme::recolorStyle(QLatin1String(FLYOUT_STYLE))
                               + NanquimTheme::panelTextureRule(QStringLiteral("QFrame#nanquimToolsFlyout")));
     }
-    if (QFrame *selBar = mw->findChild<QFrame*>(SELECTION_BAR_ID)) {
-        selBar->setStyleSheet(NanquimTheme::recolorStyle(QLatin1String(SELECTION_BAR_STYLE))
-                              + NanquimTheme::panelTextureRule(QStringLiteral("QFrame#nanquimSelectionBar")));
+    for (const QString &barId : {SELECTION_BAR_ID, BALLOON_BAR_ID}) {
+        if (QFrame *bar = mw->findChild<QFrame*>(barId)) bar->setStyleSheet(contextBarStyle(barId));
     }
     for (const char *fid : {"nanquimFocusFile", "nanquimFocusBrush", "nanquimFocusBar", "nanquimFocusPanels"}) {
         if (QFrame *f = mw->findChild<QFrame*>(QLatin1String(fid))) {

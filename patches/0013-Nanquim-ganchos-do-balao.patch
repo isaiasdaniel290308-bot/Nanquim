@@ -1,0 +1,150 @@
+From 92756fa656534cc5e7ac1849bcc211f9b5d7d895 Mon Sep 17 00:00:00 2001
+From: Nanquim <nanquim@local>
+Date: Mon, 28 Dec 2026 00:59:29 +0000
+Subject: [PATCH] =?UTF-8?q?Nanquim:=20ganchos=20do=20tra=C3=A7o=20para=20a?=
+ =?UTF-8?q?=20ferramenta=20Bal=C3=A3o?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+A ferramenta Balão pinta num traço à parte e o junta com duas camadas (Linha e Fundo) ao soltar a caneta. Três pontos virtuais, sem mudar nada para as outras ferramentas.
+---
+ libs/ui/tool/kis_tool_freehand_helper.cpp       | 17 ++++++++++++-----
+ libs/ui/tool/kis_tool_freehand_helper.h         |  9 +++++++++
+ .../kis_painter_based_stroke_strategy.cpp       | 17 +++++++++++------
+ .../strokes/kis_painter_based_stroke_strategy.h |  8 ++++++++
+ 4 files changed, 40 insertions(+), 11 deletions(-)
+
+diff --git a/libs/ui/tool/kis_tool_freehand_helper.cpp b/libs/ui/tool/kis_tool_freehand_helper.cpp
+index 6ae86d7ab0..97fec607ed 100644
+--- a/libs/ui/tool/kis_tool_freehand_helper.cpp
++++ b/libs/ui/tool/kis_tool_freehand_helper.cpp
+@@ -335,11 +335,7 @@ void KisToolFreehandHelper::initPaintImpl(qreal startAngle,
+                    startDist);
+ 
+     KisStrokeStrategy *stroke =
+-        new FreehandStrokeStrategy(m_d->resources,
+-                                   m_d->strokeInfos,
+-                                   m_d->transactionText,
+-                                   FreehandStrokeStrategy::SupportsContinuedInterstrokeData |
+-                                   FreehandStrokeStrategy::SupportsTimedMergeId);
++        createStrokeStrategy(m_d->resources, m_d->strokeInfos, m_d->transactionText);
+ 
+     m_d->strokeId = m_d->strokesFacade->startStroke(stroke);
+ 
+@@ -367,6 +363,15 @@ void KisToolFreehandHelper::initPaintImpl(qreal startAngle,
+     }
+ }
+ 
++KisStrokeStrategy *KisToolFreehandHelper::createStrokeStrategy(KisResourcesSnapshotSP resources,
++                                                               const QVector<KisFreehandStrokeInfo*> &strokeInfos,
++                                                               const KUndo2MagicString &transactionText)
++{
++    return new FreehandStrokeStrategy(resources, strokeInfos, transactionText,
++                                      FreehandStrokeStrategy::SupportsContinuedInterstrokeData |
++                                      FreehandStrokeStrategy::SupportsTimedMergeId);
++}
++
+ KoCanvasResourceProvider *KisToolFreehandHelper::resourceManager() const
+ {
+     return m_d->resourceManager;
+@@ -717,6 +722,8 @@ void KisToolFreehandHelper::endPaint()
+         stabilizerEnd();
+     }
+ 
++    strokeIsEnding();
++
+     if (m_d->asyncUpdateHelper.isActive()) {
+         m_d->asyncUpdateHelper.endUpdateStream();
+     }
+diff --git a/libs/ui/tool/kis_tool_freehand_helper.h b/libs/ui/tool/kis_tool_freehand_helper.h
+index c1d78e9291..797fa25900 100644
+--- a/libs/ui/tool/kis_tool_freehand_helper.h
++++ b/libs/ui/tool/kis_tool_freehand_helper.h
+@@ -26,6 +26,8 @@ class KisStrokesFacade;
+ class KisPostExecutionUndoAdapter;
+ class KisPaintOp;
+ class KisFreehandStrokeInfo;
++class KisStrokeStrategy;
++class KisResourcesSnapshot;
+ 
+ 
+ class KRITAUI_EXPORT KisToolFreehandHelper : public QObject
+@@ -101,6 +103,13 @@ protected:
+     virtual void createPainters(QVector<KisFreehandStrokeInfo*> &strokeInfos,
+                                 const KisDistanceInformation &startDist);
+ 
++    // Nanquim: a ferramenta Balão troca o que acontece com o traço ao soltar a
++    // caneta, e fecha a linha antes do último ponto ir para a fila
++    virtual KisStrokeStrategy *createStrokeStrategy(KisSharedPtr<KisResourcesSnapshot> resources,
++                                                    const QVector<KisFreehandStrokeInfo*> &strokeInfos,
++                                                    const KUndo2MagicString &transactionText);
++    virtual void strokeIsEnding() {}
++
+     // lo-level methods for painting primitives
+ 
+     void paintAt(int strokeInfoId, const KisPaintInformation &pi);
+diff --git a/libs/ui/tool/strokes/kis_painter_based_stroke_strategy.cpp b/libs/ui/tool/strokes/kis_painter_based_stroke_strategy.cpp
+index c21eb4f7eb..30c9e062b5 100644
+--- a/libs/ui/tool/strokes/kis_painter_based_stroke_strategy.cpp
++++ b/libs/ui/tool/strokes/kis_painter_based_stroke_strategy.cpp
+@@ -268,7 +268,8 @@ void KisPainterBasedStrokeStrategy::initStrokeCallback()
+         KisPaintDeviceSP paintDevice = node->paintDevice();
+         KisPaintDeviceSP targetDevice = paintDevice;
+         KisSelectionSP selection =  m_resources->activeSelection();
+-        bool hasIndirectPainting = supportsIndirectPainting() && m_resources->needsIndirectPainting();
++        bool hasIndirectPainting = supportsIndirectPainting() &&
++            (forcesIndirectPainting() || m_resources->needsIndirectPainting());
+         const QString indirectCompositeOp = m_resources->indirectPaintingCompositeOp();
+ 
+         if (hasIndirectPainting) {
+@@ -427,11 +428,7 @@ void KisPainterBasedStrokeStrategy::finishStrokeCallback()
+ 
+         QVector<KisRunnableStrokeJobData*> jobs;
+ 
+-        indirect->mergeToLayerThreaded(node,
+-                               parentCommand.data(),
+-                               KUndo2MagicString(),
+-                               -1,
+-                               &jobs);
++        mergeIndirectStroke(node, indirect, parentCommand.data(), &jobs);
+ 
+         KritaUtils::addJobBarrier(jobs,
+             [parentCommand, undoAdapter] () {
+@@ -468,6 +465,14 @@ void KisPainterBasedStrokeStrategy::finishStrokeCallback()
+ 
+ }
+ 
++void KisPainterBasedStrokeStrategy::mergeIndirectStroke(KisNodeSP node,
++                                                        KisIndirectPaintingSupport *indirect,
++                                                        KUndo2Command *parentCommand,
++                                                        QVector<KisRunnableStrokeJobData*> *jobs)
++{
++    indirect->mergeToLayerThreaded(node, parentCommand, KUndo2MagicString(), -1, jobs);
++}
++
+ void KisPainterBasedStrokeStrategy::cancelStrokeCallback()
+ {
+     if (!m_transaction) return;
+diff --git a/libs/ui/tool/strokes/kis_painter_based_stroke_strategy.h b/libs/ui/tool/strokes/kis_painter_based_stroke_strategy.h
+index ea9dd206fa..92f19c6764 100644
+--- a/libs/ui/tool/strokes/kis_painter_based_stroke_strategy.h
++++ b/libs/ui/tool/strokes/kis_painter_based_stroke_strategy.h
+@@ -100,6 +100,14 @@ protected:
+     bool supportsTimedMergeId() const;
+     void setSupportsTimedMergeId(bool value);
+ 
++    // Nanquim: a ferramenta Balão pinta sempre num traço à parte e, no fim,
++    // junta esse traço com a camada do jeito dela
++    virtual bool forcesIndirectPainting() const { return false; }
++    virtual void mergeIndirectStroke(KisNodeSP node,
++                                     KisIndirectPaintingSupport *indirect,
++                                     KUndo2Command *parentCommand,
++                                     QVector<KisRunnableStrokeJobData*> *jobs);
++
+ protected:
+     KisPainterBasedStrokeStrategy(const KisPainterBasedStrokeStrategy &rhs, int levelOfDetail);
+ 
+-- 
+2.43.0
+

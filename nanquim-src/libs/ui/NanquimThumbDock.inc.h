@@ -169,7 +169,7 @@ void refreshQuickColors(KisMainWindow *mw)
 
 bool isPaintingTool(const QString &id)
 {
-    for (const char *k : {"Brush", "Fill", "Line", "Rectangle", "Ellipse", "Poly", "Path", "Dyna", "Gradient"}) {
+    for (const char *k : {"Brush", "Fill", "Line", "Rectangle", "Ellipse", "Poly", "Path", "Dyna", "Gradient", "Balloon"}) {
         if (id.contains(QLatin1String(k))) return true;
     }
     return false;
@@ -341,7 +341,7 @@ void placeFocusWidgets(KisMainWindow *mw)
         bar->move(x, qBound(topMin, y, qMax(topMin, safeBottom - bar->height() + 1)));
         if (bar->isVisible()) bar->raise();
     }
-    placeSelectionBar(mw);
+    placeContextBars(mw);
     placeTextPanel(mw);
 }
 

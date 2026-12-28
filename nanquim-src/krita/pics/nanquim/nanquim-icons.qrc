@@ -18,4 +18,9 @@
         <file>view-filter.svg</file>
         <file>visible.svg</file>
     </qresource>
+    <!-- ícone da ferramenta Balão na caixa de ferramentas do modo Clássico -->
+    <qresource prefix="/">
+        <file alias="light_nanquim_balloon.svg">balloon-claro.svg</file>
+        <file alias="dark_nanquim_balloon.svg">balloon-escuro.svg</file>
+    </qresource>
 </RCC>

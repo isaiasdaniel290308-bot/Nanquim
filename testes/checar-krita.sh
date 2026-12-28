@@ -51,6 +51,7 @@ C="${CXX:-$(command -v clang++ || echo g++)}"
 checar() { "$C" -std=c++17 -fPIC -fsyntax-only -w -fno-operator-names "${REGRAS[@]}" -DQT_NO_KEYWORDS '-DTRANSLATION_DOMAIN="krita"' "$@" "${INC[@]}" "${QT[@]}"; }
 checar "$K/libs/ui/NanquimTabletUi.cpp"
 checar "$K/libs/ui/NanquimSutImport.cpp"
+checar "$K/libs/ui/NanquimBalloon.cpp"
 echo "OK: a interface compila contra os cabeçalhos do Krita"
 
 # Os arquivos do Krita que os patches mudam. Só conta o erro em linha que veio de um patch: aqui faltam

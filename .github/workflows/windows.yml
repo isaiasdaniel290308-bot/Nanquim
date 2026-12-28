@@ -103,7 +103,8 @@ jobs:
             "$GITHUB_WORKSPACE/nanquim/patches/0009-Nanquim-fontes-na-hora.patch" \
             "$GITHUB_WORKSPACE/nanquim/patches/0010-Nanquim-camada-cinza-rapida.patch" \
             "$GITHUB_WORKSPACE/nanquim/patches/0011-Nanquim-medidor-do-traco.patch" \
-            "$GITHUB_WORKSPACE/nanquim/patches/0012-Nanquim-pagina-pelo-processador.patch"; do
+            "$GITHUB_WORKSPACE/nanquim/patches/0012-Nanquim-pagina-pelo-processador.patch" \
+            "$GITHUB_WORKSPACE/nanquim/patches/0013-Nanquim-ganchos-do-balao.patch"; do
             if [ -f "$p" ]; then
               echo "## Aplicando $(basename "$p")"
               git am --3way "$p"

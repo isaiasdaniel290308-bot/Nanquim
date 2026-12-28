@@ -71,6 +71,7 @@ QList<FlyoutGroup> flyoutGroups()
             {"KritaShape/KisToolMultiBrush", "Pincel múltiplo"},
             {"KisToolPencil", "Traço livre"},
             {"KarbonCalligraphyTool", "Caligrafia"},
+            {NanquimBalloon::TOOL_ID, "Balão"},
             {"KritaShape/KisToolSmartPatch", "Remendo"},
             {"KritaSelected/KisToolColorSampler", "Conta-gotas"},
         }},
