@@ -35,7 +35,7 @@ void buildBalloonBar(KisMainWindow *mw)
     struct KindItem { Kind kind; const char *label; const char *tip; };
     const KindItem direct[] = {
         {Pen, "Caneta", "Desenhar o contorno; o fundo se preenche ao soltar"},
-        {Ellipse, "Elipse", "Arrastar de um canto ao outro"},
+        {Oval, "Elipse", "Arrastar de um canto ao outro"},
         {Tail, "Rabicho", "Tocar dentro do balão e puxar para fora"},
     };
     const KindItem others[] = {

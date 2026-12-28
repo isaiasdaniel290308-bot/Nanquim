@@ -49,9 +49,10 @@ REGRAS=(-DQT_USE_QSTRINGBUILDER -DQT_NO_SIGNALS_SLOTS_KEYWORDS -DQT_NO_URL_CAST_
 for r in "${REGRAS[@]}"; do grep -q "$(echo "${r#-D}" | cut -d= -f1)" "$K/CMakeLists.txt" || { echo "O CMakeLists do Krita não usa mais $r: atualize REGRAS"; exit 1; }; done
 C="${CXX:-$(command -v clang++ || echo g++)}"
 checar() { "$C" -std=c++17 -fPIC -fsyntax-only -w -fno-operator-names "${REGRAS[@]}" -DQT_NO_KEYWORDS '-DTRANSLATION_DOMAIN="krita"' "$@" "${INC[@]}" "${QT[@]}"; }
-checar "$K/libs/ui/NanquimTabletUi.cpp"
+# com os nomes globais do Windows, para o choque de nomes aparecer aqui
+checar -include "$RAIZ/testes/stub/nomes_windows.h" "$K/libs/ui/NanquimTabletUi.cpp"
 checar "$K/libs/ui/NanquimSutImport.cpp"
-checar "$K/libs/ui/NanquimBalloon.cpp"
+checar -include "$RAIZ/testes/stub/nomes_windows.h" "$K/libs/ui/NanquimBalloon.cpp"
 echo "OK: a interface compila contra os cabeçalhos do Krita"
 
 # Os arquivos do Krita que os patches mudam. Só conta o erro em linha que veio de um patch: aqui faltam

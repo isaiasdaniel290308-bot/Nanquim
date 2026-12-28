@@ -57,6 +57,7 @@ Guia para qualquer pessoa ou IA que for mexer no código do Nanquim nesta arquit
 - O traço fecha sozinho quando a ponta volta a menos de 25% do tamanho dele (`shouldCloseLine`). Traço aberto (rabicho, manga, mecha) ganha o fundo, mas a boca fica sem linha.
 - Criar as camadas e desenhar é um passo só no desfazer. `RefreshOnUndo` precisa ser o primeiro comando do grupo: no desfazer ele roda por último, limpa a tela e devolve a camada ativa.
 - `QPainterPath::setFillRule` num caminho vazio já cria um ponto em (0, 0). Escolha a regra só no fim.
+- **Os cabeçalhos do Windows põem `Ellipse`, `Polygon`, `Rectangle`, `Arc`... no espaço global.** Um nome nosso igual, usado com `using namespace`, só falha na build de Windows. O `checar-krita.sh` inclui `testes/stub/nomes_windows.h` para acusar isso antes.
 - Duas ferramentas com a mesma prioridade na mesma seção trocam de lugar na caixa do Clássico a cada abertura.
 - Barra contextual nova no modo Tablet: `newContextBar`, `contextBarButton`, `contextBarDivider` e `updateContextBar`, em `NanquimSelectionBar.inc.h`.
 

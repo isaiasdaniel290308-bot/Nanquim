@@ -52,7 +52,7 @@ struct Canvas {
 
 static Shape ellipse(qreal cx, qreal cy, qreal rx, qreal ry)
 {
-    return buildShape(Ellipse, {QPointF(cx - rx, cy - ry), QPointF(cx + rx, cy + ry)});
+    return buildShape(Oval, {QPointF(cx - rx, cy - ry), QPointF(cx + rx, cy + ry)});
 }
 
 int main()
@@ -101,7 +101,7 @@ int main()
         check(d.inkAt(200, 100) == 255, "atrás: faltou o pedaço que sobra para fora");
     }
     // --- formas dentro da caixa arrastada ---------------------------------------
-    for (Kind k : {Ellipse, Box, Cloud, Burst}) {
+    for (Kind k : {Oval, Box, Cloud, Burst}) {
         for (const QRectF &r : {QRectF(20, 30, 180, 120), QRectF(60, 10, 40, 170), QRectF(10, 80, 220, 30)}) {
             const Shape s = buildShape(k, {r.bottomRight(), r.topLeft()});  // arrastar ao contrário também vale
             const QRectF b = s.fill.boundingRect();

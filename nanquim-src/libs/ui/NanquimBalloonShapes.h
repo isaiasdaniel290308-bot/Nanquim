@@ -28,7 +28,7 @@
 namespace NanquimBalloon
 {
 
-enum Kind { Pen, Ellipse, Box, Cloud, Burst, Tail, Bubbles, KindCount };
+enum Kind { Pen, Oval, Box, Cloud, Burst, Tail, Bubbles, KindCount };
 
 // o que acontece quando a forma nova encosta no que já está no balão
 enum Meet {
