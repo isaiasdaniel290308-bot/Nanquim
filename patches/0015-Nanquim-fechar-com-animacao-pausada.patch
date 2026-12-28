@@ -1,0 +1,42 @@
+From 165aebf37078e6130fb6417c77bee5fb23135652 Mon Sep 17 00:00:00 2001
+From: nanquim <nanquim@invalid>
+Date: Mon, 28 Dec 2026 16:44:00 +0000
+Subject: [PATCH] =?UTF-8?q?Nanquim:=20fechar=20com=20a=20anima=C3=A7=C3=A3?=
+ =?UTF-8?q?o=20pausada=20n=C3=A3o=20derruba=20mais=20o=20programa?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ libs/ui/KisView.cpp | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/libs/ui/KisView.cpp b/libs/ui/KisView.cpp
+index 3da8e68022..2f63142ee6 100644
+--- a/libs/ui/KisView.cpp
++++ b/libs/ui/KisView.cpp
+@@ -57,6 +57,7 @@
+ #include "KisViewManager.h"
+ #include "input/kis_input_manager.h"
+ #include "kis_canvas2.h"
++#include "KisCanvasAnimationState.h"
+ #include "kis_canvas_controller.h"
+ #include "kis_canvas_resource_provider.h"
+ #include "kis_clipboard.h"
+@@ -256,6 +257,13 @@ KisView::KisView(KisDocument *document, KisViewManager *viewManager, QWidget *pa
+ 
+ KisView::~KisView()
+ {
++    // Nanquim: com a animação pausada, o que ela desligou na tela só era religado depois de as
++    // ferramentas desta janela já terem sido destruídas, e o programa caía ao fechar o desenho
++    // (só no motor Processador, que não tem a prévia pronta dos quadros)
++    if (d->canvas.animationState()) {
++        d->canvas.animationState()->setPlaybackState(PlaybackState::STOPPED);
++    }
++
+     if (d->viewManager) {
+         if (d->viewManager->filterManager()->isStrokeRunning()) {
+             d->viewManager->filterManager()->cancelDialog();
+-- 
+2.43.0
+
