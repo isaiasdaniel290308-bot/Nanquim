@@ -54,6 +54,7 @@
 | Migração para Krita 5.3.5 estável (`nanquim-src/` + 4 patches), temas, Modo Foco, Camadas deslizantes e Central de Quadrinhos | Feito (`main`) | `nanquim-src/` |
 | Prédios de Nova York no Cenário 3D: 16 tipos com janelas fundas e relevo, variação sorteada, quarteirão pronto | Feito (`predios-ny`) | `NanquimCityBuildings.h` |
 | Peças novas em todas as cenas do Cenário 3D: 10 veículos, 25 peças de rua e telhado, 6 plantas, 26 móveis, paredes, escadas, viaduto e as 20 cenas recompostas | Feito (`cenas-3d`) | `NanquimScene*.h` |
+| Memória: blocos livres voltam para o sistema, quadros distantes e camadas ocultas comprimidos no arquivo de troca, cor chapada dividindo bloco, sem reserva de cópias | Feito (`memoria`) | `patches/0014`, `NanquimTileArena.h`, `NanquimFrameSleep.inc.h` |
 | Olho de peixe no Estúdio 3D (pessoas): lente curva, grade de 5 pontos de fuga, 4 enquadramentos de perto, desenho da página por cima do modelo e rascunho no tamanho do papel | Feito (`olho-de-peixe`) | `NanquimModel3d.h` |
 | Cenário 3D (Perspectiva), Sliders responsivos (toque direto + bolha), Referência flutuante (Sub View) e Régua de Ação (PENUP) | Feito (`main`) | `nanquim-src/` |
 | Otimização máxima (rodada 1): hover 60 Hz com cache de ponteiros, TimeLapse sem polling de 500 ms, Pincéis sem `grab()` síncrono, coalescência de `LayoutRequest` e blit `RGB32` na Referência | Em teste (`otimizacao-maxima`) | `nanquim-src/` |

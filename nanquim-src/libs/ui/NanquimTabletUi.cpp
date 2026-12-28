@@ -148,6 +148,14 @@
 #include <KisGlobalResourcesInterface.h>
 #include "kis_guides_config.h"
 #include <kis_paint_layer.h>
+#include <QThreadPool>
+#include <kis_datamanager.h>
+#include <kis_image_animation_interface.h>
+#include <kis_raster_keyframe_channel.h>
+#include <kis_paint_device_frames_interface.h>
+#include <canvas/KisCanvasAnimationState.h>
+#include <kis_animation_frame_cache.h>
+#include <tiles3/kis_tile_data_store.h>
 #include <QPalette>
 #include <QToolTip>
 #include <QKeyEvent>
@@ -297,6 +305,8 @@ namespace
 #include "NanquimSettings.inc.h"
 
 #include "NanquimComicsHelpers.inc.h"
+// quadros de animação distantes fora da RAM
+#include "NanquimFrameSleep.inc.h"
 
 #include "NanquimComicsSheets.inc.h"
 
@@ -408,7 +418,7 @@ void NanquimTabletUi::install(KisMainWindow *mw)
             KisImageConfig icfg(false);
             icfg.setMemoryHardLimitPercent(32.0);
             icfg.setMemorySoftLimitPercent(25.0);
-            icfg.setMemoryPoolLimitPercent(10.0);
+            icfg.setMemoryPoolLimitPercent(0.0);
             if (icfg.maxSwapSize() < 4096) icfg.setMaxSwapSize(4096);
             KisConfig kcfg(true);
             if (kcfg.undoStackLimit() > 60) {
@@ -430,7 +440,7 @@ void NanquimTabletUi::install(KisMainWindow *mw)
             KisImageConfig icfg(false);
             icfg.setMemoryHardLimitPercent(65.0);
             icfg.setMemorySoftLimitPercent(50.0);
-            icfg.setMemoryPoolLimitPercent(10.0);
+            icfg.setMemoryPoolLimitPercent(0.0);
             if (icfg.maxSwapSize() < 8192) icfg.setMaxSwapSize(8192);
             KConfigGroup general = KSharedConfig::openConfig()->group("");
             general.writeEntry("useOpenGL", true);
@@ -468,6 +478,20 @@ void NanquimTabletUi::install(KisMainWindow *mw)
         }
     }
 #endif
+    // Um ajuste nosso antigo reservava 10% do limite de memória para cópias adiantadas dos blocos.
+    // Medido: 441 MiB a mais numa animação de 570 MiB, sem deixar o traço mais rápido. Volta ao
+    // padrão do Krita (nenhuma); vale na próxima abertura.
+    {
+        KConfigGroup nq = KSharedConfig::openConfig()->group("Nanquim");
+        if (!nq.readEntry("tilePoolOffV1", false)) {
+            if (qAbs(KisImageConfig(true).memoryPoolLimitPercent() - 10.0) < 0.5) {
+                KisImageConfig(false).setMemoryPoolLimitPercent(0.0);
+            }
+            nq.writeEntry("tilePoolOffV1", true);
+            KSharedConfig::openConfig()->sync();
+        }
+    }
+    NanquimFrameSleep::install(mw);
     if (NQ_PC) guardVideoEngine(mw);
     NanquimTheme::registerBundledFonts();
     NanquimTheme::applyAppFont();

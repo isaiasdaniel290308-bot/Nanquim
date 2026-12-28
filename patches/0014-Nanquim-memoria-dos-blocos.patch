@@ -1,0 +1,490 @@
+From 5c51e172edbf448b069e4ffb0bbf3ccecc6c50c0 Mon Sep 17 00:00:00 2001
+From: nanquim <nanquim@invalid>
+Date: Mon, 28 Dec 2026 14:40:28 +0000
+Subject: [PATCH] =?UTF-8?q?Nanquim:=20mem=C3=B3ria=20dos=20blocos=20volta?=
+ =?UTF-8?q?=20para=20o=20sistema=20e=20pode=20dormir?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- Os blocos livres devolvem as páginas ao sistema (NanquimTileArena); antes
+  a reserva do boost só devolvia com todos os desenhos fechados.
+- hibernate(): guarda comprimido no arquivo de troca o que não está em uso,
+  como os quadros distantes de uma animação.
+- Ao abrir, blocos de uma cor só dividem um único bloco de memória.
+- Salvar não traz de volta para a RAM o que estava guardado.
+---
+ libs/image/tiles3/kis_tile.cc                 |  27 ++++
+ libs/image/tiles3/kis_tile.h                  |   6 +
+ libs/image/tiles3/kis_tile_data.cc            | 121 +++---------------
+ libs/image/tiles3/kis_tile_data_interface.h   |   8 ++
+ libs/image/tiles3/kis_tile_data_store.cc      |  19 +++
+ libs/image/tiles3/kis_tile_data_store.h       |  10 ++
+ libs/image/tiles3/kis_tiled_data_manager.cc   |  50 ++++++++
+ libs/image/tiles3/kis_tiled_data_manager.h    |  10 ++
+ plugins/impex/libkra/kis_kra_load_visitor.cpp |   6 +
+ 9 files changed, 157 insertions(+), 100 deletions(-)
+
+diff --git a/libs/image/tiles3/kis_tile.cc b/libs/image/tiles3/kis_tile.cc
+index 40db51dac9..1a7a1690fe 100644
+--- a/libs/image/tiles3/kis_tile.cc
++++ b/libs/image/tiles3/kis_tile.cc
+@@ -284,6 +284,33 @@ void KisTile::unlockForRead() const
+ }
+ 
+ 
++bool KisTile::hibernate()
++{
++    QMutexLocker locker(&m_swapBarrierLock);
++    if (m_lockCounter > 0) return false;
++    return KisTileDataStore::instance()->hibernateTileData(m_tileData);
++}
++
++bool KisTile::isHibernated() const
++{
++    QMutexLocker locker(&m_swapBarrierLock);
++    return !m_tileData->data();
++}
++
++void KisTile::adoptTileData(KisTileData *td)
++{
++    QMutexLocker locker(&m_swapBarrierLock);
++    if (m_lockCounter > 0 || td == m_tileData) return;
++
++    td->acquire();
++    KisTileData *old = m_tileData;
++    m_tileData = td;
++    if (KisMementoManager *mm = m_mementoManager.loadRelaxed()) {
++        mm->registerTileChange(this);
++    }
++    old->release();
++}
++
+ #include <stdio.h>
+ void KisTile::debugPrintInfo()
+ {
+diff --git a/libs/image/tiles3/kis_tile.h b/libs/image/tiles3/kis_tile.h
+index c4ae3c4fda..91cfc374d4 100644
+--- a/libs/image/tiles3/kis_tile.h
++++ b/libs/image/tiles3/kis_tile.h
+@@ -80,6 +80,12 @@ public:
+     void unlockForWrite();
+     void unlockForRead() const;
+ 
++    // Nanquim: guarda os dados no arquivo de troca, se ninguém estiver usando o bloco agora
++    bool hibernate();
++    bool isHibernated() const;
++    // Nanquim: passa a usar os dados de outro bloco igual (a cópia só acontece se alguém pintar)
++    void adoptTileData(KisTileData *td);
++
+ 
+     /* this allows us work directly on tile's data */
+     inline quint8 *data() const {
+diff --git a/libs/image/tiles3/kis_tile_data.cc b/libs/image/tiles3/kis_tile_data.cc
+index b491896664..2367f2e7da 100644
+--- a/libs/image/tiles3/kis_tile_data.cc
++++ b/libs/image/tiles3/kis_tile_data.cc
+@@ -11,15 +11,17 @@
+ 
+ #include <kis_debug.h>
+ 
+-#include <boost/pool/singleton_pool.hpp>
++#include "kis_image_config.h"
+ #include "kis_tile_data_store_iterators.h"
++#include "NanquimTileArena.h" // por último: traz o windows.h
+ 
+ // BPP == bytes per pixel
+ #define TILE_SIZE_4BPP (4 * __TILE_DATA_WIDTH * __TILE_DATA_HEIGHT)
+ #define TILE_SIZE_8BPP (8 * __TILE_DATA_WIDTH * __TILE_DATA_HEIGHT)
+ 
+-typedef boost::singleton_pool<KisTileData, TILE_SIZE_4BPP, boost::default_user_allocator_new_delete, boost::details::pool::default_mutex, 256, 4096> BoostPool4BPP;
+-typedef boost::singleton_pool<KisTileData, TILE_SIZE_8BPP, boost::default_user_allocator_new_delete, boost::details::pool::default_mutex, 128, 2048> BoostPool8BPP;
++// Nanquim: nunca destruídas, porque ainda há blocos vivos quando o programa fecha
++static NanquimTileArena &arena4bpp() { static NanquimTileArena *a = new NanquimTileArena(TILE_SIZE_4BPP); return *a; }
++static NanquimTileArena &arena8bpp() { static NanquimTileArena *a = new NanquimTileArena(TILE_SIZE_8BPP); return *a; }
+ 
+ const qint32 KisTileData::WIDTH = __TILE_DATA_WIDTH;
+ const qint32 KisTileData::HEIGHT = __TILE_DATA_HEIGHT;
+@@ -31,17 +33,24 @@ SimpleCache::~SimpleCache()
+     clear();
+ }
+ 
++int SimpleCache::keepBytes()
++{
++    // 1/64 da RAM: 88 MiB num tablet de 6 GB, 256 MiB num PC de 16 GB
++    static const int bytes = qBound(64, KisImageConfig::totalRAM() / 64, 512) * (1 << 20);
++    return bytes;
++}
++
+ void SimpleCache::clear()
+ {
+     QWriteLocker l(&m_cacheLock);
+     quint8 *ptr = 0;
+ 
+     while (m_4Pool.pop(ptr)) {
+-        BoostPool4BPP::free(ptr);
++        arena4bpp().release(ptr);
+     }
+ 
+     while (m_8Pool.pop(ptr)) {
+-        BoostPool8BPP::free(ptr);
++        arena8bpp().release(ptr);
+     }
+ 
+     while (m_16Pool.pop(ptr)) {
+@@ -139,10 +148,10 @@ quint8* KisTileData::allocateData(const qint32 pixelSize)
+     if (!m_cache.pop(pixelSize, ptr)) {
+         switch (pixelSize) {
+         case 4:
+-            ptr = (quint8*)BoostPool4BPP::malloc();
++            ptr = arena4bpp().alloc();
+             break;
+         case 8:
+-            ptr = (quint8*)BoostPool8BPP::malloc();
++            ptr = arena8bpp().alloc();
+             break;
+         default:
+             ptr = (quint8*) malloc(pixelSize * WIDTH * HEIGHT);
+@@ -158,10 +167,10 @@ void KisTileData::freeData(quint8* ptr, const qint32 pixelSize)
+     if (!m_cache.push(pixelSize, ptr)) {
+         switch (pixelSize) {
+         case 4:
+-            BoostPool4BPP::free(ptr);
++            arena4bpp().release(ptr);
+             break;
+         case 8:
+-            BoostPool8BPP::free(ptr);
++            arena8bpp().release(ptr);
+             break;
+         default:
+             free(ptr);
+@@ -170,97 +179,9 @@ void KisTileData::freeData(quint8* ptr, const qint32 pixelSize)
+     }
+ }
+ 
+-//#define DEBUG_POOL_RELEASE
+-
+-#ifdef DEBUG_POOL_RELEASE
+-#include <unistd.h>
+-#endif /* DEBUG_POOL_RELEASE */
+-
+ void KisTileData::releaseInternalPools()
+ {
+-    const int maxMigratedTiles = 100;
+-
+-    if (KisTileDataStore::instance()->numTilesInMemory() < maxMigratedTiles) {
+-
+-        QVector<KisTileData*> dataObjects;
+-        QVector<QByteArray> memoryChunks;
+-        bool failedToLock = false;
+-
+-        KisTileDataStoreIterator *iter = KisTileDataStore::instance()->beginIteration();
+-
+-        while (iter->hasNext()) {
+-            KisTileData *item = iter->next();
+-
+-            // first release all the clones
+-            KisTileData *clone = 0;
+-            while (item->m_clonesStack.pop(clone)) {
+-                delete clone;
+-            }
+-
+-            // check if the tile data has actually been pooled
+-            if (item->m_pixelSize != 4 &&
+-                item->m_pixelSize != 8 &&
+-                item->m_pixelSize != 16) {
+-
+-                continue;
+-            }
+-
+-            // check if the tile has been swapped out
+-            if (item->m_data) {
+-                const bool locked = item->m_swapLock.tryLockForWrite();
+-                if (!locked) {
+-                    failedToLock = true;
+-                    break;
+-                }
+-
+-                const int chunkSize = item->m_pixelSize * WIDTH * HEIGHT;
+-                dataObjects << item;
+-                memoryChunks << QByteArray((const char*)item->m_data, chunkSize);
+-            }
+-
+-        }
+-
+-        if (!failedToLock) {
+-            // purge the pools memory
+-            m_cache.clear();
+-            BoostPool4BPP::purge_memory();
+-            BoostPool8BPP::purge_memory();
+-
+-            auto it = dataObjects.begin();
+-            auto chunkIt = memoryChunks.constBegin();
+-
+-            for (; it != dataObjects.end(); ++it, ++chunkIt) {
+-                KisTileData *item = *it;
+-                const int chunkSize = item->m_pixelSize * WIDTH * HEIGHT;
+-
+-                item->m_data = allocateData(item->m_pixelSize);
+-                memcpy(item->m_data, chunkIt->data(), chunkSize);
+-
+-                item->m_swapLock.unlock();
+-            }
+-        } else {
+-            Q_FOREACH (KisTileData *item, dataObjects) {
+-                item->m_swapLock.unlock();
+-            }
+-
+-            warnKrita << "WARNING: Failed to lock the tiles while trying to release the pooled memory";
+-        }
+-
+-        KisTileDataStore::instance()->endIteration(iter);
+-
+-#ifdef DEBUG_POOL_RELEASE
+-        dbgKrita << "After purging unused memory:";
+-
+-        char command[256];
+-        sprintf(command, "cat /proc/%d/status | grep -i vm", (int)getpid());
+-        printf("--- %s ---\n", command);
+-        (void)system(command);
+-#endif /* DEBUG_POOL_RELEASE */
+-
+-    } else {
+-        dbgKrita << "DEBUG: releasing of the pooled memory has been cancelled:"
+-                 << "there are still"
+-                 << KisTileDataStore::instance()->numTilesInMemory()
+-                 << "tiles in memory";
+-    }
++    // Nanquim: cada bloco livre volta para o sistema sozinho (NanquimTileArena), sem precisar
++    // esperar que todos os desenhos sejam fechados
++    m_cache.clear();
+ }
+diff --git a/libs/image/tiles3/kis_tile_data_interface.h b/libs/image/tiles3/kis_tile_data_interface.h
+index f5cff75872..21fe878d41 100644
+--- a/libs/image/tiles3/kis_tile_data_interface.h
++++ b/libs/image/tiles3/kis_tile_data_interface.h
+@@ -40,14 +40,20 @@ public:
+     bool push(int pixelSize, quint8 *&ptr)
+     {
+         QReadLocker l(&m_cacheLock);
++        // Nanquim: guarda uma parte para a próxima pincelada; o resto volta para o sistema
++        // (quem chamou libera o bloco quando a resposta é false)
++        const int keep = keepBytes() / (pixelSize * __TILE_DATA_WIDTH * __TILE_DATA_HEIGHT);
+         switch (pixelSize) {
+         case 4:
++            if (m_4Pool.size() >= keep) return false;
+             m_4Pool.push(ptr);
+             break;
+         case 8:
++            if (m_8Pool.size() >= keep) return false;
+             m_8Pool.push(ptr);
+             break;
+         case 16:
++            if (m_16Pool.size() >= keep) return false;
+             m_16Pool.push(ptr);
+             break;
+         default:
+@@ -75,6 +81,8 @@ public:
+     void clear();
+ 
+ private:
++    static int keepBytes();
++
+     QReadWriteLock m_cacheLock;
+     KisLocklessStack<quint8*> m_4Pool;
+     KisLocklessStack<quint8*> m_8Pool;
+diff --git a/libs/image/tiles3/kis_tile_data_store.cc b/libs/image/tiles3/kis_tile_data_store.cc
+index e254aa94cc..e88514c9a5 100644
+--- a/libs/image/tiles3/kis_tile_data_store.cc
++++ b/libs/image/tiles3/kis_tile_data_store.cc
+@@ -9,8 +9,10 @@
+ #include "config-memory-leak-tracker.h"
+ 
+ #include <QGlobalStatic>
++#include <QStorageInfo>
+ 
+ #include "kis_tile_data_store.h"
++#include "kis_image_config.h"
+ #include "kis_tile_data.h"
+ #include "kis_debug.h"
+ 
+@@ -279,6 +281,23 @@ bool KisTileDataStore::trySwapTileData(KisTileData *td)
+     return result;
+ }
+ 
++bool KisTileDataStore::canHibernate() const
++{
++    // Metade do arquivo de troca fica livre para quando a RAM acabar de verdade, e 2 GiB do
++    // disco ficam livres para o resto do aparelho
++    static const qint64 room = qint64(KisImageConfig(true).maxSwapSize()) * (1 << 20) / 2;
++    static const QString place = KisImageConfig(true).swapDir();
++    return m_swappedStore.totalSwapMemoryUsed() < room
++        && QStorageInfo(place).bytesAvailable() > (qint64(2) << 30);
++}
++
++bool KisTileDataStore::hibernateTileData(KisTileData *td)
++{
++    // As mesmas travas de freeTileData(): a de leitura basta, porque só mexemos neste bloco
++    QReadLocker locker(&m_iteratorLock);
++    return trySwapTileData(td);
++}
++
+ KisTileDataStoreIterator* KisTileDataStore::beginIteration()
+ {
+     m_iteratorLock.lockForWrite();
+diff --git a/libs/image/tiles3/kis_tile_data_store.h b/libs/image/tiles3/kis_tile_data_store.h
+index 37f7dbd7d0..fa1d6c9311 100644
+--- a/libs/image/tiles3/kis_tile_data_store.h
++++ b/libs/image/tiles3/kis_tile_data_store.h
+@@ -107,6 +107,16 @@ public:
+      */
+     bool trySwapTileData(KisTileData *td);
+ 
++    /**
++     * Nanquim: guarda comprimido no arquivo de troca um bloco que não vai ser usado tão cedo,
++     * sem esperar a RAM acabar. Pode ser chamado de qualquer thread. Ele volta sozinho no
++     * próximo acesso.
++     */
++    bool hibernateTileData(KisTileData *td);
++
++    /// Nanquim: há espaço no arquivo de troca e no disco para guardar mais?
++    bool canHibernate() const;
++
+ 
+     /**
+      * WARN: The following three method are only for usage
+diff --git a/libs/image/tiles3/kis_tiled_data_manager.cc b/libs/image/tiles3/kis_tiled_data_manager.cc
+index 64a37ccf91..bd2ea60924 100644
+--- a/libs/image/tiles3/kis_tiled_data_manager.cc
++++ b/libs/image/tiles3/kis_tiled_data_manager.cc
+@@ -6,6 +6,7 @@
+  *  SPDX-License-Identifier: GPL-2.0-or-later
+  */
+ 
++#include <QHash>
+ #include <QRect>
+ #include <QVector>
+ 
+@@ -120,7 +121,10 @@ bool KisTiledDataManager::write(KisPaintDeviceWriter &store)
+         KisTileCompressorFactory::create(CURRENT_VERSION);
+ 
+     while ((tile = iter.tile())) {
++        // Nanquim: salvar não pode trazer a animação inteira de volta para a RAM
++        const bool wasHibernated = tile->isHibernated();
+         retval = compressor->writeTile(tile, store);
++        if (wasHibernated) tile->hibernate();
+         if (!retval) {
+             warnFile << "Failed to write tile";
+             break;
+@@ -174,10 +178,56 @@ bool KisTiledDataManager::read(QIODevice *stream)
+         }
+     }
+ 
++    shareFlatTiles();
+     m_mementoManager->commit();
+     return readSuccess;
+ }
+ 
++void KisTiledDataManager::shareFlatTiles()
++{
++    const int pixel = pixelSize();
++    const int rest = KisTileData::WIDTH * KisTileData::HEIGHT * pixel - pixel;
++    QHash<QByteArray, KisTileSP> flat;
++
++    KisTileHashTableConstIterator iter(m_hashTable);
++    KisTileSP tile;
++    while ((tile = iter.tile())) {
++        tile->lockForRead();
++        const quint8 *data = tile->data();
++        const bool oneColor = memcmp(data, data + pixel, rest) == 0;
++        const QByteArray color = oneColor ? QByteArray(reinterpret_cast<const char *>(data), pixel) : QByteArray();
++        tile->unlockForRead();
++
++        if (oneColor) {
++            const KisTileSP first = flat.value(color);
++            if (first) tile->adoptTileData(first->tileData());
++            else flat.insert(color, tile);
++        }
++        iter.next();
++    }
++}
++
++int KisTiledDataManager::hibernate()
++{
++    if (!KisTileDataStore::instance()->canHibernate()) return 0;
++
++    QVector<KisTileSP> tiles;
++    {
++        // o iterador trava a tabela: só recolhe os blocos
++        KisTileHashTableConstIterator iter(m_hashTable);
++        KisTileSP tile;
++        while ((tile = iter.tile())) {
++            tiles.append(tile);
++            iter.next();
++        }
++    }
++    int stored = 0;
++    for (KisTileSP tile : tiles) {
++        if (tile->hibernate()) stored++;
++    }
++    return stored;
++}
++
+ bool KisTiledDataManager::writeTilesHeader(KisPaintDeviceWriter &store, quint32 numTiles)
+ {
+     QString buffer;
+diff --git a/libs/image/tiles3/kis_tiled_data_manager.h b/libs/image/tiles3/kis_tiled_data_manager.h
+index 323bca923a..2489e956fc 100644
+--- a/libs/image/tiles3/kis_tiled_data_manager.h
++++ b/libs/image/tiles3/kis_tiled_data_manager.h
+@@ -192,6 +192,13 @@ public:
+ 
+     static void releaseInternalPools();
+ 
++    /**
++     * Nanquim: guarda comprimidos no arquivo de troca todos os blocos que ninguém está usando.
++     * É para o que não vai ser visto tão cedo, como os quadros distantes de uma animação: eles
++     * voltam sozinhos no próximo acesso. Devolve quantos saíram da RAM.
++     */
++    int hibernate();
++
+ protected:
+     /**
+      * Reads and writes the tiles
+@@ -332,6 +339,9 @@ public:
+     qint32 rowStride(qint32 x, qint32 y) const;
+ 
+ private:
++    // Nanquim: blocos de uma cor só, da mesma cor, passam a usar um único bloco de memória
++    void shareFlatTiles();
++
+     KisTileHashTable *m_hashTable;
+     KisMementoManager *m_mementoManager;
+     quint8* m_defaultPixel;
+diff --git a/plugins/impex/libkra/kis_kra_load_visitor.cpp b/plugins/impex/libkra/kis_kra_load_visitor.cpp
+index 704a11327e..5dc7cc9145 100644
+--- a/plugins/impex/libkra/kis_kra_load_visitor.cpp
++++ b/plugins/impex/libkra/kis_kra_load_visitor.cpp
+@@ -55,6 +55,7 @@
+ #include <kis_transform_mask_params_interface.h>
+ #include <kis_transparency_mask.h>
+ #include <kis_types.h>
++#include <tiles3/kis_tile_data_store.h>
+ #include <lazybrush/kis_colorize_mask.h>
+ #include <lazybrush/kis_lazy_fill_tools.h>
+ 
+@@ -581,6 +582,11 @@ bool KisKraLoadVisitor::loadPaintDevice(KisPaintDeviceSP device, const QString&
+                 if (!loadPaintDeviceFrame(device, frameFilename, FramedDevicePolicy(id))) {
+                     m_warningMessages << i18n("Could not load keyframe pixel data for frame %1 in %2.", id, location);
+                 }
++                // Nanquim: a partir de 256 MiB de imagem, os quadros já entram guardados
++                // comprimidos; senão uma animação longa enche a RAM só para abrir
++                if (KisTileDataStore::instance()->numTilesInMemory() > 16384) {
++                    frameInterface->frameDataManager(id)->hibernate();
++                }
+             }
+         }
+     }
+-- 
+2.43.0
+

@@ -84,6 +84,14 @@ Guia para qualquer pessoa ou IA que for mexer no código do Nanquim nesta arquit
 - Pré-visualização instantânea, qualidade da página e blocos de textura só existem com a placa; por isso somem das configurações neste modo.
 - **A build de Windows abre no Wine**, sem placa de vídeo: `apt install wine64`, ambiente limpo (`env -i`, senão o Wine cai com `free(): invalid pointer`), `Xvfb` e `krita.exe --nosplash C:\\pagina.kra`. Dá para desenhar com `XTestFakeMotionEvent` a 240 pontos por segundo e medir de quanto em quanto tempo a tinta aparece. Mouse não é caneta: pressão e Windows Ink ainda precisam do PC de verdade.
 
+### Mexer na memória (`patches/0014`, `NanquimFrameSleep.inc.h`)
+
+- A imagem é feita de blocos de 64x64. Aberto na RAM, um bloco não tem compressão: 72 quadros de 1080p com quatro camadas são 27 MB no arquivo e 570 MiB na RAM.
+- `KisTiledDataManager::hibernate()` guarda no arquivo de troca os blocos que ninguém está usando. Eles voltam sozinhos no próximo acesso, então nunca é preciso "acordar" nada. Só vale a pena para o que não entra na conta da imagem: reler um bloco custa uns 40 µs.
+- `NanquimTileArena` devolve a memória ao sistema bloco a bloco. `SimpleCache` segura 1/64 da RAM para as pinceladas não irem ao sistema toda hora.
+- `memoryPoolLimitPercent` fica em 0. Em 10 custava 441 MiB no teste e não acelerava o traço.
+- Mudou algo aqui: compile o Krita e rode `testes/krita/estresse-blocos.cpp`. Um erro nesta parte estraga desenho.
+
 ### Mexer na câmera do Estúdio 3D (`NanquimModel3d.h`)
 
 - Toda projeção passa pela struct `Lens`. O vertex shader repete a conta de `Lens::camToPixel`: mudou uma, muda a outra, senão as alças e as guias saem de cima do corpo.
