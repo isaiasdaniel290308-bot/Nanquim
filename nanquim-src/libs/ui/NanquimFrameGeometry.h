@@ -431,12 +431,12 @@ inline QVector<Polygon> dragged(const QVector<Polygon> &frames, const Grip &grip
             const QPointF u = unit(corner - other), normal(-u.y(), u.x());
             QVector<Grip> group = {edge};
             if (linked) group += gutterEdges(frames, edge, gutter);
-            qreal far = 0;
+            qreal start = 0;
             for (const Grip &g : group) {
                 const Polygon &q = frames[g.frame];
-                far = qMin(far, qMin(dot(q[g.index] - other, u), dot(q[(g.index + 1) % q.size()] - other, u)));
+                start = qMin(start, qMin(dot(q[g.index] - other, u), dot(q[(g.index + 1) % q.size()] - other, u)));
             }
-            const QPointF pivot = other + u * far, turned = unit(target - pivot), across(-turned.y(), turned.x());
+            const QPointF pivot = other + u * start, turned = unit(target - pivot), across(-turned.y(), turned.x());
             for (const Grip &g : group) {
                 const qreal offset = dot(frames[g.frame][g.index] - other, normal);
                 out[g.frame] = withEdgeOn(out[g.frame], g.index, pivot + across * offset, turned);

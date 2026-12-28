@@ -434,14 +434,14 @@ private:
         if (!st.lines || e < 9.0) return;
         const double u0 = o.u0, u1 = o.u1, v0 = o.v0, v1 = o.v1, wd = u1 - u0, hd = v1 - v0, um = (u0 + u1) * 0.5;
         const double meet = v0 + (top - v0) * 0.5 + o.rise * 0.3; // encontro das duas folhas
-        const bool mid = e >= 15.0, near = e >= 30.0;
+        const bool mid = e >= 15.0, fine = e >= 30.0;
         const double fr = qMin(0.06, wd * 0.07);
         switch (o.kind) {
         case OpSash:
         case OpSash2:
         case OpSash6:
             line(u0, meet, u1, meet, w, rim, rn, false);
-            if (near) {
+            if (fine) {
                 line(u0, meet - 0.05, u1, meet - 0.05, w, rim, rn, false);
                 line(u0 + fr, v0, u0 + fr, v1, w, rim, rn, false);
                 line(u1 - fr, v0, u1 - fr, v1, w, rim, rn, false);
@@ -482,7 +482,7 @@ private:
                 const double u = u0 + wd * i / c;
                 line(u, (i == door || i == door + 1) ? v0 : base, u, v1, w, rim, rn, false);
             }
-            if (near) { // puxador da porta e reflexo no vidro
+            if (fine) { // puxador da porta e reflexo no vidro
                 const double du = u0 + wd * (door + 0.82) / c;
                 line(du, v0 + 0.95, du, v0 + 1.35, w, rim, rn, true);
                 const double gu = u0 + wd * 0.5 / c;

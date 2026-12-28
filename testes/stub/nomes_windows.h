@@ -2,6 +2,10 @@
 // O checar-krita.sh inclui este arquivo para um "Ellipse" nosso, igual ao deles, dar
 // erro aqui em segundos e não depois de 40 minutos de build (aconteceu em 27/12/2026).
 #pragma once
+// O minwindef.h apaga estas duas palavras do código inteiro ("qreal far = 0" vira
+// "qreal = 0"). Foi o erro da build de 28/12/2026.
+#define far
+#define near
 extern "C" {
 int Ellipse(void *, int, int, int, int);
 int Rectangle(void *, int, int, int, int);
