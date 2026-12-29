@@ -115,9 +115,12 @@ Guia para qualquer pessoa ou IA que for mexer no código do Nanquim nesta arquit
 - Para saber de que lado ou de que dedo é uma junta, use `jointOnLeft`, `jointMirror`, `fingerOfJoint`, `phalanxOfJoint`. Somar `JSideOffset` só vale no corpo.
 - O dedo soma duas coisas: a mão (`HandState`: punho, aberta, fechar) e o ajuste daquela falange (`pose.joint`). Por isso o limite depende da pose: use `jointRange(pose, ...)` e `clampJoint(pose, ...)`, não a tabela.
 - `applyPose` gira o corpo, assenta as mãos e só depois gira os dedos (`applyJoints(..., JFingerL, JCount)`).
-- Os eixos dos dedos saem da palma do próprio modelo (`palmFrame`), sem número fixo por modelo. Giro de braço, coxa e punho é espalhado pelos ossos de torção (`twistAlong`).
+- Os eixos dos dedos saem da palma do próprio modelo (`palmFrame`), sem número fixo por modelo. 
+- **Pele (`deformSkin`):** não é a média de matrizes comum, que murcha a junta. Mistura-se só o giro (quatérnio), e cada vértice gira em volta do miolo da carne (`turnCenter`, calculado ao abrir o modelo). Escala de cabeça e pernas entra antes, com o corpo parado.
+- **Giro do braço e da perna:** o osso gira inteiro, e a carne torce aos poucos, vértice a vértice, pelo que está em `limbTwist` (quanto falta girar em cada ponta do membro). Não depende de o modelo ter ossos de torção. Um controle novo que gire um membro em volta dele mesmo tem de somar ali.
+- `softenWeights` espalha os pesos bruscos do arquivo ao abrir, só no corpo (dedos, pés e cabeça ficam como vieram).
 - **Modelo de fora:** para ter tudo isso, o `.glb` precisa dos nomes de osso do Unreal (`upperarm_l`, `index_01_l`...), de frente para +Z, em metros, pés no chão e braços a uns 45 graus. O que o usuário abre fica copiado em `meus-modelos-3d`, na pasta do app.
-- Teste: `testes/estudio3d.cpp` gira as 30 juntas e confere que cada uma mexe só no próprio dedo e fecha para dentro da palma. Ele aceita outra pasta de modelos no primeiro argumento.
+- Teste: `testes/estudio3d.cpp` gira as 30 juntas e confere que cada uma mexe só no próprio dedo e fecha para dentro da palma. Confere também o volume do corpo em 8 dobras e giros fortes. Ele aceita outra pasta de modelos no primeiro argumento.
 
 ### Mexer nos prédios do Cenário 3D (`NanquimCityBuildings.h`)
 

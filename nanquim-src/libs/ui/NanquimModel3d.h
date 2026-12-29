@@ -35,13 +35,17 @@
 #include <QLineF>
 #include <QFontMetrics>
 #include <QVector>
+#include <QHash>
 #include <QMap>
+#include <QThread>
 #include <QString>
 #include <QtMath>
 #include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <functional>
+#include <thread>
+#include <vector>
 #include "NanquimTheme.h"
 
 /**
@@ -191,6 +195,7 @@ struct NodeData {
     QMatrix4x4 localBind;
     QMatrix4x4 worldBind;
     QMatrix4x4 worldPosed;
+    QQuaternion turned;        // giro somado pela pose; o sinal guarda por que lado ele foi (passa de 180 graus)
 };
 
 struct VertexGpu {
@@ -729,6 +734,8 @@ public:
     QVector<QMatrix4x4> fleshMats;    // escala de "carne" por junta, no espaço da bind
     QVector<QMatrix4x4> fleshNormMats;
     QVector<QVector3D> shapedBind;    // bind com o físico aplicado (as guias medem aqui)
+    QVector<QVector3D> shapedNorm;    // e as normais dela
+    QVector<QVector3D> turnCenter;    // em volta de que ponto a carne de cada vértice gira (ver prepareTurnCenters)
     bool shapeChanged = false;        // o físico mudou desde a última leitura (a tela re-mede as guias)
 
     // Articulações depois da última pose: ponto de giro e os 3 eixos (Dobrar, Abrir, Girar)
@@ -995,6 +1002,8 @@ public:
             }
             mapRigBones();
             setupBody();
+            softenWeights();
+            prepareTurnCenters();
             bindMinY = 1e9f;
             for (const QVector3D &v : bindPos) bindMinY = qMin(bindMinY, v.y());
         } else {
@@ -1139,21 +1148,21 @@ public:
         return true;
     }
 
-    // Carne entre duas juntas: os ossos auxiliares do meio giram na proporção de onde estão
-    // (0 = na junta de cima, 1 = na de baixo). Sem isso a pele torce toda num ponto só.
-    template <typename RotFn>
-    void twistAlong(int upper, int lower, const QVector3D &axis, float degAtUpper, float degAtLower, RotFn &rotateAroundPivot)
+    // Membros: braço, antebraço, coxa e canela, esquerdos e depois direitos. O osso gira inteiro, mas
+    // a carne torce aos poucos de uma ponta à outra (ver deformSkin). Aqui fica quanto falta girar
+    // em cada ponta, em graus, em volta da linha do membro.
+    enum Limb { UpperArm = 0, ForeArm, Thigh, Calf, LimbSide, LimbCount = LimbSide * 2 };
+    struct Twist { float top = 0.0f, bottom = 0.0f; };
+    Twist limbTwist[LimbCount];
+    int limbTop(int l) const
     {
-        if (upper < 0 || lower < 0) return;
-        const QVector3D a = nodeBindPos(upper), d = nodeBindPos(lower) - a;
-        const float len2 = d.lengthSquared();
-        if (len2 < 1e-8f) return;
-        for (int c : nodes[upper].children) {
-            if (c == lower) continue;
-            const float t = qBound(0.0f, QVector3D::dotProduct(nodeBindPos(c) - a, d) / len2, 1.0f);
-            const float deg = degAtUpper + (degAtLower - degAtUpper) * t;
-            if (std::abs(deg) > 0.05f) rotateAroundPivot(c, QQuaternion::fromAxisAndAngle(axis, deg));
-        }
+        const int n[LimbCount] = {rig.upperArmL, rig.lowerArmL, rig.thighL, rig.calfL, rig.upperArmR, rig.lowerArmR, rig.thighR, rig.calfR};
+        return n[l];
+    }
+    int limbBottom(int l) const
+    {
+        const int n[LimbCount] = {rig.lowerArmL, rig.handL, rig.calfL, rig.footL, rig.lowerArmR, rig.handR, rig.calfR, rig.footR};
+        return n[l];
     }
 
     template <typename RotFn>
@@ -1187,11 +1196,12 @@ public:
                 ax[1] = q0.rotatedVector(ax[1]);
                 ax[2] = (q0 * q1).rotatedVector(ax[2]);
                 if (r.z() != 0.0f && tip >= 0) {
-                    if (elbow) {
-                        twistAlong(n0, tip, ax[2], 0.0f, r.z(), rotateAroundPivot);
-                        rotateAroundPivot(tip, QQuaternion::fromAxisAndAngle(ax[2], r.z()));
-                    } else if (j == JShoulderL || j == JShoulderR || j == JThighL || j == JThighR) {
-                        twistAlong(n0, tip, ax[2], -r.z(), 0.0f, rotateAroundPivot);
+                    if (elbow) rotateAroundPivot(tip, QQuaternion::fromAxisAndAngle(ax[2], r.z()));
+                    for (int l = 0; l < LimbCount; ++l) {
+                        if (limbTop(l) != n0) continue;
+                        const float turn = QVector3D::dotProduct(ax[2], nodeWorldPos(limbBottom(l)) - nodeWorldPos(n0)) < 0.0f ? -r.z() : r.z();
+                        if (elbow) limbTwist[l].bottom += turn; // a mão gira, o cotovelo fica
+                        else limbTwist[l].top -= turn;          // o membro gira, a raiz dele fica
                     }
                 }
             }
@@ -1228,13 +1238,22 @@ public:
         if (!valid || !skinned || !rig.hasBodyRig()) return;
 
         // 1. Reseta todos os nós para a bind-pose
-        for (NodeData &nd : nodes) nd.worldPosed = nd.worldBind;
+        for (NodeData &nd : nodes) {
+            nd.worldPosed = nd.worldBind;
+            nd.turned = QQuaternion();
+        }
+        for (Twist &t : limbTwist) t = Twist();
 
         // Helper: aplica rotação/translação em espaço-mundo num osso e propaga para todos os descendentes
         std::function<void(int, const QMatrix4x4&)> applyDeltaSubtree = [&](int nid, const QMatrix4x4 &delta) {
             if (nid < 0 || nid >= nodes.size()) return;
             nodes[nid].worldPosed = delta * nodes[nid].worldPosed;
             for (int c : nodes[nid].children) applyDeltaSubtree(c, delta);
+        };
+
+        std::function<void(int, const QQuaternion&)> turnSubtree = [&](int nid, const QQuaternion &q) {
+            nodes[nid].turned = q * nodes[nid].turned;
+            for (int c : nodes[nid].children) turnSubtree(c, q);
         };
 
         auto rotateAroundPivot = [&](int nid, const QQuaternion &q) {
@@ -1245,6 +1264,7 @@ public:
             d.rotate(q);
             d.translate(-p);
             applyDeltaSubtree(nid, d);
+            turnSubtree(nid, q);
         };
 
         auto scaleAroundPivot = [&](int nid, const QVector3D &sc) {
@@ -1393,7 +1413,7 @@ public:
                 QVector3D forearmAxis = nodeWorldPos(handNode) - nodeWorldPos(lowerArmNode);
                 if (forearmAxis.lengthSquared() > 1e-6f) {
                     forearmAxis.normalize();
-                    twistAlong(lowerArmNode, handNode, forearmAxis, 0.0f, hs.wristTwistDeg * sideSign, rotateAroundPivot);
+                    limbTwist[sideSign > 0.0f ? ForeArm : LimbSide + ForeArm].bottom += hs.wristTwistDeg * sideSign;
                     rotateAroundPivot(handNode, QQuaternion::fromAxisAndAngle(forearmAxis, hs.wristTwistDeg * sideSign));
                 }
             }
@@ -1528,56 +1548,10 @@ public:
             if (jointValid[j]) jointPivot[j] = nodeWorldPos(jointNode[j]);
         }
 
-        // 7. Linear Blend Skinning (LBS) otimizado na CPU
-        const int nJoints = skinJointNodes.size();
-        // Posição: pose * bind inversa * carne. Normal: a mesma pose com a inversa da carne
-        // (a escala não uniforme pede a transposta inversa; a escala é simétrica).
-        const bool hasFlesh = (fleshMats.size() == nJoints);
-        QVector<QMatrix4x4> skinMats(nJoints), normMats(nJoints);
-        for (int j = 0; j < nJoints; ++j) {
-            const int nid = skinJointNodes[j];
-            if (nid >= 0 && nid < nodes.size()) {
-                const QMatrix4x4 pj = nodes[nid].worldPosed * invBindMats[j];
-                skinMats[j] = hasFlesh ? pj * fleshMats[j] : pj;
-                normMats[j] = hasFlesh ? pj * fleshNormMats[j] : pj;
-            }
-        }
-
-        // Corpo magro: amacia o abdômen esculpido misturando com as normais suavizadas
+        // 7. Pele
         const float soft = qBound(0.0f, (1.0f - pp.muscle) / 0.30f, 1.0f) * 0.85f;
-        const bool useSoft = soft > 0.001f && smoothNorm.size() == bindPos.size()
-            && torsoWeight.size() == bindPos.size();
-        const int nVerts = bindPos.size();
-        for (int i = 0; i < nVerts; ++i) {
-            const QVector3D &bp = bindPos[i];
-            QVector3D bn = bindNorm[i];
-            if (useSoft && torsoWeight[i] > 0.01f) {
-                bn = (bn + (smoothNorm[i] - bn) * (soft * torsoWeight[i])).normalized();
-            }
-            const int base = i * 4;
-            float px = 0.0f, py = 0.0f, pz = 0.0f;
-            float nx = 0.0f, ny = 0.0f, nz = 0.0f;
-            for (int k = 0; k < 4; ++k) {
-                const float w = jointWeight[base + k];
-                if (w <= 1e-4f) continue;
-                const int j = jointIdx[base + k];
-                if (j < 0 || j >= nJoints) continue;
-                const float *m = skinMats[j].constData(); // column-major
-                const float *q = normMats[j].constData();
-                px += w * (m[0] * bp.x() + m[4] * bp.y() + m[8]  * bp.z() + m[12]);
-                py += w * (m[1] * bp.x() + m[5] * bp.y() + m[9]  * bp.z() + m[13]);
-                pz += w * (m[2] * bp.x() + m[6] * bp.y() + m[10] * bp.z() + m[14]);
-                nx += w * (q[0] * bn.x() + q[4] * bn.y() + q[8]  * bn.z());
-                ny += w * (q[1] * bn.x() + q[5] * bn.y() + q[9]  * bn.z());
-                nz += w * (q[2] * bn.x() + q[6] * bn.y() + q[10] * bn.z());
-            }
-            const float nLen = std::sqrt(nx * nx + ny * ny + nz * nz);
-            const float invN = (nLen > 1e-5f) ? (1.0f / nLen) : 1.0f;
-            VertexGpu &g = gpuVerts[i];
-            g.px = px; g.py = py; g.pz = pz;
-            g.nx = nx * invN; g.ny = ny * invN; g.nz = nz * invN;
-            writeCuts(i, g);
-        }
+        deformSkin(soft);
+        const int nVerts = gpuVerts.size();
 
         if (groundByMesh && nVerts > 0) {
             float lowest = 1e9f;
@@ -1596,6 +1570,325 @@ public:
     }
 
 private:
+    // Reparte um trabalho por vértice entre os núcleos (a tela espera por ele a cada quadro)
+    template <typename Fn>
+    static void forRange(int n, const Fn &fn)
+    {
+        const int parts = n < 12000 ? 1 : qBound(1, QThread::idealThreadCount() - 1, 4);
+        std::vector<std::thread> crew;
+        for (int t = 1; t < parts; ++t) {
+            crew.emplace_back([&fn, n, t, parts]() { fn(int(qint64(n) * t / parts), int(qint64(n) * (t + 1) / parts)); });
+        }
+        fn(0, n / parts);
+        for (std::thread &t : crew) t.join();
+    }
+
+    // Peso que muda de repente entre dois vértices vizinhos vira um degrau quando a junta dobra.
+    // Espalha a passagem por uns 2,5 cm, só no corpo: dedos, pés e cabeça ficam como vieram.
+    void softenWeights()
+    {
+        const int nV = bindPos.size(), nJ = skinJointNodes.size();
+        const int nI = useU16Indices ? indices16.size() : indices32.size();
+        if (jointGroup.size() != nJ || nI < 3) return;
+        const auto index = [this](int i) { return useU16Indices ? int(indices16[i]) : int(indices32[i]); };
+        // vértices repetidos nas emendas da textura são o mesmo ponto
+        QHash<QByteArray, int> at;
+        at.reserve(nV);
+        QVector<int> same(nV);
+        for (int i = 0; i < nV; ++i) {
+            const float v[3] = {bindPos[i].x(), bindPos[i].y(), bindPos[i].z()};
+            const QByteArray key(reinterpret_cast<const char*>(v), sizeof(v));
+            const auto it = at.constFind(key);
+            same[i] = it == at.constEnd() ? i : it.value();
+            if (same[i] == i) at.insert(key, i);
+        }
+        QVector<int> first(nV + 2, 0);
+        double length = 0.0;
+        for (int i = 0; i < nI; ++i) first[same[index(i)] + 2] += 2;
+        for (int i = 0; i < nV; ++i) first[i + 2] += first[i + 1];
+        QVector<int> beside(nI * 2);
+        for (int i = 0; i + 2 < nI; i += 3) {
+            for (int k = 0; k < 3; ++k) {
+                const int a = same[index(i + k)], b = same[index(i + (k + 1) % 3)], c = same[index(i + (k + 2) % 3)];
+                beside[first[a + 1]++] = b;
+                beside[first[a + 1]++] = c;
+                length += (bindPos[a] - bindPos[b]).length();
+            }
+        }
+        QVector<char> body(nV, 0);
+        for (int i = 0; i < nV; ++i) {
+            if (same[i] != i) continue;
+            float keep = 0.0f;
+            for (int k = 0; k < 4; ++k) {
+                const int j = jointIdx[i * 4 + k];
+                const int g = j < nJ ? jointGroup[j] : BgNone;
+                if (g == BgNone || g == BgCabeca || g == BgMaoL || g == BgMaoR || g == BgPeL || g == BgPeR) keep += jointWeight[i * 4 + k];
+            }
+            body[i] = keep < 0.02f;
+        }
+        const float edge = float(length / nI);
+        const int passes = qBound(1, qRound(std::pow(0.025f / qMax(edge, 1e-4f), 2.0f)), 24);
+        QVector<uint16_t> nextIdx = jointIdx;
+        QVector<float> nextWeight = jointWeight;
+        for (int pass = 0; pass < passes; ++pass) {
+            const uint16_t *inJ = jointIdx.constData();
+            const float *inW = jointWeight.constData();
+            uint16_t *outJ = nextIdx.data();
+            float *outW = nextWeight.data();
+            forRange(nV, [&](int from, int to) {
+                for (int i = from; i < to; ++i) {
+                    if (!body[i] || first[i + 1] == first[i]) continue;
+                    int id[24];
+                    float sum[24];
+                    int n = 0;
+                    const auto add = [&](int v, float share) {
+                        for (int k = 0; k < 4; ++k) {
+                            const float w = inW[v * 4 + k] * share;
+                            if (w <= 0.0f) continue;
+                            int s = 0;
+                            while (s < n && id[s] != inJ[v * 4 + k]) ++s;
+                            if (s == n) {
+                                if (n == 24) continue;
+                                id[n] = inJ[v * 4 + k];
+                                sum[n++] = 0.0f;
+                            }
+                            sum[s] += w;
+                        }
+                    };
+                    add(i, 0.5f);
+                    const float share = 0.5f / float(first[i + 1] - first[i]);
+                    for (int e = first[i]; e < first[i + 1]; ++e) add(beside[e], share);
+                    float total = 0.0f;
+                    for (int k = 0; k < 4; ++k) { // ficam os quatro mais fortes
+                        int best = -1;
+                        for (int s = 0; s < n; ++s) if (sum[s] > 0.0f && (best < 0 || sum[s] > sum[best])) best = s;
+                        outJ[i * 4 + k] = best < 0 ? 0 : uint16_t(id[best]);
+                        outW[i * 4 + k] = best < 0 ? 0.0f : sum[best];
+                        total += outW[i * 4 + k];
+                        if (best >= 0) sum[best] = 0.0f;
+                    }
+                    for (int k = 0; k < 4; ++k) outW[i * 4 + k] /= total;
+                }
+            });
+            jointIdx.swap(nextIdx);
+            jointWeight.swap(nextWeight);
+        }
+        for (int i = 0; i < nV; ++i) {
+            if (same[i] == i) continue;
+            for (int k = 0; k < 4; ++k) {
+                jointIdx[i * 4 + k] = jointIdx[same[i] * 4 + k];
+                jointWeight[i * 4 + k] = jointWeight[same[i] * 4 + k];
+            }
+        }
+    }
+
+    // Misturar as matrizes de dois ossos faz a carne murchar: a média de dois giros é menor que um
+    // giro. Aqui mistura-se só o giro (quatérnio), e cada vértice gira em volta do centro da carne
+    // que se mexe como ele, que fica no miolo do membro. É a ideia de "centros de rotação
+    // otimizados" (Le e Hodgins, 2016). O centro sai dos próprios pesos: para cada par de ossos,
+    // a média dos vértices com a mesma repartição entre os dois.
+    void prepareTurnCenters()
+    {
+        const int nV = bindPos.size(), nJ = skinJointNodes.size();
+        QVector<float> area(nV, 0.0f);
+        const int nI = useU16Indices ? indices16.size() : indices32.size();
+        for (int i = 0; i + 2 < nI; i += 3) {
+            int t[3];
+            for (int k = 0; k < 3; ++k) t[k] = useU16Indices ? int(indices16[i + k]) : int(indices32[i + k]);
+            if (t[0] >= nV || t[1] >= nV || t[2] >= nV) continue;
+            const float a = QVector3D::crossProduct(bindPos[t[1]] - bindPos[t[0]], bindPos[t[2]] - bindPos[t[0]]).length();
+            for (int k = 0; k < 3; ++k) area[t[k]] += a;
+        }
+        const int kSteps = 25;
+        QHash<int, int> pairAt;            // par de ossos -> primeira faixa dele
+        QVector<QVector4D> sum;            // posição * peso, peso
+        const auto eachPair = [&](int i, const std::function<void(int, float, float)> &fn) {
+            for (int a = 0; a < 4; ++a) {
+                for (int b = a + 1; b < 4; ++b) {
+                    const float wa = jointWeight[i * 4 + a], wb = jointWeight[i * 4 + b];
+                    const int ja = jointIdx[i * 4 + a], jb = jointIdx[i * 4 + b];
+                    if (wa * wb < 1e-4f || ja == jb || ja >= nJ || jb >= nJ) continue;
+                    const bool swap = ja > jb;
+                    fn(swap ? jb * nJ + ja : ja * nJ + jb, (swap ? wb : wa) / (wa + wb), wa * wb);
+                }
+            }
+        };
+        for (int i = 0; i < nV; ++i) {
+            eachPair(i, [&](int key, float share, float w) {
+                auto it = pairAt.find(key);
+                if (it == pairAt.end()) {
+                    it = pairAt.insert(key, sum.size());
+                    sum.resize(sum.size() + kSteps);
+                }
+                const float x = share * (kSteps - 1);
+                const int lo = qMin(int(x), kSteps - 2);
+                const QVector4D v(bindPos[i], 1.0f);
+                sum[it.value() + lo] += v * (area[i] * w * (1.0f - (x - lo)));
+                sum[it.value() + lo + 1] += v * (area[i] * w * (x - lo));
+            });
+        }
+        QVector<QVector3D> center(sum.size());
+        for (int base = 0; base < sum.size(); base += kSteps) {
+            for (int k = 0; k < kSteps; ++k) {
+                QVector4D v;
+                for (int m = 0; m < kSteps; ++m) v += sum[base + m] * std::exp(-0.5f * (m - k) * (m - k) / (1.6f * 1.6f));
+                if (v.w() < 1e-12f) { // faixa vazia: fica com a média do par
+                    for (int m = 0; m < kSteps; ++m) v += sum[base + m];
+                }
+                center[base + k] = v.w() > 0.0f ? v.toVector3D() / v.w() : QVector3D();
+            }
+        }
+        turnCenter = bindPos;
+        for (int i = 0; i < nV; ++i) {
+            QVector3D c;
+            float total = 0.0f;
+            eachPair(i, [&](int key, float share, float w) {
+                const int at = pairAt.value(key);
+                const float x = share * (kSteps - 1);
+                const int lo = qMin(int(x), kSteps - 2);
+                c += (center[at + lo] * (1.0f - (x - lo)) + center[at + lo + 1] * (x - lo)) * w;
+                total += w;
+            });
+            if (total > 0.0f) turnCenter[i] = c / total;
+        }
+    }
+
+    // Posa a malha: cada osso é um giro e um deslocamento, mais a escala das proporções (cabeça e
+    // pernas), que é aplicada antes, com o corpo ainda parado.
+    void deformSkin(float soft)
+    {
+        struct Bone {
+            int limb = -1;     // membro com carne torcida a que ele pertence
+            float q[4];        // giro: w, x, y, z
+            float r[9], t[3];  // o mesmo giro em matriz (por linhas) e o deslocamento
+            float s[12];       // proporções, por linhas
+        };
+        const int nJ = skinJointNodes.size();
+        std::vector<Bone> bones(static_cast<size_t>(nJ));
+        bool scaled = false;
+        for (int j = 0; j < nJ; ++j) {
+            Bone &b = bones[size_t(j)];
+            const int nid = skinJointNodes[j];
+            QQuaternion q;
+            QVector3D p, P;
+            QMatrix4x4 pose;
+            if (nid >= 0 && nid < nodes.size()) {
+                q = nodes[nid].turned.normalized();
+                p = nodeBindPos(nid);
+                P = nodeWorldPos(nid);
+                pose = nodes[nid].worldPosed * invBindMats[j];
+            }
+            b.q[0] = q.scalar(); b.q[1] = q.x(); b.q[2] = q.y(); b.q[3] = q.z();
+            const QMatrix3x3 m = q.toRotationMatrix();
+            for (int k = 0; k < 9; ++k) b.r[k] = m(k / 3, k % 3);
+            const QVector3D t = P - q.rotatedVector(p);
+            b.t[0] = t.x(); b.t[1] = t.y(); b.t[2] = t.z();
+            QMatrix4x4 still;  // o que sobra da pose sem o giro
+            still.translate(p);
+            still.rotate(q.conjugated());
+            still.translate(-P);
+            still = still * pose;
+            for (int k = 0; k < 12; ++k) {
+                b.s[k] = still(k / 4, k % 4);
+                if (std::abs(b.s[k] - (k % 5 == 0 ? 1.0f : 0.0f)) > 5e-4f) scaled = true;
+            }
+        }
+
+        struct LimbNow { QVector3D from, along, at, axis; float top, bottom; };
+        LimbNow limbs[LimbCount];
+        for (int l = 0; l < LimbCount; ++l) {
+            const Twist &t = limbTwist[l];
+            const int a = limbTop(l), b = limbBottom(l);
+            if (a < 0 || b < 0 || (std::abs(t.top) < 0.05f && std::abs(t.bottom) < 0.05f)) continue;
+            LimbNow &m = limbs[l];
+            m.from = nodeBindPos(a);
+            m.along = nodeBindPos(b) - m.from;
+            if (m.along.lengthSquared() < 1e-8f) continue;
+            m.along /= m.along.lengthSquared();
+            m.at = nodeWorldPos(a);
+            m.axis = (nodeWorldPos(b) - m.at).normalized();
+            m.top = t.top * float(M_PI) / 360.0f;       // meio ângulo, em radianos
+            m.bottom = t.bottom * float(M_PI) / 360.0f;
+            for (int j = 0; j < nJ; ++j) {
+                for (int n = skinJointNodes[j]; n >= 0 && n != b; n = nodes[n].parent) {
+                    if (n == a) { bones[size_t(j)].limb = l; break; }
+                }
+            }
+        }
+
+        const int nV = bindPos.size();
+        const QVector<QVector3D> &body = shapedBind.size() == nV ? shapedBind : bindPos;
+        const QVector<QVector3D> &norm = shapedNorm.size() == nV ? shapedNorm : bindNorm;
+        const bool useSoft = soft > 0.001f && smoothNorm.size() == nV && torsoWeight.size() == nV;
+        const float *weights = jointWeight.constData();
+        const uint16_t *joints = jointIdx.constData();
+        VertexGpu *out = gpuVerts.data();
+        const Bone *bone = bones.data();
+        forRange(nV, [&](int from, int to) {
+            for (int i = from; i < to; ++i) {
+                QVector3D n = norm[i];
+                // Corpo magro: amacia o abdômen esculpido misturando com as normais suavizadas
+                if (useSoft && torsoWeight[i] > 0.01f) n += (smoothNorm[i] - bindNorm[i]) * (soft * torsoWeight[i]);
+                const float x[3] = {body[i].x(), body[i].y(), body[i].z()};
+                const float c[3] = {turnCenter[i].x(), turnCenter[i].y(), turnCenter[i].z()};
+                float still[3] = {x[0], x[1], x[2]}, mid[3] = {c[0], c[1], c[2]};
+                const float *w = weights + i * 4;
+                const uint16_t *id = joints + i * 4;
+                if (scaled) {
+                    for (int a = 0; a < 3; ++a) still[a] = mid[a] = 0.0f;
+                    for (int k = 0; k < 4; ++k) {
+                        if (w[k] <= 1e-4f || id[k] >= nJ) continue;
+                        const float *s = bone[id[k]].s;
+                        for (int a = 0; a < 3; ++a) {
+                            still[a] += w[k] * (s[a * 4] * x[0] + s[a * 4 + 1] * x[1] + s[a * 4 + 2] * x[2] + s[a * 4 + 3]);
+                            mid[a] += w[k] * (s[a * 4] * c[0] + s[a * 4 + 1] * c[1] + s[a * 4 + 2] * c[2] + s[a * 4 + 3]);
+                        }
+                    }
+                }
+                float q[4] = {0.0f, 0.0f, 0.0f, 0.0f}, at[3] = {0.0f, 0.0f, 0.0f};
+                for (int k = 0; k < 4; ++k) {
+                    if (w[k] <= 1e-4f || id[k] >= nJ) continue;
+                    const Bone &b = bone[id[k]];
+                    float bq[4] = {b.q[0], b.q[1], b.q[2], b.q[3]}, bt[3];
+                    for (int a = 0; a < 3; ++a) {
+                        bt[a] = b.r[a * 3] * mid[0] + b.r[a * 3 + 1] * mid[1] + b.r[a * 3 + 2] * mid[2] + b.t[a];
+                    }
+                    if (b.limb >= 0) { // torce conforme a altura do vértice no membro
+                        const LimbNow &m = limbs[b.limb];
+                        const float h = qBound(0.0f, QVector3D::dotProduct(bindPos[i] - m.from, m.along), 1.0f);
+                        const float half = m.top + (m.bottom - m.top) * h;
+                        const QQuaternion tw(std::cos(half), m.axis * std::sin(half));
+                        const QQuaternion all = tw * QQuaternion(bq[0], bq[1], bq[2], bq[3]);
+                        const QVector3D p = m.at + tw.rotatedVector(QVector3D(bt[0], bt[1], bt[2]) - m.at);
+                        bq[0] = all.scalar(); bq[1] = all.x(); bq[2] = all.y(); bq[3] = all.z();
+                        bt[0] = p.x(); bt[1] = p.y(); bt[2] = p.z();
+                    }
+                    for (int a = 0; a < 4; ++a) q[a] += w[k] * bq[a];
+                    for (int a = 0; a < 3; ++a) at[a] += w[k] * bt[a];
+                }
+                const float len = std::sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
+                const float inv = len > 1e-6f ? 1.0f / len : 0.0f;
+                const float s = q[0] * inv, u[3] = {q[1] * inv, q[2] * inv, q[3] * inv};
+                const auto turn = [&](const float v[3], float o[3]) {
+                    const float h[3] = {2.0f * (u[1] * v[2] - u[2] * v[1]), 2.0f * (u[2] * v[0] - u[0] * v[2]), 2.0f * (u[0] * v[1] - u[1] * v[0])};
+                    o[0] = v[0] + s * h[0] + u[1] * h[2] - u[2] * h[1];
+                    o[1] = v[1] + s * h[1] + u[2] * h[0] - u[0] * h[2];
+                    o[2] = v[2] + s * h[2] + u[0] * h[1] - u[1] * h[0];
+                };
+                const float arm[3] = {still[0] - mid[0], still[1] - mid[1], still[2] - mid[2]};
+                const float nn[3] = {n.x(), n.y(), n.z()};
+                float v[3], vn[3];
+                turn(arm, v);
+                turn(nn, vn);
+                const float nl = std::sqrt(vn[0] * vn[0] + vn[1] * vn[1] + vn[2] * vn[2]);
+                const float ni = nl > 1e-5f ? 1.0f / nl : 1.0f;
+                VertexGpu &g = out[i];
+                g.px = at[0] + v[0]; g.py = at[1] + v[1]; g.pz = at[2] + v[2];
+                g.nx = vn[0] * ni; g.ny = vn[1] * ni; g.nz = vn[2] * ni;
+            }
+        });
+    }
+
     void mapRigBones()
     {
         rig = RigBoneMap();
@@ -1711,6 +2004,7 @@ private:
         fleshMats.clear();
         fleshNormMats.clear();
         shapedBind.clear();
+        shapedNorm.clear();
         physKey[0] = physKey[1] = physKey[2] = physKey[3] = -1.0f;
         if (!skinned || !hasLimbBones()) return;
 
@@ -1916,17 +2210,20 @@ private:
         // Bind com o físico (sem pose): as guias de anatomia medem o corpo novo aqui
         const int nV = bindPos.size();
         shapedBind.resize(nV);
+        shapedNorm.resize(nV);
         for (int i = 0; i < nV; ++i) {
             const QVector3D &bp = bindPos[i];
-            QVector3D r;
+            QVector3D r, rn;
             for (int k = 0; k < 4; ++k) {
                 const float w = jointWeight[i * 4 + k];
                 if (w <= 1e-4f) continue;
                 const int j = jointIdx[i * 4 + k];
                 if (j < 0 || j >= nJ) continue;
                 r += w * fleshMats[j].map(bp);
+                rn += w * fleshNormMats[j].mapVector(bindNorm[i]); // transposta inversa da escala
             }
             shapedBind[i] = r;
+            shapedNorm[i] = rn.normalized();
         }
         shapeChanged = true;
     }
@@ -3226,9 +3523,11 @@ protected:
             "  if (vBehind > 0.0) discard;\n"
             "  vec3 N = normalize(vNorm);\n"
             "  vec3 V = normalize(vView);\n"
+            "  // Dentro de uma dobra apertada aparece o avesso da pele: fica na sombra, como um vinco\n"
+            "  float inside = smoothstep(0.1, 0.4, -dot(N, V));\n"
             "  if (dot(N, V) < 0.0) N = -N;\n"
             "  vec3 L = normalize(uLight);\n"
-            "  float ndl = max(dot(N, L), 0.0);\n"
+            "  float ndl = max(dot(N, L), 0.0) * (1.0 - inside);\n"
             "  float ndv = clamp(dot(N, V), 0.0, 1.0);\n"
             "  float rim = uRim * pow(1.0 - ndv, 2.8) * max(0.25, -dot(N, L) * 0.5 + 0.5);\n"
             "  // Boneco articulado: sulco largo e linha fina onde a distância ao corte passa por zero\n"
@@ -3261,7 +3560,7 @@ protected:
             "  float diff = ndl * 0.76;\n"
             "  float val = clamp(hemi + diff + rim * 0.42, 0.0, 1.0);\n"
             "  vec3 col = vec3(val * 0.94, val * 0.92, val * 0.89);\n"
-            "  col *= 1.0 - 0.55 * groove;\n"
+            "  col *= (1.0 - 0.55 * groove) * (1.0 - 0.5 * inside);\n"
             "  col = mix(col, vec3(0.10, 0.09, 0.08), seam * 0.85);\n"
             "  gl_FragColor = vec4(col, 1.0);\n"
             "}\n";

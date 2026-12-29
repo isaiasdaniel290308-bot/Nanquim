@@ -14,7 +14,8 @@
 // - o boneco articulado tem cortes nas juntas;
 // - cada uma das 30 juntas dos dedos mexe só no próprio dedo e fecha para dentro da palma, as
 //   poses guardadas antes dos dedos (21 juntas) continuam abrindo, e espelhar troca as mãos;
-// - o giro do antebraço vira a mão junto, sem espremer o braço.
+// - o giro do antebraço vira a mão junto, sem espremer o braço;
+// - girar e dobrar forte, até sem os limites, não murcha nem rasga o corpo (o volume fica).
 //
 // Uso: estudio3d <pasta com os .glb> [pasta de saída]. Com a pasta de saída, grava a malha
 // posada de cada tipo de corpo (para conferir a imagem fora do app). Sai com 1 se algo falhar.
@@ -310,6 +311,40 @@ int main(int argc, char **argv)
         const float turned = qRadiansToDegrees(std::acos(qBound(-1.0f, QVector3D::dotProduct(before, palmNow(tw)), 1.0f)));
         std::printf("   antebraço +70°: a palma virou %.0f°\n", turned);
         check(turned > 50.0f && turned < 90.0f, "girar o antebraço vira a mão", file);
+    }
+
+    // ---- A carne não some: volume da malha nas poses que mais quebravam
+    for (const char *file : bodies) {
+        GltfModel m;
+        if (!m.loadFromGlb(QDir(dir).filePath(QString::fromLatin1(file)), QStringLiteral("teste"))) continue;
+        QVector<int> tri;
+        if (m.useU16Indices) for (uint16_t i : m.indices16) tri.push_back(i);
+        else for (uint32_t i : m.indices32) tri.push_back(int(i));
+        const auto volume = [&](const PoseParams &p) {
+            m.applyPose(p);
+            const auto at = [&](int i) { const VertexGpu &v = m.gpuVerts[tri[i]]; return QVector3D(v.px, v.py, v.pz); };
+            double sum = 0.0;
+            for (int i = 0; i + 2 < tri.size(); i += 3) sum += QVector3D::dotProduct(at(i), QVector3D::crossProduct(at(i + 1), at(i + 2)));
+            return sum;
+        };
+        const double whole = volume(PoseParams());
+        struct Case { const char *name; int joint; QVector3D deg; double most; };
+        const Case cases[] = {
+            {"ombro +170", JShoulderL, {170, 0, 0}, 1.2}, {"giro do ombro 150", JShoulderL, {0, 0, 150}, 0.4},
+            {"giro do ombro -170", JShoulderR, {0, 0, -170}, 0.4}, {"cotovelo 145", JElbowL, {145, 0, 0}, 0.4},
+            {"giro do antebraço 170", JElbowR, {0, 0, 170}, 0.4}, {"giro da coxa 120", JThighL, {0, 0, 120}, 0.4},
+            {"joelho 145", JKneeR, {145, 0, 0}, 0.9}, {"giro da cintura 70", JWaist, {0, 0, 70}, 1.2},
+        };
+        std::printf("== %s, volume:", file);
+        for (const Case &c : cases) {
+            PoseParams p;
+            p.limitFingers = false;
+            p.joint[c.joint] = c.deg;
+            const double change = (volume(p) / whole - 1.0) * 100.0;
+            std::printf(" %s %+.1f%%;", c.name, change);
+            check(std::abs(change) < c.most, c.name, file);
+        }
+        std::printf("\n");
     }
 
     GltfModel bust;
