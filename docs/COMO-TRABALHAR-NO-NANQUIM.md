@@ -6,7 +6,7 @@ Guia para qualquer pessoa ou IA que for mexer no código do Nanquim nesta arquit
 
 - **`KRITA_REF`**: commit estável do Krita no servidor oficial (`https://invent.kde.org/graphics/krita.git`). Hoje: `1706bc8e0469b330017001fe9ddf89ddbfe15950` (Krita 5.3.5 final).
 - **`nanquim-src/`**: arquivos 100% próprios do Nanquim (espelhando o caminho dentro do Krita).
-  - C++: `libs/ui/NanquimTabletUi.cpp`, `NanquimTabletUi.h`, `NanquimSutImport.cpp`, `NanquimSutImport.h`, `NanquimWheel.h`, `libs/global/NanquimStepTimer.h`, além dos cabeçalhos das peças grandes (`NanquimScene3d.h`, `NanquimModel3d.h`, `NanquimTheme.h`, `NanquimSubView.h`, `NanquimSlider.h`, `NanquimActionRuler.h`, `NanquimWindowFit.h`, `NanquimPageLight.h`, `NanquimFileThumb.h`, `NanquimTextPanel.h`, `NanquimVideoInfo.h`).
+  - C++: `libs/ui/NanquimTabletUi.cpp`, `NanquimTabletUi.h`, `NanquimSutImport.cpp`, `NanquimSutImport.h`, `NanquimWheel.h`, `libs/global/NanquimStepTimer.h`, além dos cabeçalhos das peças grandes (`NanquimScene3d.h`, `NanquimModel3d.h`, `NanquimTheme.h`, `NanquimSubView.h`, `NanquimSlider.h`, `NanquimActionRuler.h`, `NanquimWindowFit.h`, `NanquimPageLight.h`, `NanquimFileThumb.h`, `NanquimTextPanel.h`, `NanquimVideoInfo.h`, `NanquimTimelapseFile.h`).
   - **Cenário 3D em dez cabeçalhos** (`libs/ui/`):
     - `NanquimScene3dGeometry.h`: vetores, objeto, câmera, faces, peças e materiais.
     - `NanquimSceneParts.h`: `PartBuilder`, a caixa de ferramentas para montar objetos (caixa, torno, tubo, folhagem, figura chapada, acabamento).
@@ -91,6 +91,17 @@ Guia para qualquer pessoa ou IA que for mexer no código do Nanquim nesta arquit
 - `NanquimTileArena` devolve a memória ao sistema bloco a bloco. `SimpleCache` segura 1/64 da RAM para as pinceladas não irem ao sistema toda hora.
 - `memoryPoolLimitPercent` fica em 0. Em 10 custava 441 MiB no teste e não acelerava o traço.
 - Mudou algo aqui: compile o Krita e rode `testes/krita/estresse-blocos.cpp`. Um erro nesta parte estraga desenho.
+
+### Mexer no time-lapse (`NanquimTimelapseFile.h`, `NanquimTimelapse.inc.h`, `NanquimTimelapseSheet.inc.h`)
+
+- A gravação é um arquivo `.nqtl` por desenho. Cada passo guarda só os quadradinhos de 16 px que mudaram, num JPEG pequeno (2 a 3 KB por traço); de tempos em tempos entra um quadro inteiro, para pular direto para um ponto. Mudar o formato pede um número novo em `fileHeader()` e a leitura do antigo.
+- Numa página de 6071 x 8598, um traço custa de 1 a 5 ms fora da interface. A página inteira só é lida no primeiro passo de cada sessão (uns 170 ms, também fora da interface).
+- Quem lê a projeção é o `NanquimTimelapseCopyJob`, pelo agendador da imagem. Ler de outra thread fecha o app.
+- `sigImageUpdated` marca o que mudou na tela, mas só `sigImageModified` faz gravar: sem isso, tocar uma animação entraria no vídeo.
+- **De quem é a gravação:** o `.kra` leva o número dela na anotação `nanquim-timelapse`. `resolve()` cuida de arquivo renomeado, copiado, "Salvar como" e de outro aparelho. No desenho aberto a anotação guarda só o número; `NanquimTimelapseNote::clone()` põe a gravação inteira na cópia que o Krita faz para salvar, sem patch.
+- Passando de 40 MB, `condense()` tira os passos desfeitos e depois um sim, um não. Ele não troca o arquivo com alguém lendo (`readers()`), porque o Windows não deixa.
+- O quadro do vídeo é montado em `compose()`, igual na prévia e no arquivo salvo. No PC ele vai para o `ffmpeg` do pacote (no Windows, `libopenh264`); no Android, para o `NanquimTimelapse.java`.
+- Teste: `testes/timelapse.cpp`.
 
 ### Mexer na câmera do Estúdio 3D (`NanquimModel3d.h`)
 

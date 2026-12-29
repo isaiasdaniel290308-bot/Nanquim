@@ -551,6 +551,7 @@ void buildTopBar(KisMainWindow *mw)
                 });
             }
             moreMenu->addAction(designIcon(Svg::EXPORT, 18), i18n("Exportar"), mw, [mw]() { showExport(mw); });
+            moreMenu->addAction(designIcon(Svg::TIMELAPSE, 18), i18n("Time-lapse"), mw, [mw]() { showTimelapse(mw); });
             static const char *SVG_FOCUS = "<path d='M4 9V5h4M20 9V5h-4M4 15v4h4M20 15v4h-4'/>";
             moreMenu->addAction(designIcon(SVG_FOCUS, 18), i18n("Só a página (como quatro dedos)"), mw, [mw]() {
                 if (QAction *a = act(mw, "view_show_canvas_only")) a->trigger();

@@ -23,8 +23,8 @@ import java.io.OutputStream;
 
 /**
  * Nanquim: leva o arquivo exportado para a pasta pública do tablet.
- * Imagens vão para Imagens › Nanquim (aparecem na Galeria); PDF, PSD e .kra
- * vão para Downloads › Nanquim.
+ * Imagens vão para Imagens › Nanquim e vídeos para Vídeos › Nanquim (aparecem na Galeria);
+ * PDF, PSD e .kra vão para Downloads › Nanquim.
  */
 public final class NanquimMedia {
     private static final String TAG = "nanquim.Media";
@@ -36,14 +36,17 @@ public final class NanquimMedia {
         try {
             File src = new File(path);
             boolean image = mime != null && mime.startsWith("image/") && !mime.contains("photoshop");
+            boolean video = mime != null && mime.startsWith("video/");
+            String folder = image ? Environment.DIRECTORY_PICTURES
+                          : video ? Environment.DIRECTORY_MOVIES : Environment.DIRECTORY_DOWNLOADS;
             if (Build.VERSION.SDK_INT >= 29) {
                 ContentValues values = new ContentValues();
                 values.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
                 values.put(MediaStore.MediaColumns.MIME_TYPE, mime);
-                values.put(MediaStore.MediaColumns.RELATIVE_PATH,
-                        (image ? Environment.DIRECTORY_PICTURES : Environment.DIRECTORY_DOWNLOADS) + "/Nanquim");
+                values.put(MediaStore.MediaColumns.RELATIVE_PATH, folder + "/Nanquim");
                 values.put(MediaStore.MediaColumns.IS_PENDING, 1);
                 Uri collection = image ? MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                               : video ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI
                                        : MediaStore.Downloads.EXTERNAL_CONTENT_URI;
                 Uri uri = a.getContentResolver().insert(collection, values);
                 if (uri == null) {
@@ -56,9 +59,9 @@ public final class NanquimMedia {
                 values.clear();
                 values.put(MediaStore.MediaColumns.IS_PENDING, 0);
                 a.getContentResolver().update(uri, values, null, null);
-                return uri.toString() + "\n" + (image ? "Imagens › Nanquim" : "Downloads › Nanquim");
+                return uri.toString() + "\n" + (image ? "Imagens › Nanquim" : video ? "Vídeos › Nanquim" : "Downloads › Nanquim");
             }
-            File dir = new File(a.getExternalFilesDir(image ? Environment.DIRECTORY_PICTURES : Environment.DIRECTORY_DOWNLOADS), "Nanquim");
+            File dir = new File(a.getExternalFilesDir(folder), "Nanquim");
             dir.mkdirs();
             File out = new File(dir, name);
             try (InputStream in = new FileInputStream(src); OutputStream os = new FileOutputStream(out)) {

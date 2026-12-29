@@ -202,7 +202,7 @@ void showWelcome(KisMainWindow *mw, bool startAtGuide)
         i18n("Insira uma imagem como camada pelo botão com \"+\". Arquivos .kpp e .bundle abrem direto "
              "no Nanquim pelo \"Abrir com\" do tablet.")));
     l2->addWidget(guideRow(p2, Svg::TIMELAPSE, i18n("Time-lapse"),
-        i18n("O Nanquim grava o processo sozinho, sem as pausas. Exporte o vídeo pelo botão de play.")));
+        i18n("O Nanquim grava o processo sozinho, sem as pausas. Assista e salve o vídeo em Time-lapse, no menu.")));
     QHBoxLayout *b2 = new QHBoxLayout();
     QPushButton *backBtn = new QPushButton(i18n("Voltar"), p2);
     backBtn->setObjectName(QStringLiteral("nanquimSecondary"));

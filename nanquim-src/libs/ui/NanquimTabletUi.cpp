@@ -18,6 +18,7 @@
 #include "NanquimTextPanel.h"
 #include "NanquimBalloon.h"
 #include "NanquimFrameTool.h"
+#include "NanquimTimelapseFile.h"
 
 #include <QAction>
 #include <QApplication>
@@ -66,6 +67,7 @@
 #include <algorithm>
 #include <memory>
 #ifdef Q_OS_ANDROID
+#include <QAndroidJniEnvironment>
 #include <QAndroidJniObject>
 #include <QtAndroid>
 #endif
@@ -81,9 +83,12 @@
 #include <kis_painter.h>
 #include <kis_selection.h>
 #include <kis_spontaneous_job.h>
+#include <kis_annotation.h>
+#include "animation/KisFFMpegWrapper.h"
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QProcess>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
@@ -301,6 +306,7 @@ namespace
 #include "NanquimBrushSettings.inc.h"
 
 #include "NanquimNewPageExport.inc.h"
+#include "NanquimTimelapseSheet.inc.h"
 
 #include "NanquimSettings.inc.h"
 

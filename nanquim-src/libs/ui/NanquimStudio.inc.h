@@ -749,6 +749,7 @@ void buildStudio(KisMainWindow *mw)
                 menu->addAction(designIcon(Svg::REFERENCE, 18), i18n("Imagem de referência"), w, [ref]() { ref->trigger(); });
             }
             menu->addAction(designIcon(Svg::EXPORT, 18), i18n("Exportar"), w, [w]() { showExport(w); });
+            menu->addAction(designIcon(Svg::TIMELAPSE, 18), i18n("Time-lapse"), w, [w]() { showTimelapse(w); });
             if (QAction *full = act(w, "view_show_canvas_only")) {
                 menu->addAction(i18n("Só a página (quatro dedos)"), w, [full]() { full->trigger(); });
             }

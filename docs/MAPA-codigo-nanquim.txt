@@ -365,12 +365,61 @@
 588:class ThumbDockWatcher : public QObject
 609:void buildThumbDock(KisMainWindow *mw)
 ## libs/ui/NanquimTimelapse.inc.h
-16:class NanquimTimelapseCopyJob : public KisSpontaneousJob
-36:class NanquimTimelapseRecorder : public QObject
-278:void exportTimelapse(KisMainWindow *mw, NanquimTimelapseRecorder *recorder, int seconds)
-301:void fillTimelapseMenu(KisMainWindow *mw, QMenu *menu)
-338:static void waitForLayerThenTransform(KisMainWindow *mw, QPointer<KisView> guard, int before, int tries)
-353:void insertImageAsLayer(KisMainWindow *mw)
+18:class NanquimTimelapseCopyJob : public KisSpontaneousJob
+42:QString dir()
+46:QString fileOf(const QString &id) { return dir() + id + QStringLiteral(".nqtl"); }
+47:QString newId() { return QUuid::createUuid().toString(QUuid::Id128); }
+48:QString hashOf(const QString &path)
+57:QString idOfPath(const QString &path) { return index().value(QStringLiteral("arquivo/") + hashOf(path)).toString(); }
+58:QString pathOfId(const QString &id) { return index().value(QStringLiteral("gravacao/") + id).toString(); }
+59:QString parentOfId(const QString &id) { return index().value(QStringLiteral("origem/") + id).toString(); }
+60:void remember(const QString &id, const QString &path)
+73:QByteArray payload(const QString &id)
+85:void adopt(const QString &id, const QByteArray &recording)
+106:void removeOrphans()
+128:class NanquimTimelapseNote : public KisAnnotation
+166:class NanquimTimelapseRecorder : public QObject
+553:void showTimelapse(KisMainWindow *mw);   // NanquimTimelapseSheet.inc.h
+559:struct TimelapseVideo
+569:class TimelapseEncoder
+581:class TimelapseDeviceEncoder : public TimelapseEncoder
+609:class TimelapseFfmpegEncoder : public TimelapseEncoder
+664:void renderTimelapse(std::shared_ptr<TimelapseVideo> job)
+727:static void waitForLayerThenTransform(KisMainWindow *mw, QPointer<KisView> guard, int before, int tries)
+742:void insertImageAsLayer(KisMainWindow *mw)
+## libs/ui/NanquimTimelapseFile.h
+47:inline QByteArray fileHeader() { return QByteArray("NQTL1\n\0\0", 8); }
+49:struct Frame
+63:inline QMutex &fileMutex() { static QMutex m; return m; }
+64:inline std::atomic<int> &readers() { static std::atomic<int> n{0}; return n; }
+66:inline QSize recordedSize(const QSize &page)
+72:inline int blocksAcross(int px) { return (px + BLOCK - 1) / BLOCK; }
+75:inline void markBlocks(QByteArray &grid, const QSize &page, const QSize &reduced, const QRect &changed)
+91:inline QVector<Frame> scan(QIODevice &io, qint64 *validEnd = nullptr)
+120:inline QByteArray toJpeg(const QImage &image, int quality)
+131:inline QRect blockRect(int index, const QSize &reduced)
+137:inline void copyBlock(const QImage &from, const QPoint &src, QImage &to, const QPoint &dst, const QSize &size)
+147:class Writer
+326:class Reader
+409:inline QVector<int> keptFrames(const QVector<Frame> &frames, bool skipUndone)
+428:struct Options
+436:inline QVector<int> plan(const QVector<Frame> &frames, const Options &o)
+470:inline int workSeconds(const QVector<Frame> &frames)
+481:inline bool condense(const QString &path, const std::atomic<bool> &stop)
+519:inline bool convertOld(const QStringList &jpegs, const QString &path, const std::atomic<bool> &stop)
+545:enum Shape { Original, Tall, Square, Portrait, Wide, Classic };   // como o desenho, 9:16, 1:1, 4:5, 16:9, 4:3
+547:struct Look
+555:inline QSize videoSize(const QSize &canvas, const Look &look)
+568:inline QRect canvasRect(const QSize &canvas, const QSize &video, const Look &look)
+579:inline QImage compose(const QImage &canvas, const QSize &video, const Look &look, const QSize &target)
+617:inline void toYuv(const QImage &image, uchar *yuv)
+639:inline int bitrate(const QSize &video) { return qBound(4000000, video.width() * video.height() * 5, 16000000); }
+## libs/ui/NanquimTimelapseSheet.inc.h
+10:QString timelapseClock(int frames)
+18:class TimelapseStage : public QWidget
+156:QImage timelapseMark(int kind, const QString &signature)
+175:QString timelapseWork(int seconds)
+181:void showTimelapse(KisMainWindow *mw)
 ## libs/ui/NanquimTools.inc.h
 27:QString navStyle()
 37:QString expandTabStyle()

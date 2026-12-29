@@ -530,17 +530,8 @@ void showExport(KisMainWindow *mw)
     QVBoxLayout *vl = new QVBoxLayout(videoPage);
     vl->setContentsMargins(0, 0, 0, 0);
     vl->setSpacing(10);
-    NanquimTimelapseRecorder *recorder = s_recorder.data();
-    const int frames = recorder ? recorder->frameCount() : 0;
-    vl->addWidget(nqLabel(frames > 0 ? i18n("%1 quadros gravados neste desenho, sem as pausas.", frames)
-                                     : i18n("Nada gravado ainda neste desenho."), "nqBody", videoPage, true));
-    vl->addWidget(nqLabel(i18n("Duração"), "nqSmall", videoPage));
-    QButtonGroup *duration = new QButtonGroup(videoPage);
-    vl->addLayout(chipRow(videoPage, duration, {i18n("30 segundos"), i18n("1 minuto"), i18n("Completo")}, 0));
-    QCheckBox *autoRecord = new QCheckBox(i18n("Gravar sozinho enquanto desenho"), videoPage);
-    autoRecord->setChecked(NanquimTimelapseRecorder::enabled());
-    QObject::connect(autoRecord, &QCheckBox::toggled, d, [](bool on) { NanquimTimelapseRecorder::setEnabled(on); });
-    vl->addWidget(autoRecord);
+    vl->addWidget(nqLabel(i18n("O processo deste desenho em vídeo, sem as pausas. Na próxima tela ele já toca, e você escolhe "
+                               "a duração, o formato e a marca antes de salvar."), "nqBody", videoPage, true));
     vl->addStretch(1);
     pages->addWidget(videoPage);
     root->addWidget(pages);
@@ -557,7 +548,7 @@ void showExport(KisMainWindow *mw)
     actions->addWidget(go);
     root->addLayout(actions);
 
-    auto refresh = [what, pages, format, size, hideDraft, blackWhite, where, share, go, frames]() {
+    auto refresh = [what, pages, format, size, hideDraft, blackWhite, where, share, go]() {
         const int w = what->checkedId();
         pages->setCurrentIndex(w == 2 ? 1 : 0);
         const int f = format->checkedId();
@@ -572,8 +563,7 @@ void showExport(KisMainWindow *mw)
         blackWhite->setEnabled(!layered);
         where->setVisible(w != 2);
         share->setVisible(w == 0);
-        go->setText(w == 2 ? i18n("Exportar vídeo") : chapterMode ? i18n("Exportar capítulo") : i18n("Exportar"));
-        go->setEnabled(w != 2 || frames > 0);
+        go->setText(w == 2 ? i18n("Abrir o time-lapse") : chapterMode ? i18n("Exportar capítulo") : i18n("Exportar"));
     };
     QObject::connect(what, &QButtonGroup::idClicked, d, [refresh](int) { refresh(); });
     QObject::connect(format, &QButtonGroup::idClicked, d, [refresh](int) { refresh(); });
@@ -582,9 +572,8 @@ void showExport(KisMainWindow *mw)
     auto run = [=](bool thenShare) {
         const int w = what->checkedId();
         if (w == 2) {
-            const int id = duration->checkedId();
             d->accept();
-            if (s_recorder) exportTimelapse(mw, s_recorder.data(), id == 0 ? 30 : id == 1 ? 60 : 0);
+            showTimelapse(mw);
             return;
         }
         const int f = format->checkedId();

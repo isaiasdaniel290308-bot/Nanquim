@@ -75,8 +75,9 @@ void fillNanquimMenu(KisMainWindow *mw, QMenu *menu)
     QAction *brushSettings = menu->addAction(i18n("Ajustes do pincel…"));
     brushSettings->setEnabled(mw->activeView() != nullptr);
     QObject::connect(brushSettings, &QAction::triggered, mw, [mw]() { showBrushSettings(mw); });
-    QMenu *timelapse = menu->addMenu(i18n("Time-lapse"));
-    fillTimelapseMenu(mw, timelapse);
+    QAction *timelapse = menu->addAction(i18n("Time-lapse…"));
+    timelapse->setEnabled(mw->activeView() != nullptr);
+    QObject::connect(timelapse, &QAction::triggered, mw, [mw]() { showTimelapse(mw); });
     menu->addSeparator();
     QAction *guide = menu->addAction(i18n("Boas-vindas e guia rápido"));
     QObject::connect(guide, &QAction::triggered, mw, [mw]() { showWelcome(mw, false); });
@@ -319,7 +320,7 @@ const char *SHEET_STYLE =
     "QSlider { min-height: 40px; }"
     "QSlider::groove:horizontal { height: 6px; border-radius: 3px; background: #4a4842; }"
     "QSlider::sub-page:horizontal { height: 6px; border-radius: 3px; background: #6fbfad; }"
-    "QSlider::handle:horizontal { width: 24px; height: 24px; margin: -9px 0; border-radius: 13px; background: #f4f1e8; border: 2px solid #2f7568; }"
+    "QSlider::handle:horizontal { width: 24px; height: 24px; margin: -9px 0; border-radius: 12px; background: #f4f1e8; border: 2px solid #2f7568; }"
     "QScrollArea, QScrollArea > QWidget > QWidget { background: transparent; border: none; }"
     "QFrame#nqPanel { background: #2e2d29; border: 1px solid #4a4842; border-radius: 14px; }"
     "QFrame#nqDivider { background: #4a4842; max-height: 1px; min-height: 1px; border: none; }"
