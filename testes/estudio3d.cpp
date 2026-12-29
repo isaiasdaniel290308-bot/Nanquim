@@ -11,7 +11,10 @@
 // - os pés ficam no chão nas poses em pé (o IK das pernas não deixa a figura flutuar);
 // - os 8 tipos de corpo (físico) deixam a malha inteira, com os pés no chão, e mudam o que
 //   devem mudar (braço mais grosso com mais musculatura, cintura mais larga no Pesado...);
-// - o boneco articulado tem cortes nas juntas.
+// - o boneco articulado tem cortes nas juntas;
+// - cada uma das 30 juntas dos dedos mexe só no próprio dedo e fecha para dentro da palma, as
+//   poses guardadas antes dos dedos (21 juntas) continuam abrindo, e espelhar troca as mãos;
+// - o giro do antebraço vira a mão junto, sem espremer o braço.
 //
 // Uso: estudio3d <pasta com os .glb> [pasta de saída]. Com a pasta de saída, grava a malha
 // posada de cada tipo de corpo (para conferir a imagem fora do app). Sai com 1 se algo falhar.
@@ -223,6 +226,90 @@ int main(int argc, char **argv)
                 }
             }
         }
+    }
+
+    // ---- Dedo a dedo
+    for (const char *file : bodies) {
+        GltfModel m;
+        if (!m.loadFromGlb(QDir(dir).filePath(QString::fromLatin1(file)), QStringLiteral("teste"))) continue;
+        auto shape = [&](const PoseParams &p) {
+            m.applyPose(p);
+            QVector<QVector3D> out;
+            out.reserve(m.gpuVerts.size());
+            for (const VertexGpu &v : m.gpuVerts) out.push_back(QVector3D(v.px, v.py, v.pz));
+            return out;
+        };
+        PoseParams rest;
+        rest.handL = rest.handR = handPreset(HandOpen);
+        const QVector<QVector3D> base = shape(rest);
+        QVector3D along[2], across[2], inward[2];
+        check(m.palmFrame(true, true, along[0], across[0], inward[0]) && m.palmFrame(false, true, along[1], across[1], inward[1]),
+              "achar a palma das duas mãos", file);
+        int stray = 0, still = 0, wrongWay = 0;
+        for (int j = JFingerL; j < JCount; ++j) {
+            const bool L = jointOnLeft(j);
+            const int f = fingerOfJoint(j), k = phalanxOfJoint(j);
+            const int (&fg)[5][3] = L ? m.rig.fingersL : m.rig.fingersR;
+            PoseParams p = rest;
+            p.joint[j] = QVector3D(35.0f, 0.0f, 0.0f);
+            const QVector<QVector3D> now = shape(p);
+            int moved = 0;
+            float inwardSum = 0.0f;
+            for (int i = 0; i < now.size(); ++i) {
+                const QVector3D dv = now[i] - base[i];
+                if (dv.length() < 0.0015f) continue;
+                float own = 0.0f;
+                for (int c = 0; c < 4; ++c) {
+                    const int n = m.skinJointNodes[m.jointIdx[i * 4 + c]];
+                    if (n == fg[f][0] || n == fg[f][1] || n == fg[f][2]) own += m.jointWeight[i * 4 + c];
+                }
+                if (own < 0.02f) ++stray;
+                ++moved;
+                inwardSum += QVector3D::dotProduct(dv, inward[L ? 0 : 1]) - (f == 0 ? QVector3D::dotProduct(dv, across[L ? 0 : 1]) : 0.0f);
+            }
+            if (moved < (k == 2 ? 5 : 15)) ++still;
+            if (inwardSum <= 0.0f) ++wrongWay;
+        }
+        std::printf("== %s, dedos: %d vértices de fora mexeram, %d juntas paradas, %d para o lado errado\n", file, stray, still, wrongWay);
+        check(stray == 0, "cada junta mexe só no próprio dedo", file);
+        check(still == 0, "todas as 30 juntas mexem a malha", file);
+        check(wrongWay == 0, "dobrar fecha o dedo para dentro da palma", file);
+
+        // limite anatômico: a dobra soma a pose da mão e o ajuste do dedo
+        PoseParams fist;
+        fist.handL = handPreset(HandFist);
+        const QVector3D over = clampJoint(fist, fingerJoint(true, 1, 1), QVector3D(90.0f, 0.0f, 0.0f), true);
+        const QVector3D open = clampJoint(rest, fingerJoint(true, 1, 1), QVector3D(90.0f, 0.0f, 0.0f), true);
+        check(over.x() < open.x() - 30.0f, "com o punho fechado sobra menos dobra", file);
+        check(clampJoint(fist, fingerJoint(true, 1, 1), QVector3D(90.0f, 0.0f, 0.0f), false).x() > 80.0f, "sem limites o dedo gira livre", file);
+
+        // guardar, abrir, abrir uma pose antiga e espelhar
+        PoseParams p = rest, q;
+        p.joint[fingerJoint(true, 3, 1)] = QVector3D(40.0f, 0.0f, 0.0f);
+        p.joint[fingerJoint(false, 0, 0)] = QVector3D(-12.0f, 8.0f, 5.0f);
+        QJsonObject o = poseToJson(p);
+        poseFromJson(o, q);
+        bool same = true;
+        for (int j = 0; j < JCount; ++j) same = same && (p.joint[j] - q.joint[j]).length() < 0.01f;
+        check(same, "a pose guardada volta com os dedos", file);
+        QJsonArray old = o.value(QStringLiteral("articulacoes")).toArray();
+        while (old.size() > 21) old.removeLast();
+        o[QStringLiteral("articulacoes")] = old;
+        poseFromJson(o, q);
+        check(q.joint[fingerJoint(true, 3, 1)].isNull(), "pose antiga, de 21 juntas, abre com os dedos da mão pronta", file);
+        PoseParams mir = p;
+        mir.mirrorPose();
+        check(std::abs(mir.joint[fingerJoint(false, 3, 1)].x() - 40.0f) < 0.01f && mir.joint[fingerJoint(true, 3, 1)].isNull(),
+              "espelhar passa o dedo para a outra mão", file);
+
+        // girar o antebraço: a palma acompanha e o meio do braço não afina
+        PoseParams tw;
+        const auto palmNow = [&](const PoseParams &pp) { m.applyPose(pp); QVector3D a, c, i; m.palmFrame(true, true, a, c, i); return i; };
+        const QVector3D before = palmNow(tw);
+        tw.joint[JElbowL] = QVector3D(0.0f, 0.0f, 70.0f);
+        const float turned = qRadiansToDegrees(std::acos(qBound(-1.0f, QVector3D::dotProduct(before, palmNow(tw)), 1.0f)));
+        std::printf("   antebraço +70°: a palma virou %.0f°\n", turned);
+        check(turned > 50.0f && turned < 90.0f, "girar o antebraço vira a mão", file);
     }
 
     GltfModel bust;

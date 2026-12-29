@@ -74,6 +74,12 @@ inline QColor accentMix(const QColor &to, double t)
                             a.blueF() + (to.blueF() - a.blueF()) * t);
 }
 inline QColor accentLight() { return accentMix(QColor(255, 255, 255), 0.35); }
+// Lado esquerdo do boneco: a cor de destaque, ou ciano quando ela é branca (o centro já é branco)
+inline QColor leftSideColor()
+{
+    const QColor c = accentLight();
+    return c.hsvSaturationF() < 0.15 ? QColor(0x62, 0xc6, 0xc9) : c;
+}
 inline QColor accentDark() { return accentMix(QColor(0, 0, 0), 0.18); }
 
 enum RenderStyle {
@@ -249,9 +255,28 @@ enum PoseJoint {
     JPelvis = 0, JWaist, JChest, JNeck, JHead,
     JClavL, JShoulderL, JElbowL, JWristL, JThighL, JKneeL, JAnkleL, JToesL,
     JClavR, JShoulderR, JElbowR, JWristR, JThighR, JKneeR, JAnkleR, JToesR,
-    JCount
+    // Dedos das mãos: polegar, indicador, médio, anelar e mínimo, cada um com base, meio e ponta.
+    // Ficam no fim: poses salvas antes deles continuam abrindo.
+    JFingerL,
+    JFingerR = JFingerL + 15,
+    JCount = JFingerR + 15
 };
 static const int JSideOffset = JClavR - JClavL;
+static const int JBodyCount = JFingerL;
+
+inline bool isFingerJoint(int j) { return j >= JFingerL && j < JCount; }
+inline int fingerOfJoint(int j) { return ((j - JFingerL) % 15) / 3; }   // 0 = polegar .. 4 = mínimo
+inline int phalanxOfJoint(int j) { return (j - JFingerL) % 3; }         // 0 = base, 1 = meio, 2 = ponta
+inline int fingerJoint(bool left, int finger, int phalanx) { return (left ? JFingerL : JFingerR) + finger * 3 + phalanx; }
+inline bool jointOnLeft(int j) { return isFingerJoint(j) ? j < JFingerR : (j >= JClavL && j < JClavR); }
+inline bool jointOnCenter(int j) { return j < JClavL; }
+/// A mesma junta do outro lado do corpo (no centro, ela mesma).
+inline int jointMirror(int j)
+{
+    if (j < JClavL || j >= JCount) return j;
+    if (isFingerJoint(j)) return j < JFingerR ? j + 15 : j - 15;
+    return j < JClavR ? j + JSideOffset : j - JSideOffset;
+}
 
 struct PoseJointInfo {
     const char *name;      // nome na interface
@@ -282,6 +307,37 @@ static const PoseJointInfo kPoseJoints[JCount] = {
     {"Joelho D",    {{0, 150}, {0, 0}, {-20, 20}},      {"Dobrar", "Abrir", "Girar"}},
     {"Tornozelo D", {{-45, 30}, {-30, 30}, {-20, 20}},  {"Ponta p/ cima", "Virar p/ fora", "Girar"}},
     {"Dedos do pé D", {{-40, 60}, {0, 0}, {0, 0}},      {"Dobrar", "Abrir", "Girar"}},
+    // Dedos: os limites de Dobrar valem para o ângulo final (pose da mão + ajuste), ver jointRange
+    {"Polegar E, base", {{-45, 70}, {-35, 55}, {-60, 60}}, {"Cruzar a palma", "Afastar da palma", "Girar"}},
+    {"Polegar E, meio", {{-25, 75}, {0, 0}, {0, 0}}, {"Dobrar", "Abrir", "Girar"}},
+    {"Polegar E, ponta", {{-30, 90}, {0, 0}, {0, 0}}, {"Dobrar", "Abrir", "Girar"}},
+    {"Indicador E, base", {{-35, 95}, {-28, 28}, {-25, 25}}, {"Dobrar", "Abrir", "Girar"}},
+    {"Indicador E, meio", {{-10, 115}, {0, 0}, {0, 0}}, {"Dobrar", "Abrir", "Girar"}},
+    {"Indicador E, ponta", {{-20, 90}, {0, 0}, {0, 0}}, {"Dobrar", "Abrir", "Girar"}},
+    {"Médio E, base", {{-35, 95}, {-28, 28}, {-25, 25}}, {"Dobrar", "Abrir", "Girar"}},
+    {"Médio E, meio", {{-10, 115}, {0, 0}, {0, 0}}, {"Dobrar", "Abrir", "Girar"}},
+    {"Médio E, ponta", {{-20, 90}, {0, 0}, {0, 0}}, {"Dobrar", "Abrir", "Girar"}},
+    {"Anelar E, base", {{-35, 95}, {-28, 28}, {-25, 25}}, {"Dobrar", "Abrir", "Girar"}},
+    {"Anelar E, meio", {{-10, 115}, {0, 0}, {0, 0}}, {"Dobrar", "Abrir", "Girar"}},
+    {"Anelar E, ponta", {{-20, 90}, {0, 0}, {0, 0}}, {"Dobrar", "Abrir", "Girar"}},
+    {"Mínimo E, base", {{-35, 95}, {-28, 28}, {-25, 25}}, {"Dobrar", "Abrir", "Girar"}},
+    {"Mínimo E, meio", {{-10, 115}, {0, 0}, {0, 0}}, {"Dobrar", "Abrir", "Girar"}},
+    {"Mínimo E, ponta", {{-20, 90}, {0, 0}, {0, 0}}, {"Dobrar", "Abrir", "Girar"}},
+    {"Polegar D, base", {{-45, 70}, {-35, 55}, {-60, 60}}, {"Cruzar a palma", "Afastar da palma", "Girar"}},
+    {"Polegar D, meio", {{-25, 75}, {0, 0}, {0, 0}}, {"Dobrar", "Abrir", "Girar"}},
+    {"Polegar D, ponta", {{-30, 90}, {0, 0}, {0, 0}}, {"Dobrar", "Abrir", "Girar"}},
+    {"Indicador D, base", {{-35, 95}, {-28, 28}, {-25, 25}}, {"Dobrar", "Abrir", "Girar"}},
+    {"Indicador D, meio", {{-10, 115}, {0, 0}, {0, 0}}, {"Dobrar", "Abrir", "Girar"}},
+    {"Indicador D, ponta", {{-20, 90}, {0, 0}, {0, 0}}, {"Dobrar", "Abrir", "Girar"}},
+    {"Médio D, base", {{-35, 95}, {-28, 28}, {-25, 25}}, {"Dobrar", "Abrir", "Girar"}},
+    {"Médio D, meio", {{-10, 115}, {0, 0}, {0, 0}}, {"Dobrar", "Abrir", "Girar"}},
+    {"Médio D, ponta", {{-20, 90}, {0, 0}, {0, 0}}, {"Dobrar", "Abrir", "Girar"}},
+    {"Anelar D, base", {{-35, 95}, {-28, 28}, {-25, 25}}, {"Dobrar", "Abrir", "Girar"}},
+    {"Anelar D, meio", {{-10, 115}, {0, 0}, {0, 0}}, {"Dobrar", "Abrir", "Girar"}},
+    {"Anelar D, ponta", {{-20, 90}, {0, 0}, {0, 0}}, {"Dobrar", "Abrir", "Girar"}},
+    {"Mínimo D, base", {{-35, 95}, {-28, 28}, {-25, 25}}, {"Dobrar", "Abrir", "Girar"}},
+    {"Mínimo D, meio", {{-10, 115}, {0, 0}, {0, 0}}, {"Dobrar", "Abrir", "Girar"}},
+    {"Mínimo D, ponta", {{-20, 90}, {0, 0}, {0, 0}}, {"Dobrar", "Abrir", "Girar"}},
 };
 
 // Sem limites anatômicos a articulação gira livre como num boneco, mas eixos travados continuam travados
@@ -306,6 +362,7 @@ inline int jointParent(int j)
         JChest, JClavL, JShoulderL, JElbowL, JPelvis, JThighL, JKneeL, JAnkleL
     };
     if (j < 0 || j >= JCount) return -1;
+    if (isFingerJoint(j)) return phalanxOfJoint(j) > 0 ? j - 1 : jointOnLeft(j) ? JWristL : JWristR;
     if (j < JClavR) return base[j];
     const int pb = base[j - JSideOffset];
     return (pb >= JClavL) ? pb + JSideOffset : pb;
@@ -318,6 +375,8 @@ inline int jointChild(int j)
         JShoulderL, JElbowL, JWristL, -1, JKneeL, JAnkleL, JToesL, -1
     };
     if (j < 0 || j >= JCount) return -1;
+    if (isFingerJoint(j)) return phalanxOfJoint(j) < 2 ? j + 1 : -1;
+    if (j == JWristL || j == JWristR) return fingerJoint(j == JWristL, 1, 0);
     if (j < JClavR) return base[j];
     const int cb = base[j - JSideOffset];
     return (cb >= JClavL) ? cb + JSideOffset : cb;
@@ -329,6 +388,7 @@ inline float jointRingRadius(int j)
     static const float r[JClavR] = {0.20f, 0.18f, 0.19f, 0.10f, 0.13f,
                                     0.08f, 0.13f, 0.10f, 0.075f, 0.16f, 0.12f, 0.085f, 0.065f};
     if (j < 0 || j >= JCount) return 0.1f;
+    if (isFingerJoint(j)) return phalanxOfJoint(j) == 0 ? 0.034f : phalanxOfJoint(j) == 1 ? 0.027f : 0.022f;
     return r[j < JClavR ? j : j - JSideOffset];
 }
 
@@ -349,6 +409,7 @@ struct PoseParams {
 
     // Rotação de cada articulação (graus: Dobrar, Abrir, Girar), somada por cima do resto da pose
     QVector3D joint[JCount];
+    bool limitFingers = true;    // os dedos não passam do ângulo de um dedo de verdade
 
     // 3 controles simples de proporção
     float headScale = 1.0f;      // 0.80..1.25 (~8,5 a 6,5 cabeças)
@@ -400,9 +461,53 @@ struct PoseParams {
         // Articulações: os lados trocam; Dobrar fica, Abrir já é relativo ao lado. No centro,
         // inclinar e girar invertem.
         for (int j = JClavL; j < JClavR; ++j) std::swap(joint[j], joint[j + JSideOffset]);
+        for (int j = JFingerL; j < JFingerR; ++j) std::swap(joint[j], joint[jointMirror(j)]);
         for (int j = JPelvis; j <= JHead; ++j) joint[j] = QVector3D(joint[j].x(), -joint[j].y(), -joint[j].z());
     }
 };
+
+// Quanto a pose da mão já dobra esta falange (graus). Os ângulos são os de applyHand.
+inline float fingerPresetFlex(const PoseParams &p, int j)
+{
+    static const float full[3] = {86.0f, 102.0f, 74.0f};
+    const int f = fingerOfJoint(j);
+    if (!isFingerJoint(j) || f == 0) return 0.0f;
+    const HandState &h = jointOnLeft(j) ? p.handL : p.handR;
+    return qBound(0.0f, h.fingerCurl[f - 1], 1.15f) * full[phalanxOfJoint(j)];
+}
+
+// Faixa do ajuste de um eixo. Nos dedos ela desconta o que a pose da mão já dobrou:
+// num punho fechado quase não sobra para fechar, e sobra tudo para abrir.
+inline void jointRange(const PoseParams &p, int j, int axis, float &lo, float &hi)
+{
+    const PoseJointInfo &ji = kPoseJoints[qBound(0, j, JCount - 1)];
+    lo = ji.lim[axis][0];
+    hi = ji.lim[axis][1];
+    if (axis == 0 && isFingerJoint(j)) {
+        const float used = fingerPresetFlex(p, j);
+        lo = qMin(0.0f, lo - used);
+        hi = qMax(0.0f, hi - used);
+    }
+}
+
+inline QVector3D clampJoint(const PoseParams &p, int j, const QVector3D &deg, bool anatomical)
+{
+    QVector3D v = clampJoint(j, deg, anatomical && !isFingerJoint(j));
+    if (anatomical && isFingerJoint(j)) {
+        for (int a = 0; a < 3; ++a) {
+            float lo, hi;
+            jointRange(p, j, a, lo, hi);
+            v[a] = qBound(lo, v[a], hi);
+        }
+    }
+    return v;
+}
+
+// Escolher uma pose de mão pronta desfaz os ajustes dedo a dedo daquela mão
+inline void resetFingers(PoseParams &p, bool left)
+{
+    for (int k = 0; k < 15; ++k) p.joint[(left ? JFingerL : JFingerR) + k] = QVector3D();
+}
 
 // ---- Minhas poses: só a pose vai para o arquivo (o físico fica com quem abrir)
 inline QJsonArray vec3Json(const QVector3D &v)
@@ -914,6 +1019,13 @@ public:
     {
         bones.clear();
         tip = -1;
+        if (isFingerJoint(j)) {
+            const int (&fg)[5][3] = jointOnLeft(j) ? rig.fingersL : rig.fingersR;
+            const int f = fingerOfJoint(j), k = phalanxOfJoint(j);
+            if (fg[f][k] >= 0) bones = {fg[f][k]};
+            if (k < 2) tip = fg[f][k + 1];
+            return;
+        }
         const bool L = (j < JClavR);
         const int b = (j >= JClavL && !L) ? j - JSideOffset : j;
         const int nSp = rig.spines.size();
@@ -944,9 +1056,52 @@ public:
         }
     }
 
+    // Direções da mão: para a ponta dos dedos, do mínimo para o indicador, e para dentro da palma
+    bool palmFrame(bool left, bool posed, QVector3D &along, QVector3D &across, QVector3D &inward) const
+    {
+        const int hand = left ? rig.handL : rig.handR;
+        const int (&fg)[5][3] = left ? rig.fingersL : rig.fingersR;
+        if (hand < 0 || fg[2][0] < 0 || fg[1][0] < 0 || fg[4][0] < 0) return false;
+        const auto at = [&](int n) { return posed ? nodeWorldPos(n) : nodeBindPos(n); };
+        along = (at(fg[2][0]) - at(hand)).normalized();
+        across = at(fg[1][0]) - at(fg[4][0]);
+        inward = QVector3D::crossProduct(along, across) * (left ? 1.0f : -1.0f);
+        if (inward.lengthSquared() < 1e-10f) return false;
+        inward.normalize();
+        across = QVector3D::crossProduct(inward, along) * (left ? 1.0f : -1.0f);
+        return true;
+    }
+
+    bool fingerBindAxes(int j, QVector3D ax[3]) const
+    {
+        const bool L = jointOnLeft(j);
+        const int (&fg)[5][3] = L ? rig.fingersL : rig.fingersR;
+        const int f = fingerOfJoint(j), k = phalanxOfJoint(j);
+        QVector3D along, across, inward;
+        if (fg[f][k] < 0 || !palmFrame(L, false, along, across, inward)) return false;
+        // a ponta não tem osso depois dela: segue a direção da falange do meio
+        const int a = k < 2 ? k : 1;
+        QVector3D t = along;
+        if (fg[f][a] >= 0 && fg[f][a + 1] >= 0) t = (nodeBindPos(fg[f][a + 1]) - nodeBindPos(fg[f][a])).normalized();
+        // O polegar dobra atravessando a palma; os outros, para dentro dela. Abrir afasta do dedo médio.
+        const QVector3D flexTo = f == 0 ? (across * -0.85f + inward * 0.52f) : inward;
+        const QVector3D sideTo = f == 0 ? inward : f <= 2 ? across : -across;
+        QVector3D fx = QVector3D::crossProduct(t, flexTo);
+        if (fx.lengthSquared() < 1e-6f) return false;
+        fx.normalize();
+        QVector3D sv = QVector3D::crossProduct(t, sideTo);
+        sv -= fx * QVector3D::dotProduct(sv, fx);
+        if (sv.lengthSquared() < 1e-6f) sv = QVector3D::crossProduct(fx, t);
+        ax[0] = fx;
+        ax[1] = sv.normalized();
+        ax[2] = L ? t : -t;
+        return true;
+    }
+
     // Eixos anatômicos da articulação na bind-pose: {Dobrar, Abrir, Girar}
     bool jointBindAxes(int j, QVector3D ax[3]) const
     {
+        if (isFingerJoint(j)) return fingerBindAxes(j, ax);
         QVector<int> bones;
         int tip = -1;
         jointBones(j, bones, tip);
@@ -984,10 +1139,27 @@ public:
         return true;
     }
 
+    // Carne entre duas juntas: os ossos auxiliares do meio giram na proporção de onde estão
+    // (0 = na junta de cima, 1 = na de baixo). Sem isso a pele torce toda num ponto só.
     template <typename RotFn>
-    void applyJoints(const PoseParams &pp, RotFn &rotateAroundPivot)
+    void twistAlong(int upper, int lower, const QVector3D &axis, float degAtUpper, float degAtLower, RotFn &rotateAroundPivot)
     {
-        for (int j = 0; j < JCount; ++j) {
+        if (upper < 0 || lower < 0) return;
+        const QVector3D a = nodeBindPos(upper), d = nodeBindPos(lower) - a;
+        const float len2 = d.lengthSquared();
+        if (len2 < 1e-8f) return;
+        for (int c : nodes[upper].children) {
+            if (c == lower) continue;
+            const float t = qBound(0.0f, QVector3D::dotProduct(nodeBindPos(c) - a, d) / len2, 1.0f);
+            const float deg = degAtUpper + (degAtLower - degAtUpper) * t;
+            if (std::abs(deg) > 0.05f) rotateAroundPivot(c, QQuaternion::fromAxisAndAngle(axis, deg));
+        }
+    }
+
+    template <typename RotFn>
+    void applyJoints(const PoseParams &pp, RotFn &rotateAroundPivot, int from, int to)
+    {
+        for (int j = from; j < to; ++j) {
             jointValid[j] = false;
             QVector<int> bones;
             int tip = -1;
@@ -999,12 +1171,14 @@ public:
             const QMatrix4x4 delta = nodes[n0].worldPosed * nodes[n0].worldBind.inverted();
             QVector3D ax[3];
             for (int a = 0; a < 3; ++a) ax[a] = delta.mapVector(bax[a]).normalized();
-            const QVector3D r = pp.joint[j];
+            const QVector3D r = isFingerJoint(j) ? clampJoint(pp, j, pp.joint[j], pp.limitFingers) : pp.joint[j];
             if (!r.isNull()) {
+                // Girar o antebraço vira a mão e torce a carne aos poucos até o punho; o cotovelo fica
+                const bool elbow = j == JElbowL || j == JElbowR;
                 const float share = 1.0f / float(bones.size());
                 const QQuaternion q = QQuaternion::fromAxisAndAngle(ax[0], r.x() * share)
                                     * QQuaternion::fromAxisAndAngle(ax[1], r.y() * share)
-                                    * QQuaternion::fromAxisAndAngle(ax[2], r.z() * share);
+                                    * QQuaternion::fromAxisAndAngle(ax[2], elbow ? 0.0f : r.z() * share);
                 for (int bn : bones) rotateAroundPivot(bn, q);
                 // Eixo que cada controle gira de verdade agora: Dobrar no eixo original,
                 // Abrir depois de Dobrar, Girar depois dos dois (é assim que os anéis devem aparecer)
@@ -1012,6 +1186,14 @@ public:
                 const QQuaternion q1 = QQuaternion::fromAxisAndAngle(ax[1], r.y());
                 ax[1] = q0.rotatedVector(ax[1]);
                 ax[2] = (q0 * q1).rotatedVector(ax[2]);
+                if (r.z() != 0.0f && tip >= 0) {
+                    if (elbow) {
+                        twistAlong(n0, tip, ax[2], 0.0f, r.z(), rotateAroundPivot);
+                        rotateAroundPivot(tip, QQuaternion::fromAxisAndAngle(ax[2], r.z()));
+                    } else if (j == JShoulderL || j == JShoulderR || j == JThighL || j == JThighR) {
+                        twistAlong(n0, tip, ax[2], -r.z(), 0.0f, rotateAroundPivot);
+                    }
+                }
             }
             jointNode[j] = n0;
             for (int a = 0; a < 3; ++a) jointAxis[j][a] = ax[a];
@@ -1200,7 +1382,7 @@ public:
         }
 
         // 4b. Articulações à mão (FK), do centro para as pontas
-        applyJoints(pp, rotateAroundPivot);
+        applyJoints(pp, rotateAroundPivot, 0, JBodyCount);
 
         // 5. Sistema anatômico das mãos: giro do punho, base ortonormal da palma, 4 dedos (leque + dobra) e polegar (oposição + dobra)
         auto applyHand = [&](int lowerArmNode, int handNode, const int fingers[5][3], const HandState &hs, float sideSign) {
@@ -1211,6 +1393,7 @@ public:
                 QVector3D forearmAxis = nodeWorldPos(handNode) - nodeWorldPos(lowerArmNode);
                 if (forearmAxis.lengthSquared() > 1e-6f) {
                     forearmAxis.normalize();
+                    twistAlong(lowerArmNode, handNode, forearmAxis, 0.0f, hs.wristTwistDeg * sideSign, rotateAroundPivot);
                     rotateAroundPivot(handNode, QQuaternion::fromAxisAndAngle(forearmAxis, hs.wristTwistDeg * sideSign));
                 }
             }
@@ -1330,6 +1513,8 @@ public:
         };
         applyHand(rig.lowerArmL, rig.handL, rig.fingersL, pp.handL, +1.0f);
         applyHand(rig.lowerArmR, rig.handR, rig.fingersR, pp.handR, -1.0f);
+        // 5e. Ajuste de cada dedo, por cima da pose da mão
+        applyJoints(pp, rotateAroundPivot, JFingerL, JCount);
 
         // 6. Auto-aterramento: pousa o pé mais baixo em Y = 0
         const float minFootY = qMin(nodeWorldPos(rig.footL).y(), nodeWorldPos(rig.footR).y()) - 0.085f;
@@ -2701,6 +2886,7 @@ public:
 
     void frameModel()
     {
+        m_handView = -1;
         const QVector3D center = (model.bboxMin + model.bboxMax) * 0.5f;
         const float h = qMax(0.2f, model.bboxMax.y() - model.bboxMin.y());
         target = QVector3D(center.x(), center.y(), center.z());
@@ -2720,6 +2906,7 @@ public:
         if (!model.valid) return;
         const float h = qMax(0.2f, model.bboxMax.y() - model.bboxMin.y());
         const QVector3D mid = (model.bboxMin + model.bboxMax) * 0.5f;
+        m_handView = -1;
         fisheye = 1.0f;
         if (!model.skinned || !model.rig.hasBodyRig()) { // busto
             target = mid;
@@ -2752,8 +2939,46 @@ public:
         update();
     }
 
+    // Chega perto de uma mão, vista pelas costas e um pouco do lado do polegar (os dedos não se
+    // tapam); showBody volta como estava
+    bool closeOnHand() const { return m_handView >= 0; }
+    int handView() const { return m_handView; }   // 0 = esquerda, 1 = direita, -1 = corpo
+    bool showHand(bool left)
+    {
+        QVector3D along, across, inward;
+        if (!model.valid || !model.skinned || !model.palmFrame(left, true, along, across, inward)) return false;
+        if (m_handView < 0) m_bodyView = {yawDeg, pitchDeg, dist, focalMm, fisheye, target};
+        m_handView = left ? 0 : 1;
+        const QVector3D wrist = model.nodeWorldPos(left ? model.rig.handL : model.rig.handR);
+        const QVector3D knuckle = model.nodeWorldPos(left ? model.rig.fingersL[2][0] : model.rig.fingersR[2][0]);
+        const float palm = qMax(0.04f, (knuckle - wrist).length());
+        target = knuckle + along * palm * 0.1f;
+        QVector3D from = across * 0.5f - inward * 0.8f;
+        // costas da mão viradas para o corpo: olha pela palma, senão o corpo fica na frente
+        QVector3D out = wrist - model.nodeWorldPos(model.rig.pelvis);
+        out.setY(0.0f);
+        if (QVector3D::dotProduct(from, out.normalized()) < -0.35f) from = across * 0.5f + inward * 0.8f;
+        from.normalize();
+        yawDeg = qRadiansToDegrees(std::atan2(from.x(), from.z()));
+        pitchDeg = qBound(-70.0f, float(qRadiansToDegrees(std::asin(qBound(-1.0f, from.y(), 1.0f)))), 70.0f);
+        fisheye = 0.0f;
+        focalMm = 50.0f;
+        dist = qBound(0.25f, palm * 5.6f, 1.2f);
+        update();
+        return true;
+    }
+    void showBody()
+    {
+        if (m_handView < 0) return;
+        m_handView = -1;
+        yawDeg = m_bodyView.yaw; pitchDeg = m_bodyView.pitch; dist = m_bodyView.dist;
+        focalMm = m_bodyView.focal; fisheye = m_bodyView.fisheye; target = m_bodyView.target;
+        update();
+    }
+
     void applyPoseAndUpload()
     {
+        pose.limitFingers = jointLimits;
         if (model.valid && model.skinned) {
             model.applyPose(pose);
             if (model.shapeChanged) {
@@ -3219,7 +3444,7 @@ protected:
         }
 
         if (showHandles && jointsOn) {
-            paintJointLegend(g);
+            if (!closeOnHand()) paintJointLegend(g);
         } else if (showHandles) {
             const QString badge = model.valid
                 ? QStringLiteral("%1 · Lente %2 mm%3%4")
@@ -3458,8 +3683,8 @@ private:
     }
     static QColor jointColor(int j)
     {
-        if (j <= JHead) return QColor(0xf1, 0xed, 0xe4);       // centro
-        if (j < JClavR) return accentLight();                  // esquerdo
+        if (jointOnCenter(j)) return QColor(0xf1, 0xed, 0xe4); // centro
+        if (jointOnLeft(j)) return leftSideColor();            // esquerdo
         return QColor(0xe6, 0xb4, 0x5a);                       // direito
     }
 
@@ -3475,6 +3700,21 @@ private:
             if (!ok) continue;
             m_jointScreen[j] = sp;
             depth[j] = (model.jointPivot[j] - camPos).length();
+        }
+        // De longe, os pontos dos dedos virariam um borrão em cima do punho: aparecem ao chegar perto
+        for (int left = 0; left < 2; ++left) {
+            const QPointF w = m_jointScreen[left ? JWristL : JWristR];
+            const QPointF k = m_jointScreen[fingerJoint(left != 0, 2, 0)];
+            const bool readable = w.x() > -9000 && k.x() > -9000 && QLineF(w, k).length() > 90.0;
+            for (int i = 0; i < 15 && !readable; ++i) {
+                const int j = fingerJoint(left != 0, 0, 0) + i;
+                if (j != selectedJoint) m_jointScreen[j] = QPointF(-9999, -9999);
+            }
+            // de perto, só a mão escolhida: os pontos do corpo atrás dela atrapalham o toque
+            for (int j = 0; j < JCount && readable && m_handView == 1 - left; ++j) {
+                const bool mine = isFingerJoint(j) ? jointOnLeft(j) == (left != 0) : j == (left ? JWristL : JWristR);
+                if (!mine) m_jointScreen[j] = QPointF(-9999, -9999);
+            }
         }
 
         // Esqueleto fino ligando as juntas (ajuda a ler a pose)
@@ -3524,7 +3764,8 @@ private:
                 const QPointF hp = pts[pts.size() / 8];
                 g.setPen(QPen(QColor(0x1b, 0x1a, 0x17), 2.0));
                 g.setBrush(col);
-                g.drawEllipse(hp, 8.0, 8.0);
+                const qreal hr = isFingerJoint(sj) ? 7.0 : 8.0;
+                g.drawEllipse(hp, hr, hr);
             }
         }
 
@@ -3537,7 +3778,7 @@ private:
             const QPointF sp = m_jointScreen[j];
             if (sp.x() < -9000) continue;
             const bool sel = (j == sj);
-            const qreal r = sel ? 12.0 : 8.0;
+            const qreal r = isFingerJoint(j) ? (sel ? 8.0 : 5.5) : (sel ? 12.0 : 8.0);
             g.setPen(Qt::NoPen);
             g.setBrush(QColor(0x1b, 0x1a, 0x17));
             g.drawEllipse(sp, r + 2.5, r + 2.5);
@@ -3551,7 +3792,8 @@ private:
         }
 
         // Etiqueta com o nome e o valor do eixo que está sendo girado
-        if (sj >= 0 && m_jointScreen[sj].x() > -9000) {
+        // (de perto ela taparia os outros dedos: nos dedos só aparece durante o giro)
+        if (sj >= 0 && m_jointScreen[sj].x() > -9000 && (m_draggingRing >= 0 || !isFingerJoint(sj))) {
             QFont f = font();
             f.setPixelSize(14);
             f.setWeight(QFont::DemiBold);
@@ -3639,7 +3881,7 @@ private:
         m_ringLastAngle = ang;
         QVector3D r = pose.joint[sj];
         r[k] = r[k] + deltaDeg;
-        pose.joint[sj] = clampJoint(sj, r, jointLimits);
+        pose.joint[sj] = clampJoint(pose, sj, r, jointLimits);
         applyPoseAndUpload();
         if (onJointChanged) onJointChanged();
     }
@@ -3648,6 +3890,9 @@ private:
     QOpenGLBuffer m_vbo = QOpenGLBuffer(QOpenGLBuffer::VertexBuffer);
     QOpenGLBuffer m_ebo = QOpenGLBuffer(QOpenGLBuffer::IndexBuffer);
     LensGrid m_grid;
+    struct View { float yaw, pitch, dist, focal, fisheye; QVector3D target; };
+    View m_bodyView = {22.0f, 8.0f, 3.2f, 40.0f, 0.0f, QVector3D(0.0f, 0.92f, 0.0f)};
+    int m_handView = -1;
     float m_framedHeight = 0.0f; // altura do modelo que a câmera enquadrou por último
     bool m_capturing = false;    // sem a moldura da página na imagem da referência
     bool m_glReady = false;

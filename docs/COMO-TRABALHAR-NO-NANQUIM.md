@@ -109,6 +109,16 @@ Guia para qualquer pessoa ou IA que for mexer no código do Nanquim nesta arquit
 - Com a grade ou "Meu desenho" ligados, a moldura mostra a página e o carimbo recorta por ela. Sem os dois, o carimbo encaixa a vista inteira na largura da página, como sempre foi.
 - O rascunho é desenhado de novo num framebuffer no tamanho do papel. O alfa desse desenho guarda a distância, e `contours` tira dela o contorno de espessura igual.
 
+### Mexer nas juntas e nos dedos do Estúdio 3D (`NanquimModel3d.h`)
+
+- São 51 juntas em `PoseJointId`: 21 do corpo e 30 dos dedos (`JFingerL`, `JFingerR`, polegar primeiro, da base para a ponta). A ordem vai para o arquivo das poses guardadas: junta nova entra **no fim**. Pose antiga, com 21, abre com os dedos como a mão pronta manda.
+- Para saber de que lado ou de que dedo é uma junta, use `jointOnLeft`, `jointMirror`, `fingerOfJoint`, `phalanxOfJoint`. Somar `JSideOffset` só vale no corpo.
+- O dedo soma duas coisas: a mão (`HandState`: punho, aberta, fechar) e o ajuste daquela falange (`pose.joint`). Por isso o limite depende da pose: use `jointRange(pose, ...)` e `clampJoint(pose, ...)`, não a tabela.
+- `applyPose` gira o corpo, assenta as mãos e só depois gira os dedos (`applyJoints(..., JFingerL, JCount)`).
+- Os eixos dos dedos saem da palma do próprio modelo (`palmFrame`), sem número fixo por modelo. Giro de braço, coxa e punho é espalhado pelos ossos de torção (`twistAlong`).
+- **Modelo de fora:** para ter tudo isso, o `.glb` precisa dos nomes de osso do Unreal (`upperarm_l`, `index_01_l`...), de frente para +Z, em metros, pés no chão e braços a uns 45 graus. O que o usuário abre fica copiado em `meus-modelos-3d`, na pasta do app.
+- Teste: `testes/estudio3d.cpp` gira as 30 juntas e confere que cada uma mexe só no próprio dedo e fecha para dentro da palma. Ele aceita outra pasta de modelos no primeiro argumento.
+
 ### Mexer nos prédios do Cenário 3D (`NanquimCityBuildings.h`)
 
 - Cada tipo é uma função da classe `CityBuilding` e uma linha em `citySpec()` (tamanho de fábrica, altura do andar, nome). Tipo novo entra **no fim** da lista, porque a cena salva guarda o número dele.
