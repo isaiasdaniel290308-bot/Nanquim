@@ -15,7 +15,10 @@
 // - cada uma das 30 juntas dos dedos mexe só no próprio dedo e fecha para dentro da palma, as
 //   poses guardadas antes dos dedos (21 juntas) continuam abrindo, e espelhar troca as mãos;
 // - o giro do antebraço vira a mão junto, sem espremer o braço;
-// - girar e dobrar forte, até sem os limites, não murcha nem rasga o corpo (o volume fica).
+// - girar e dobrar forte, até sem os limites, não murcha nem rasga o corpo (o volume fica);
+// - a câmera: o controle Perspectiva não muda o tamanho do corpo, os enquadramentos prontos cabem
+//   na página, puxar com o dedo anda junto com ele em qualquer lente, e o estado que a camada 3D
+//   guarda no arquivo volta igual.
 //
 // Uso: estudio3d <pasta com os .glb> [pasta de saída]. Com a pasta de saída, grava a malha
 // posada de cada tipo de corpo (para conferir a imagem fora do app). Sai com 1 se algo falhar.
@@ -399,6 +402,103 @@ int main(int argc, char **argv)
         fish.camToPixel(QVector3D(1.0f, 0.0f, 0.0f), 700, 1000, ok);
         check(ok, "o olho de peixe mostra o que está bem ao lado da câmera", "lente");
         std::printf("== Lente: reta confere com a matriz, peixe curva %.0f px a linha do chão\n", bow(fish));
+    }
+
+    // ---- Câmera: perspectiva, enquadramentos e o estado da camada 3D
+    for (const char *file : bodies) {
+        Model3dViewport v;
+        v.resize(720, 560);
+        for (const float aspect : {0.7071f, 1.5f}) {
+            v.pageAspect = aspect;
+            if (!v.loadModel(QDir(dir).filePath(QString::fromLatin1(file)), QStringLiteral("teste"))) continue;
+            v.frameModel();
+            const QSize page(qRound(1000 * aspect), 1000);
+            const auto lens = [&]() { return v.makeLens(float(page.width()) / page.height()); };
+            const auto span = [&](const QVector3D &a, const QVector3D &b) {
+                bool ok = false;
+                return QLineF(lens().toPixel(a, page.width(), page.height(), ok), lens().toPixel(b, page.width(), page.height(), ok)).length();
+            };
+            // dois pontos na altura do alvo ficam do mesmo tamanho, de quase sem perspectiva até a lente encostar
+            const auto across = [&]() { return span(v.target, v.target + lens().up() * 0.3f); };
+            const double size = across();
+            for (const float t : {0.0f, 0.3f, 0.6f, 0.9f, 1.0f}) {
+                v.setPerspective(t);
+                check(std::abs(across() / size - 1.0) < 0.02, "a perspectiva não muda o tamanho do corpo", file);
+                check(std::abs(v.perspective() - t) < 0.02f, "o controle de perspectiva volta onde estava", file);
+            }
+            // o que está perto cresce mais com o exagero, e o alvo fica onde está
+            v.setPerspective(0.7f);
+            const QVector3D nearer = v.target - lens().ahead() * 0.4f;
+            const double calm = span(nearer, nearer + lens().up() * 0.2f), still = across();
+            v.punch = 1.0f;
+            check(span(nearer, nearer + lens().up() * 0.2f) > calm * 1.15, "o exagero aumenta o que está perto", file);
+            check(std::abs(across() / still - 1.0) < 0.01, "o exagero não mexe no alvo", file);
+            // um pixel de arrasto anda um pixel, em qualquer lente
+            for (const float fish : {0.0f, 1.0f}) {
+                v.fisheye = fish;
+                bool ok = false;
+                const Lens l = lens();
+                const QPointF a = l.toPixel(v.target, page.width(), page.height(), ok);
+                const QPointF b = l.toPixel(v.target + l.right() * 5.0f * l.metersPerPixel(v.target, page.height()), page.width(), page.height(), ok);
+                check(std::abs(QLineF(a, b).length() - 5.0) < 0.8, "a alça acompanha o dedo", file);
+            }
+            // de corpo inteiro: nada fica fora da página (folga de 4%)
+            v.pose = posePreset(1);
+            v.applyPoseAndUpload();
+            for (const auto shot : {Model3dViewport::ShotHero, Model3dViewport::ShotGiant, Model3dViewport::ShotAbove, Model3dViewport::ShotDive}) {
+                v.takeShot(shot);
+                const Lens l = lens();
+                double worst = 0.0, tall = 0.0;
+                for (const VertexGpu &p : v.model.gpuVerts) {
+                    bool ok = false;
+                    const QPointF px = l.toPixel(QVector3D(p.px, p.py, p.pz), page.width(), page.height(), ok);
+                    if (!ok) { worst = 1.0; break; }
+                    worst = qMax(worst, qMax(qMax(-px.x(), px.x() - page.width()) / page.width(), qMax(-px.y(), px.y() - page.height()) / page.height()));
+                    tall = qMax(tall, qMax(std::abs(px.x() - page.width() * 0.5) / page.width(), std::abs(px.y() - page.height() * 0.5) / page.height()));
+                }
+                check(worst < 0.04, "o enquadramento pronto cabe na página", file);
+                check(tall > 0.33, "o enquadramento pronto enche a página", file);
+            }
+            for (int shot = 0; shot < Model3dViewport::ShotCount; ++shot) {
+                v.takeShot(Model3dViewport::Shot(shot));
+                check(std::isfinite(v.dist + v.focalMm + v.yawDeg + v.pitchDeg) && v.dist > 0.1f, "câmera válida em todo enquadramento", file);
+                if (shot == Model3dViewport::ShotFist || shot == Model3dViewport::ShotHand || shot == Model3dViewport::ShotFoot) {
+                    // a mão ou o pé fica dentro da página e maior que a cabeça
+                    const bool foot = shot == Model3dViewport::ShotFoot;
+                    const auto wide = [&](int a, int b) { return span(v.model.jointPivot[a], v.model.jointPivot[b]); };
+                    bool ok = false, seen = false;
+                    for (const int j : {foot ? JAnkleL : JWristL, foot ? JAnkleR : JWristR}) {
+                        const QPointF px = lens().toPixel(v.model.jointPivot[j], page.width(), page.height(), ok);
+                        seen = seen || (ok && QRectF(QPointF(0, 0), page).contains(px));
+                    }
+                    check(seen, "a mão ou o pé aparece na página", file);
+                    check(qMax(wide(foot ? JAnkleL : JWristL, foot ? JToesL : fingerJoint(true, 2, 0)),
+                               wide(foot ? JAnkleR : JWristR, foot ? JToesR : fingerJoint(false, 2, 0))) > 60.0, "a mão ou o pé cresce na lente", file);
+                }
+            }
+            // o que a camada 3D guarda volta igual, depois de passar pelo texto do arquivo
+            v.pose.joint[JElbowR] = QVector3D(62.0f, 0.0f, 0.0f);
+            v.pose.waist = 1.2f;
+            v.rollDeg = -17.0f;
+            v.punch = 0.6f;
+            v.renderStyle = StyleToon3;
+            v.lightDir = QVector3D(0.6f, 0.0f, 0.8f);
+            const QByteArray kept = QJsonDocument(v.sceneToJson()).toJson(QJsonDocument::Compact);
+            Model3dViewport again;
+            again.loadModel(QDir(dir).filePath(QString::fromLatin1(file)), QStringLiteral("teste"));
+            again.sceneFromJson(QJsonDocument::fromJson(kept).object());
+            check(QJsonDocument(again.sceneToJson()).toJson(QJsonDocument::Compact) == kept, "a camada 3D reabre igual", file);
+            v.applyPoseAndUpload();
+            double drift = 0.0;
+            for (int i = 0; i < v.model.gpuVerts.size(); i += 50) {
+                const VertexGpu &a = v.model.gpuVerts.at(i), &b = again.model.gpuVerts.at(i);
+                drift = qMax(drift, double(std::abs(a.px - b.px) + std::abs(a.py - b.py) + std::abs(a.pz - b.pz)));
+            }
+            check(drift < 0.002, "o corpo reabre na mesma pose", file);
+            v.punch = 0.0f;
+            v.renderStyle = StyleClay;
+        }
+        std::printf("== Câmera e estado da camada 3D conferidos: %s\n", file);
     }
 
     std::printf("\n%s\n", failures ? "FALHOU" : "OK");

@@ -350,7 +350,7 @@ void showComicHubSheet(KisMainWindow *mw)
              i18n("Monte quarto, rua ou escada em 3D com linha do horizonte e aplique como rascunho azul."), true,
              [mwGuard]() { if (mwGuard) showScene3dSheet(mwGuard); }},
             {Svg::HUB, i18n("Estúdio 3D (Corpo e Rosto)"),
-             i18n("Modelos 3D anatômicos (Masculino, Feminino e Busto) com pose IK, mãos, luz 360° e 3 tons."), true,
+             i18n("Corpo e rosto para posar, com câmera, lente e luz. O modelo entra na página e muda enquanto você desenha."), true,
              [mwGuard]() { if (mwGuard) showModel3dStudioSheet(mwGuard); }},
             {Svg::REFERENCE, i18n("Janela de Referência (Sub View)"),
              i18n("Janela flutuante com álbum de imagens, conta-gotas direto, espelho e modo P&B."), true,

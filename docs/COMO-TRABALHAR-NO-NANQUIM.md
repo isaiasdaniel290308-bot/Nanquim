@@ -106,8 +106,22 @@ Guia para qualquer pessoa ou IA que for mexer no código do Nanquim nesta arquit
 ### Mexer na câmera do Estúdio 3D (`NanquimModel3d.h`)
 
 - Toda projeção passa pela struct `Lens`. O vertex shader repete a conta de `Lens::camToPixel`: mudou uma, muda a outra, senão as alças e as guias saem de cima do corpo.
-- Com a grade ou "Meu desenho" ligados, a moldura mostra a página e o carimbo recorta por ela. Sem os dois, o carimbo encaixa a vista inteira na largura da página, como sempre foi.
-- O rascunho é desenhado de novo num framebuffer no tamanho do papel. O alfa desse desenho guarda a distância, e `contours` tira dela o contorno de espessura igual.
+- A lente vale para a **moldura da página**, sempre visível. `makeLens(aspecto)` é a câmera do papel; `viewLens()` é a mesma, encolhida para a moldura caber na tela.
+- **Perspectiva** (`setPerspective`): a distância e a lente mudam juntas, então o que está na altura do alvo não muda de tamanho. Vai de 14 alturas do corpo até a lente encostar no vértice mais próximo. A pinça e a roda só mudam a lente (`zoomBy`): zoom não estraga a perspectiva.
+- **Exagero** (`Lens::grow`): multiplica x e y por (alvo/profundidade)^k, no shader e em `camToPixel`. A grade desliga o exagero de propósito: a sala fica com a perspectiva certa.
+- Distância de arrasto nunca é número fixo: use `Lens::metersPerPixel`, senão a alça corre na frente do dedo numa lente aberta. Eixos da câmera vêm de `Lens::right/up/ahead`, que já trazem a inclinação.
+- `fitToPage` gira a câmera sem tirá-la do lugar. Mover a câmera para centralizar mudaria a perspectiva do enquadramento.
+- Teste: `testes/estudio3d.cpp` confere tamanho constante, enquadramentos dentro da página, alça que segue o dedo e o estado que volta igual.
+
+### Mexer na camada 3D da página (`NanquimModel3dLive.inc.h`)
+
+- O modelo entra na página com a cara do estúdio (`captureModel`), em pedaços de 1024 px, só onde há corpo, com borda lisa (MSAA; sem ele, desenha o dobro e reduz). `writeModel3dPieces` grava só os blocos de 64 px com alguma coisa.
+- A camada é comum e travada. O que a torna um modelo é o estado em JSON na anotação `nanquim-modelo-3d` do `.kra`, com o UUID da camada como chave: modelo, pose, câmera, luz, estilo, lugar na página e a camada da grade. Campo novo entra em `sceneToJson` **e** `sceneFromJson`.
+- O `.glb` não vai no arquivo, só o nome. Sem ele no aparelho, a imagem continua e o app avisa.
+- Trocar a imagem e o estado é um passo só do desfazer (`updateModel3dLayer`). O comando roda fora da linha principal: a anotação só é mexida na principal, por mensagem.
+- A janelinha é filha da janela principal (QFrame com o visor dentro), como a de Referência: diálogo solto e troca de pai de `QOpenGLWidget` dão problema no Android. Fechar solta o modelo da memória.
+- Nome que começa com "Modelo 3D" some na exportação junto com os rascunhos (`isDraftLayerName`).
+- O estilo Linha azul ainda usa `captureBlueDraft`: o alfa desse desenho guarda a distância, e `contours` tira dela o contorno.
 
 ### Mexer nas juntas e nos dedos do Estúdio 3D (`NanquimModel3d.h`)
 

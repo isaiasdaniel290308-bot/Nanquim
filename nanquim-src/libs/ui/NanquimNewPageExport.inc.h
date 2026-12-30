@@ -387,10 +387,11 @@ void shareExport(const QString &uri, const QString &mime)
 #endif
 }
 
+// rascunhos e os modelos 3D que servem de base para o desenho
 bool isDraftLayerName(const QString &name)
 {
     const QString n = name.toLower();
-    return n.contains(QLatin1String("rascunho")) || n.contains(QLatin1String("sketch")) || n.contains(QLatin1String("esboço"));
+    return n.startsWith(QLatin1String("modelo 3d")) || n.contains(QLatin1String("rascunho")) || n.contains(QLatin1String("sketch")) || n.contains(QLatin1String("esboço"));
 }
 
 // imagem final da página, sem as camadas de rascunho se pedido
@@ -518,7 +519,7 @@ void showExport(KisMainWindow *mw)
     il->addWidget(nqLabel(i18n("Tamanho"), "nqSmall", imagePage));
     QButtonGroup *size = new QButtonGroup(imagePage);
     il->addLayout(chipRow(imagePage, size, {i18n("Original"), i18n("Metade"), i18n("Para redes · 2048 px")}, 0));
-    QCheckBox *hideDraft = new QCheckBox(i18n("Esconder camadas de rascunho"), imagePage);
+    QCheckBox *hideDraft = new QCheckBox(i18n("Esconder rascunhos e modelos 3D"), imagePage);
     hideDraft->setChecked(true);
     QCheckBox *blackWhite = new QCheckBox(i18n("Só preto e branco (para gráfica)"), imagePage);
     il->addWidget(hideDraft);

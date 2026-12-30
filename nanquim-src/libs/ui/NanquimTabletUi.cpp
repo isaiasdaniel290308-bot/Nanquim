@@ -84,6 +84,9 @@
 #include <kis_selection.h>
 #include <kis_spontaneous_job.h>
 #include <kis_annotation.h>
+#include <kis_command_utils.h>
+#include <kis_transaction.h>
+#include <kis_transparency_mask.h>
 #include "animation/KisFFMpegWrapper.h"
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -320,6 +323,7 @@ namespace
 
 #include "NanquimSubViewRuler.inc.h"
 
+#include "NanquimModel3dLive.inc.h"
 #include "NanquimModel3dSheet.inc.h"
 
 #include "NanquimWebtoonSheets.inc.h"
@@ -596,6 +600,7 @@ void NanquimTabletUi::install(KisMainWindow *mw)
     // a janela de pincéis existe nos dois modos (no Clássico, abre pelo "+ Pincéis" da coluna)
     buildBrushPanel(mw);
     buildTextPanel(mw);
+    buildModel3dLive(mw);
     if (s_classic) qApp->installEventFilter(new BrushPanelCloser(mw));   // no Tablet, o PanelCloser cuida
     installGallery(mw);
     buildNanquimMenu(mw);
@@ -847,6 +852,7 @@ void NanquimTabletUi::applyLayout(KisMainWindow *mw, bool canvasMode)
     top->setVisible(canvasMode ? !NANQUIM_ESTUDIO : !hasGallery);
     mw->setProperty("nanquimOnCanvas", canvasMode);
     syncSubViewVisibility(mw);
+    syncModel3dLive(mw);
     syncActionRulerVisibility(mw);
     Q_FOREACH (QWidget *w, top->findChildren<QWidget*>()) {
         if (w->property(WELCOME_ONLY).toBool()) {

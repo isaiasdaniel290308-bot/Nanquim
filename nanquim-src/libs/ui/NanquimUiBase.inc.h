@@ -488,6 +488,8 @@ void syncSubViewVisibility(KisMainWindow *mw);
 void toggleActionRuler(KisMainWindow *mw);
 void syncActionRulerVisibility(KisMainWindow *mw);
 void showModel3dStudioSheet(KisMainWindow *mw);
+void buildModel3dLive(KisMainWindow *mw);
+void syncModel3dLive(KisMainWindow *mw);
 void showLayerOutlineSheet(KisMainWindow *mw);
 void applyBlueDraftLayer(KisMainWindow *mw);
 void toggleComicBucketPreset(KisMainWindow *mw);
