@@ -3496,6 +3496,10 @@ public:
         QImage image;
     };
 
+    // Grade, guias e contorno têm traço de tela. No papel a grossura segue a altura da página, e
+    // não o tamanho da vista: o estúdio e a janelinha fazem o mesmo desenho.
+    static qreal paperZoom(int pageHeight) { return pageHeight / 480.0; }
+
     // retângulo da página que o corpo ocupa
     QRect bodyRect(const Lens &lens, const QSize &page) const
     {
@@ -3571,7 +3575,7 @@ public:
                 if (over == 2) img = img.scaled(side, side, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
                 img = img.copy(QRect(QPoint(0, 0), part));
                 if (withGuides) {
-                    const qreal zoom = page.height() / frameRect().height();
+                    const qreal zoom = paperZoom(page.height());
                     QPainter p(&img);
                     p.setRenderHint(QPainter::Antialiasing, true);
                     p.translate(-x, -y);
@@ -3598,7 +3602,7 @@ public:
         QVector<Piece> out;
         const int side = 1024;
         const Lens lens = makeLens(float(page.width()) / qMax(1, page.height()));
-        const qreal zoom = page.height() / frameRect().height();
+        const qreal zoom = paperZoom(page.height());
         for (int y = 0; y < page.height(); y += side) {
             for (int x = 0; x < page.width(); x += side) {
                 QImage part(qMin(side, page.width() - x), qMin(side, page.height() - y), QImage::Format_ARGB32_Premultiplied);
@@ -3734,7 +3738,7 @@ public:
         if (body.isNull()) return QImage();
 
         // As guias têm traço de tela; a escala engrossa na proporção do papel
-        const qreal zoom = px.height() / frameRect().height();
+        const qreal zoom = paperZoom(px.height());
         const QImage outline = contours(body, 0.42 * zoom);
         const QSizeF viewSize(px.width() / zoom, px.height() / zoom);
         auto toPage = [&](const QImage &img) {
