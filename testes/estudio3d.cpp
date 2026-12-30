@@ -442,11 +442,14 @@ int main(int argc, char **argv)
                 const QPointF b = l.toPixel(v.target + l.right() * 5.0f * l.metersPerPixel(v.target, page.height()), page.width(), page.height(), ok);
                 check(std::abs(QLineF(a, b).length() - 5.0) < 0.8, "a alça acompanha o dedo", file);
             }
-            // de corpo inteiro: nada fica fora da página (folga de 4%)
-            v.pose = posePreset(1);
-            v.applyPoseAndUpload();
-            for (const auto shot : {Model3dViewport::ShotHero, Model3dViewport::ShotGiant, Model3dViewport::ShotAbove, Model3dViewport::ShotDive}) {
-                v.takeShot(shot);
+            // de corpo inteiro: nada fica fora da página, em nenhuma das poses prontas
+            const Model3dViewport::Shot whole[] = {Model3dViewport::ShotHero, Model3dViewport::ShotGiant, Model3dViewport::ShotAbove, Model3dViewport::ShotDive};
+            for (int k = 0; k < 24; ++k) { // 6 poses, 4 enquadramentos
+                if (k % 4 == 0) {
+                    v.pose = posePreset(k / 4);
+                    v.applyPoseAndUpload();
+                }
+                v.takeShot(whole[k % 4]);
                 const Lens l = lens();
                 double worst = 0.0, tall = 0.0;
                 for (const VertexGpu &p : v.model.gpuVerts) {
@@ -456,7 +459,7 @@ int main(int argc, char **argv)
                     worst = qMax(worst, qMax(qMax(-px.x(), px.x() - page.width()) / page.width(), qMax(-px.y(), px.y() - page.height()) / page.height()));
                     tall = qMax(tall, qMax(std::abs(px.x() - page.width() * 0.5) / page.width(), std::abs(px.y() - page.height() * 0.5) / page.height()));
                 }
-                check(worst < 0.04, "o enquadramento pronto cabe na página", file);
+                check(worst < 0.01, "o enquadramento pronto cabe na página", file);
                 check(tall > 0.33, "o enquadramento pronto enche a página", file);
             }
             for (int shot = 0; shot < Model3dViewport::ShotCount; ++shot) {

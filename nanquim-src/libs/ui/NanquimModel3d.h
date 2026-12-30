@@ -3231,33 +3231,39 @@ public:
         return framed() ? qBound(1.0f, wide * 1.06f / (h * 1.17f * qMax(0.1f, pageAspect)), 2.5f) : 1.0f;
     }
 
-    // Vira a câmera sem sair do lugar e muda só o corte, até o corpo ocupar 'fill' da moldura e
-    // ficar no meio dela. A perspectiva não muda: ela depende só de onde a câmera está.
+    // Vira a câmera sem sair do lugar até o corpo ficar no meio, e depois muda só o corte, até ele
+    // ocupar 'fill' da moldura. A perspectiva não muda: ela depende só de onde a câmera está.
     void fitToPage(float fill)
     {
-        const QSize page(qMax(1, qRound(1000.0f * (framed() ? pageAspect : float(width()) / qMax(1, height())))), 1000);
-        for (int turn = 0; turn < 9; ++turn) {
-            const Lens lens = makeLens(float(page.width()) / page.height());
-            qreal x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
-            for (int i = 0; i < model.gpuVerts.size(); i += 5) {
+        const float aspect = framed() ? pageAspect : float(width()) / qMax(1, height());
+        const int step = qMax(1, model.gpuVerts.size() / 12000);
+        for (int turn = 0; turn < 8; ++turn) {
+            const Lens lens = makeLens(aspect);
+            float left = 9.0f, right = -9.0f, low = 9.0f, high = -9.0f;
+            for (int i = 0; i < model.gpuVerts.size(); i += step) {
                 const VertexGpu &v = model.gpuVerts.at(i);
-                bool ok = false;
-                const QPointF px = lens.toPixel(QVector3D(v.px, v.py, v.pz), page.width(), page.height(), ok);
-                if (!ok) return;
-                x0 = qMin(x0, px.x()); x1 = qMax(x1, px.x());
-                y0 = qMin(y0, px.y()); y1 = qMax(y1, px.y());
+                const QVector3D c = lens.view.map(QVector3D(v.px, v.py, v.pz));
+                const float ax = std::atan2(c.x(), -c.z()), ay = std::atan2(c.y(), std::hypot(c.x(), c.z()));
+                left = qMin(left, ax); right = qMax(right, ax);
+                low = qMin(low, ay); high = qMax(high, ay);
             }
-            if (x1 <= x0 || y1 <= y0) return;
-            const float room = fill * qMin(page.width() / float(x1 - x0), page.height() / float(y1 - y0));
-            const float k = 1.0f / (lens.scale * page.height());
-            const QVector3D look = (lens.ahead() + lens.right() * float(x0 + x1 - page.width()) * k
-                                    - lens.up() * float(y0 + y1 - page.height()) * k).normalized();
-            if (std::abs(look.y()) > 0.999f) return;
+            if (right < left) return;
+            const float dx = std::tan(qBound(-1.2f, (left + right) * 0.5f, 1.2f)), dy = std::tan(qBound(-1.2f, (low + high) * 0.5f, 1.2f));
+            const QVector3D look = (lens.ahead() + lens.right() * dx + lens.up() * dy).normalized();
+            if (std::abs(look.y()) > 0.999f) break;
             yawDeg = qRadiansToDegrees(std::atan2(-look.x(), -look.z()));
             pitchDeg = qBound(-89.0f, float(qRadiansToDegrees(std::asin(-look.y()))), 89.0f);
             target = lens.camPos + look * dist;
-            focalMm = qBound(kMinFocal, focalMm * room, kMaxFocal);
         }
+        const Lens lens = makeLens(aspect);
+        const qreal w = 1000.0 * aspect, h = 1000.0;
+        qreal reach = 0.001; // o quanto o corpo chega perto da borda: 1 = encosta
+        for (const VertexGpu &v : model.gpuVerts) {
+            bool ok = false;
+            const QPointF px = lens.toPixel(QVector3D(v.px, v.py, v.pz), w, h, ok);
+            if (ok) reach = qMax(reach, qMax(qAbs(px.x() / w - 0.5), qAbs(px.y() / h - 0.5)) * 2.0);
+        }
+        focalMm = qBound(kMinFocal, focalMm * float(fill / reach), kMaxFocal);
         update();
     }
 
