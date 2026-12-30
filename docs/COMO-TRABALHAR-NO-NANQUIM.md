@@ -119,9 +119,22 @@ Guia para qualquer pessoa ou IA que for mexer no código do Nanquim nesta arquit
 - A camada é comum e travada. O que a torna um modelo é o estado em JSON na anotação `nanquim-modelo-3d` do `.kra`, com o UUID da camada como chave: modelo, pose, câmera, luz, estilo, lugar na página e a camada da grade. Campo novo entra em `sceneToJson` **e** `sceneFromJson`.
 - O `.glb` não vai no arquivo, só o nome. Sem ele no aparelho, a imagem continua e o app avisa.
 - Trocar a imagem e o estado é um passo só do desfazer (`updateModel3dLayer`). O comando roda fora da linha principal: a anotação só é mexida na principal, por mensagem.
-- A janelinha é filha da janela principal (QFrame com o visor dentro), como a de Referência: diálogo solto e troca de pai de `QOpenGLWidget` dão problema no Android. Fechar solta o modelo da memória.
-- Nome que começa com "Modelo 3D" some na exportação junto com os rascunhos (`isDraftLayerName`).
+- A janelinha é uma `NanquimFloat` (abaixo) com o visor dentro: diálogo solto e troca de pai de `QOpenGLWidget` dão problema no Android. Fechar solta o modelo da memória.
+- Nome que começa com "Modelo 3D" some na exportação junto com os rascunhos (`isDraftLayerName`), menos quando a camada tem retícula: aí é arte final e sai na página.
 - O estilo Linha azul ainda usa `captureBlueDraft`: o alfa desse desenho guarda a distância, e `contours` tira dela o contorno.
+
+### Mexer na retícula viva (`NanquimToneLive.inc.h`)
+
+- A retícula é uma máscara de filtro do próprio Krita (`halftone`, com o gerador `screentone`) na camada: o cinza continua embaixo e o Krita recalcula os pontos sozinho quando se pinta ou apaga. Abre no Krita comum, menos o padrão Ruído, que usa o gerador nosso `nanquimgrain`.
+- `applyTone` é o único lugar que escreve no filtro. Os ajustes da pessoa também vão no próprio filtro (`nanquim_reticula_*`), e `readTone` lê de volta: undo, cópia de camada e arquivo reaberto funcionam sem guardar nada à parte.
+- Um tom só é uma camada pintada de cinza médio (`TONE_FLAT_GRAY`) e a densidade sai do brilho do filtro: cobertura = densidade quando brilho = 75 − 0,5 × densidade, com contraste 50. Preto puro fica preto e branco fica branco.
+- `preview()` muda a página enquanto o controle anda; `commit()` guarda um passo do desfazer. A primeira vez do comando não refaz a página de propósito: fazer de novo dobrava a espera numa A4 em 600 DPI.
+
+### Mexer nas janelinhas da página e nos ajustes lembrados (`NanquimFloat.inc.h`)
+
+- `NanquimFloat` é a base das janelinhas por cima do desenho (modelo 3D e retícula): título, recolher, fechar, arrastar e não sair da tela. Ao abrir, `settle()` a põe ao lado de outra que já esteja aberta.
+- Tipo novo de camada que se mexe depois: um `LiveLayerKind` a mais em `buildLiveLayers`. O botão embaixo da página aparece sozinho quando a camada escolhida é daquele tipo.
+- `remember(d, "janela.ajuste", controle)` faz a janela abrir com o último valor usado. Chame no fim, com as ligações prontas, logo antes de `d->open()`. Só grava ao aplicar; Cancelar não muda nada. Não use em opção que estraga a página se for esquecida ligada (esconder rascunhos, só preto e branco).
 
 ### Mexer nas juntas e nos dedos do Estúdio 3D (`NanquimModel3d.h`)
 

@@ -246,16 +246,13 @@ QImage inkAboveModel3d(KisNodeSP layer, const QRect &area)
     return out;
 }
 
-const KisImageLayerAddCommand::Flags MODEL3D_ADD = KisImageLayerAddCommand::Flags(KisImageLayerAddCommand::DoRedoUpdates)
-    | KisImageLayerAddCommand::DoUndoUpdates | KisImageLayerAddCommand::DontActivateOnAddition;
-
 // A grade fica embaixo do corpo, numa camada só dela, para poder ser escondida
 KisNodeSP addModel3dGrid(KisNodeCommandsAdapter &adapter, KisImageSP image, KisNodeSP parent, KisNodeSP below,
                          const NanquimModel3d::Model3dViewport *vp, const QRect &area)
 {
     KisPaintLayerSP grid = new KisPaintLayer(image, i18n("Rascunho — Grade de perspectiva"), OPACITY_OPAQUE_U8);
     writeModel3dPieces(grid->paintDevice(), vp->captureGrid(area.size()), area.topLeft());
-    adapter.addNode(grid, parent, below, MODEL3D_ADD);
+    adapter.addNode(grid, parent, below, QUIET_ADD);
     return grid;
 }
 
@@ -299,7 +296,7 @@ KisNodeSP placeModel3d(KisMainWindow *mw, NanquimModel3d::Model3dViewport *vp)
     layer->setUserLocked(true); // o traço vai na camada de cima; daqui só a janelinha mexe
     writeModel3dState(image, layer->uuid().toString(), 
                       model3dScene(vp, area, image->size(), grid ? grid->uuid().toString() : QString()));
-    adapter.addNode(layer, parent, below, MODEL3D_ADD);
+    adapter.addNode(layer, parent, below, QUIET_ADD);
     if (sel) {
         bool whole = true; // seleção retangular já é a moldura; as outras viram máscara
         KisSequentialConstIterator it(sel->pixelSelection(), area);
@@ -307,61 +304,33 @@ KisNodeSP placeModel3d(KisMainWindow *mw, NanquimModel3d::Model3dViewport *vp)
         if (!whole) {
             KisTransparencyMaskSP mask = new KisTransparencyMask(image, i18n("Recorte da seleção"));
             mask->initSelection(sel, layer);
-            adapter.addNode(mask, layer, KisNodeSP(), MODEL3D_ADD);
+            adapter.addNode(mask, layer, KisNodeSP(), QUIET_ADD);
         }
     }
     KisNodeSP ink = drawing ? active : layer->nextSibling();
     if (!drawing && !inkable(ink)) {
         ink = new KisPaintLayer(image, i18n("Traço"), OPACITY_OPAQUE_U8);
-        adapter.addNode(ink, parent, KisNodeSP(layer), MODEL3D_ADD);
+        adapter.addNode(ink, parent, KisNodeSP(layer)); // camada nova já entra escolhida
+    } else if (vm->nodeManager()) {
+        vm->nodeManager()->slotNonUiActivatedNode(ink);
     }
     adapter.endMacro();
-    if (vm->nodeManager()) vm->nodeManager()->slotNonUiActivatedNode(ink);
     return layer;
 }
 
-class NanquimModel3dLive : public QFrame
+class NanquimModel3dLive : public NanquimFloat
 {
 public:
     explicit NanquimModel3dLive(KisMainWindow *mw)
-        : QFrame(mw)
-        , m_mw(mw)
+        : NanquimFloat(mw, QStringLiteral("nqModel3dLive"), i18n("Fechar; o modelo continua na página"))
     {
-        setObjectName(QStringLiteral("nqModel3dLive"));
-        setAttribute(Qt::WA_StyledBackground, true);
-        setFocusPolicy(Qt::NoFocus);
-        QVBoxLayout *root = new QVBoxLayout(this);
-        root->setContentsMargins(10, 6, 10, 12);
-        root->setSpacing(8);
-
-        QHBoxLayout *head = new QHBoxLayout();
-        head->setSpacing(4);
-        m_title = new QLabel(i18n("Modelo 3D"), this);
-        m_title->setObjectName(QStringLiteral("nqLiveTitle"));
-        m_title->setAttribute(Qt::WA_TransparentForMouseEvents, true);
-        head->addWidget(m_title, 1);
-        const auto mini = [&](const QString &text, const QString &tip) {
-            QToolButton *b = new QToolButton(this);
-            b->setText(text);
-            b->setToolTip(tip);
-            b->setFocusPolicy(Qt::NoFocus);
-            head->addWidget(b);
-            return b;
-        };
-        m_fold = mini(QStringLiteral("—"), i18n("Recolher ou abrir a janela"));
-        QToolButton *close = mini(QStringLiteral("×"), i18n("Fechar; o modelo continua na página"));
-        root->addLayout(head);
-
-        m_body = new QWidget(this);
-        QVBoxLayout *bl = new QVBoxLayout(m_body);
-        bl->setContentsMargins(0, 0, 0, 0);
-        bl->setSpacing(8);
+        m_resizable = true;
         NanquimModel3d::accentColor() = NanquimTheme::palette().accent;
         vp = new NanquimModel3d::Model3dViewport(m_body);
         vp->setMinimumSize(200, 150);
         vp->setFocusPolicy(Qt::NoFocus); // o teclado continua com o desenho
         vp->compact = true;
-        bl->addWidget(vp, 1);
+        m_lay->addWidget(vp, 1);
 
         QHBoxLayout *modes = new QHBoxLayout();
         modes->setSpacing(6);
@@ -376,7 +345,7 @@ public:
         modes->addStretch(1);
         QPushButton *studio = nqButton(i18n("Abrir no Estúdio"), m_body);
         modes->addWidget(studio);
-        bl->addLayout(modes);
+        m_lay->addLayout(modes);
 
         QHBoxLayout *lens = new QHBoxLayout();
         lens->setSpacing(8);
@@ -386,8 +355,7 @@ public:
         m_perspective->setProperty("nanquimSliderUnit", QStringLiteral("%"));
         lens->addWidget(m_perspective, 1);
         lens->addSpacing(14); // o canto que muda o tamanho da janela
-        bl->addLayout(lens);
-        root->addWidget(m_body, 1);
+        m_lay->addLayout(lens);
 
         m_later.setSingleShot(true);
         QObject::connect(&m_later, &QTimer::timeout, this, [this]() { toPage(); });
@@ -397,21 +365,11 @@ public:
             vp->setPerspective(v / 100.0f);
             m_later.start(220);
         });
-        QObject::connect(m_fold, &QToolButton::clicked, this, [this]() { fold(!m_folded); });
-        QObject::connect(close, &QToolButton::clicked, this, [this]() {
-            if (m_later.isActive()) toPage();
-            hide();
-            deleteLater(); // o modelo sai da memória; volta pelo botão da camada
-            QPointer<KisMainWindow> guard(m_mw);
-            s_model3dLive.clear();
-            QTimer::singleShot(0, guard.data(), [guard]() { syncModel3dLive(guard); });
-        });
         QPointer<KisMainWindow> guard(mw);
         QObject::connect(studio, &QPushButton::clicked, this, [this, guard]() {
             if (m_later.isActive()) toPage();
             if (guard) showModel3dStudioSheet(guard);
         });
-        restyle();
     }
 
     NanquimModel3d::Model3dViewport *vp = nullptr;
@@ -444,16 +402,11 @@ public:
         if (first) {
             const int w = qBound(280, m_mw->width() / 5, 360);
             const int h = qBound(340, w * 4 / 3, qMax(340, m_mw->height() * 3 / 5));
-            m_open = QSize(w, h);
-            resize(m_open);
-            // no canto da página, sem cobrir os painéis do lado
-            const QWidget *page = m_mw->centralWidget();
-            const int right = page ? page->mapTo(m_mw, QPoint(page->width(), 0)).x() : m_mw->width();
-            move(right - w - (s_classic ? 24 : 90), 104);
+            placeFirst(QSize(w, h));
         }
         syncSlider();
         vp->lookCloser();
-        keepInside();
+        settle();
         return true;
     }
 
@@ -466,70 +419,16 @@ public:
         if (layer) open(img, layer);
     }
 
-    void restyle()
-    {
-        setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral(
-            "QFrame#nqModel3dLive { background: #2e2d29; border: 1px solid #524f48; border-radius: 14px; }"
-            "QLabel { color: #eeeae0; background: transparent; font-size: 12px; }"
-            "QLabel#nqLiveTitle { font-size: 14px; font-weight: 700; }"
-            "QToolButton { background: transparent; border: none; border-radius: 10px; color: #eeeae0;"
-            "  min-width: 36px; max-width: 36px; min-height: 36px; max-height: 36px; font-size: 16px; font-weight: 700; }"
-            "QToolButton:pressed { background: #4a4842; }"
-            "QPushButton { background: #34332e; border: 1px solid #4a4842; border-radius: 10px; color: #eeeae0;"
-            "  min-height: 36px; max-height: 36px; padding: 0 10px; font-size: 12px; font-weight: 600; }"
-            "QPushButton:checked { background: #2f7568; border-color: #6fbfad; color: #ffffff; }"
-            "QPushButton:pressed { background: #4a4842; }"
-            "QSlider { min-height: 30px; background: transparent; }"
-            "QSlider::groove:horizontal { height: 6px; border-radius: 3px; background: #4a4842; }"
-            "QSlider::sub-page:horizontal { height: 6px; border-radius: 3px; background: #6fbfad; }"
-            "QSlider::handle:horizontal { width: 20px; height: 20px; margin: -7px 0; border-radius: 10px; background: #f1ede4; }"))
-            + NanquimTheme::panelTextureRule(QStringLiteral("QFrame#nqModel3dLive")));
-    }
-
-    void keepInside()
-    {
-        const QRect room = m_mw->rect().adjusted(10, 60, -10, -10);
-        move(qBound(room.left(), x(), qMax(room.left(), room.right() - width() + 1)),
-             qBound(room.top(), y(), qMax(room.top(), room.bottom() - height() + 1)));
-    }
-
 protected:
-    void mousePressEvent(QMouseEvent *e) override
+    void resized() override { vp->lookCloser(); }
+    void closeMe() override
     {
-        if (e->button() != Qt::LeftButton) return;
-        m_grab = e->globalPos();
-        m_sizing = !m_folded && e->pos().x() > width() - 28 && e->pos().y() > height() - 28;
-        m_moving = !m_sizing && (m_folded || e->pos().y() < 48);
-        m_from = m_sizing ? QPoint(width(), height()) : pos();
-        e->accept();
-    }
-    void mouseMoveEvent(QMouseEvent *e) override
-    {
-        const QPoint d = e->globalPos() - m_grab;
-        if (m_sizing) {
-            m_open = QSize(qBound(260, m_from.x() + d.x(), 760), qBound(280, m_from.y() + d.y(), 860));
-            resize(m_open);
-            vp->lookCloser();
-        } else if (m_moving) {
-            move(m_from + d);
-        }
-        keepInside();
-        e->accept();
-    }
-    void mouseReleaseEvent(QMouseEvent *e) override
-    {
-        m_sizing = m_moving = false;
-        e->accept();
-    }
-    void paintEvent(QPaintEvent *e) override
-    {
-        QFrame::paintEvent(e);
-        if (m_folded) return;
-        QPainter g(this);
-        g.setRenderHint(QPainter::Antialiasing, true);
-        g.setPen(QPen(QColor(0xa8, 0xa3, 0x98, 150), 1.5, Qt::SolidLine, Qt::RoundCap));
-        g.drawLine(width() - 16, height() - 7, width() - 7, height() - 16);
-        g.drawLine(width() - 11, height() - 7, width() - 7, height() - 11);
+        if (m_later.isActive()) toPage();
+        hide();
+        deleteLater(); // o modelo sai da memória; volta pelo botão da camada
+        QPointer<KisMainWindow> guard(m_mw);
+        s_model3dLive.clear();
+        QTimer::singleShot(0, guard.data(), [guard]() { syncLiveLayers(guard); });
     }
 
 private:
@@ -565,29 +464,12 @@ private:
         m_perspective->setValue(qRound(vp->perspective() * 100.0f));
     }
 
-    void fold(bool on)
-    {
-        m_folded = on;
-        m_body->setVisible(!on);
-        m_fold->setText(on ? QStringLiteral("+") : QStringLiteral("—"));
-        resize(on ? QSize(220, 50) : m_open);
-        keepInside();
-        update();
-    }
-
-    KisMainWindow *m_mw;
     KisImageWSP m_image;
     QString m_id;
     QJsonObject m_shown; // o que a camada mostra agora
     QTimer m_later;
-    QLabel *m_title = nullptr;
-    QToolButton *m_fold = nullptr;
-    QWidget *m_body = nullptr;
     QButtonGroup *m_modes = nullptr;
     QSlider *m_perspective = nullptr;
-    QSize m_open = QSize(320, 460);
-    QPoint m_grab, m_from;
-    bool m_moving = false, m_sizing = false, m_folded = false;
 };
 
 void model3dStateRestored(KisImageSP image, const QString &id)
@@ -604,7 +486,7 @@ void openModel3dLive(KisMainWindow *mw, KisImageSP image, KisNodeSP layer)
         s_model3dLive->deleteLater();
         s_model3dLive.clear();
     }
-    syncModel3dLive(mw);
+    syncLiveLayers(mw);
 }
 
 // A camada 3D que está em mãos: a da janelinha aberta ou a escolhida na lista de camadas
@@ -619,55 +501,22 @@ KisNodeSP currentModel3dLayer(KisMainWindow *mw)
     return model3dState(view->image(), active).isEmpty() ? KisNodeSP() : active;
 }
 
-// Mostra a janelinha na página dela e o botão que a chama de volta quando a camada 3D é escolhida
-const QString MODEL3D_CHIP_ID = QStringLiteral("nanquimModel3dChip");
-void syncModel3dLive(KisMainWindow *mw)
+// Para o botão embaixo da página e para mostrar a janelinha só na página dela
+LiveLayerKind model3dKind()
 {
-    if (!mw) return;
-    KisView *view = mw->activeView();
-    const bool drawing = view && view->image() && (s_classic || mw->property("nanquimOnCanvas").toBool());
-    if (s_model3dLive) {
-        const bool here = drawing && s_model3dLive->shows(view->image()) && s_model3dLive->node();
-        s_model3dLive->setVisible(here);
-        if (here) {
+    return LiveLayerKind{
+        i18n("Mexer no modelo 3D"), i18n("Mudar a pose, a câmera e a perspectiva deste modelo"),
+        [](KisMainWindow *mw, KisNodeSP node) {
+            return !model3dState(mw->activeView()->image(), node).isEmpty()
+                && !(s_model3dLive && s_model3dLive->isVisible() && s_model3dLive->id() == node->uuid().toString());
+        },
+        [](KisMainWindow *mw, KisNodeSP node) { openModel3dLive(mw, mw->activeView()->image(), node); },
+        [](KisMainWindow *mw) {
+            if (!s_model3dLive) return;
+            const bool here = drawingOnScreen(mw) && s_model3dLive->shows(mw->activeView()->image()) && s_model3dLive->node();
+            s_model3dLive->setVisible(here);
+            if (!here) return;
             s_model3dLive->keepInside();
             s_model3dLive->raise();
-        }
-    }
-    QFrame *chip = mw->findChild<QFrame*>(MODEL3D_CHIP_ID);
-    QWidget *central = mw->centralWidget();
-    if (!chip || !central) return;
-    KisNodeSP active = drawing && mw->viewManager() ? mw->viewManager()->activeNode() : KisNodeSP();
-    const bool editable = active && !model3dState(view->image(), active).isEmpty();
-    const bool already = editable && s_model3dLive && s_model3dLive->isVisible() && s_model3dLive->id() == active->uuid().toString();
-    chip->setVisible(editable && !already);
-    if (!chip->isVisible()) return;
-    chip->adjustSize();
-    const QRect area(central->mapTo(mw, QPoint(0, 0)), central->size());
-    chip->move(area.center().x() - chip->width() / 2, area.bottom() - chip->height() - 84); // acima da barra da ferramenta
-    chip->raise();
-}
-
-void buildModel3dLive(KisMainWindow *mw)
-{
-    QFrame *chip = newContextBar(mw, MODEL3D_CHIP_ID);
-    QToolButton *b = contextBarButton(chip, i18n("Mexer no modelo 3D"), i18n("Mudar a pose, a câmera e a perspectiva deste modelo"));
-    QPointer<KisMainWindow> guard(mw);
-    QObject::connect(b, &QToolButton::clicked, chip, [guard]() {
-        KisView *view = guard ? guard->activeView() : nullptr;
-        if (view && view->image() && guard->viewManager()) openModel3dLive(guard, view->image(), guard->viewManager()->activeNode());
-    });
-    auto watched = std::make_shared<QPointer<KisNodeManager>>();
-    const auto attach = [guard, chip, watched]() {
-        KisNodeManager *nm = guard && guard->viewManager() ? guard->viewManager()->nodeManager() : nullptr;
-        if (nm && watched->data() != nm) {
-            *watched = nm;
-            QObject::connect(nm, &KisNodeManager::sigNodeActivated, chip, [guard](KisNodeSP) {
-                QTimer::singleShot(0, guard.data(), [guard]() { syncModel3dLive(guard); });
-            });
-        }
-        syncModel3dLive(guard);
-    };
-    QObject::connect(mw, &KisMainWindow::activeViewChanged, chip, attach);
-    QTimer::singleShot(0, chip, attach);
+        }};
 }

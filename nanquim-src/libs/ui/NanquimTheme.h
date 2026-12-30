@@ -635,7 +635,7 @@ inline QString inkStyle(const QString &qss)
     // garante contraste nos QLabel dentro de cartões ativos (ex.: "Tablet" em Configurações)
     if (out.contains(QLatin1String("nqCard:checked"))) {
         out += QStringLiteral(
-            " QPushButton.nqCard:checked QLabel { color: %1; background: transparent; }"
+            " QPushButton.nqCard:checked QLabel, QPushButton.nqCard:checked QLabel#nqItem { color: %1; background: transparent; }"
             " QPushButton.nqCard:checked QLabel#nqSmall,"
             " QPushButton.nqCard:checked QLabel#nqHint { color: %2; background: transparent; }")
             .arg(inkHex, mutedHex);

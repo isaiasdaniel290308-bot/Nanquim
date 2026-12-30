@@ -238,6 +238,8 @@ void showLayerOutlineSheet(KisMainWindow *mw)
         adapter.addNode(layer, parent, below);
         showToast(mwGuard, i18n("Contorno de %1 px criado abaixo da camada", rad));
     });
+    remember(d, QStringLiteral("contorno.espessura"), thickSlider);
+    remember(d, QStringLiteral("contorno.cor"), colorGroup);
     d->open();
 }
 

@@ -402,7 +402,8 @@ QImage renderPage(KisImageSP image, bool hideDraft)
     if (hideDraft) {
         std::function<void(KisNodeSP)> walk = [&](KisNodeSP node) {
             for (KisNodeSP child = node->firstChild(); child; child = child->nextSibling()) {
-                if (isDraftLayerName(child->name()) && child->visible()) {
+                // modelo 3D com retícula deixou de ser apoio: vai para a página final
+                if (isDraftLayerName(child->name()) && child->visible() && !toneMaskOf(child)) {
                     child->setVisible(false);
                     child->setDirty();
                     hidden << child;
@@ -743,5 +744,8 @@ void showExport(KisMainWindow *mw)
     };
     QObject::connect(go, &QPushButton::clicked, d, [run]() { run(false); });
     QObject::connect(share, &QPushButton::clicked, d, [run]() { run(true); });
+    // esconder rascunho e só preto e branco não: esquecidos ligados ou desligados, estragam a página
+    remember(d, QStringLiteral("exportar.formato"), format);
+    remember(d, QStringLiteral("exportar.tamanho"), size);
     d->open();
 }

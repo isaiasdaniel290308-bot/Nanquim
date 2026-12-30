@@ -85,6 +85,12 @@
 #include <kis_spontaneous_job.h>
 #include <kis_annotation.h>
 #include <kis_command_utils.h>
+#include <commands/kis_change_filter_command.h>
+#include <generator/kis_generator.h>
+#include <generator/kis_generator_registry.h>
+#include <kis_fill_painter.h>
+#include <kis_filter_mask.h>
+#include <kis_processing_information.h>
 #include <kis_transaction.h>
 #include <kis_transparency_mask.h>
 #include "animation/KisFFMpegWrapper.h"
@@ -286,6 +292,7 @@ namespace
 
 #include "NanquimSelectionBar.inc.h"
 #include "NanquimBalloonBar.inc.h"
+#include "NanquimFloat.inc.h"
 #include "NanquimFrameBar.inc.h"
 
 
@@ -324,6 +331,7 @@ namespace
 #include "NanquimSubViewRuler.inc.h"
 
 #include "NanquimModel3dLive.inc.h"
+#include "NanquimToneLive.inc.h"
 #include "NanquimModel3dSheet.inc.h"
 
 #include "NanquimWebtoonSheets.inc.h"
@@ -377,6 +385,7 @@ void NanquimTabletUi::install(KisMainWindow *mw)
     }
     s_classic = isClassicMode();
     s_recorder = new NanquimTimelapseRecorder(mw);
+    KisGeneratorRegistry::instance()->add(KisGeneratorSP(new NanquimGrainGenerator())); // antes de abrir qualquer desenho
     {
         QPointer<KisMainWindow> areaGuard(mw);
         QObject::connect(KisPart::instance(), &KisPart::sigViewAdded, mw, [areaGuard](KisView *) {
@@ -600,7 +609,7 @@ void NanquimTabletUi::install(KisMainWindow *mw)
     // a janela de pincéis existe nos dois modos (no Clássico, abre pelo "+ Pincéis" da coluna)
     buildBrushPanel(mw);
     buildTextPanel(mw);
-    buildModel3dLive(mw);
+    buildLiveLayers(mw, {model3dKind(), toneKind()});
     if (s_classic) qApp->installEventFilter(new BrushPanelCloser(mw));   // no Tablet, o PanelCloser cuida
     installGallery(mw);
     buildNanquimMenu(mw);
@@ -852,7 +861,7 @@ void NanquimTabletUi::applyLayout(KisMainWindow *mw, bool canvasMode)
     top->setVisible(canvasMode ? !NANQUIM_ESTUDIO : !hasGallery);
     mw->setProperty("nanquimOnCanvas", canvasMode);
     syncSubViewVisibility(mw);
-    syncModel3dLive(mw);
+    syncLiveLayers(mw);
     syncActionRulerVisibility(mw);
     Q_FOREACH (QWidget *w, top->findChildren<QWidget*>()) {
         if (w->property(WELCOME_ONLY).toBool()) {

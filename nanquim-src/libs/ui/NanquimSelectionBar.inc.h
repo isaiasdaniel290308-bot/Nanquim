@@ -242,7 +242,7 @@ void buildSelectionBar(KisMainWindow *mw)
         toneBtn->setAutoRaise(true);
         toneBtn->setFocusPolicy(Qt::NoFocus);
         QObject::connect(toneBtn, &QToolButton::clicked, mw, [mwGuard]() {
-            if (mwGuard) showScreentoneSheet(mwGuard);
+            if (mwGuard) addFlatTone(mwGuard); // com a seleção feita, já entra; os ajustes vêm na janelinha
         });
         l->addWidget(toneBtn);
     }
