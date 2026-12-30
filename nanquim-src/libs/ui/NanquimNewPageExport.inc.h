@@ -403,7 +403,7 @@ QImage renderPage(KisImageSP image, bool hideDraft)
         std::function<void(KisNodeSP)> walk = [&](KisNodeSP node) {
             for (KisNodeSP child = node->firstChild(); child; child = child->nextSibling()) {
                 // modelo 3D com retícula deixou de ser apoio: vai para a página final
-                if (isDraftLayerName(child->name()) && child->visible() && !toneMaskOf(child)) {
+                if (child->visible() && (isBlueDraft(child) || (isDraftLayerName(child->name()) && !toneMaskOf(child)))) {
                     child->setVisible(false);
                     child->setDirty();
                     hidden << child;
@@ -500,6 +500,7 @@ void showExport(KisMainWindow *mw)
         s->setAttribute(Qt::WA_TransparentForMouseEvents);
         cl->addWidget(t);
         cl->addWidget(s);
+        cardLabels(c);
         c->setEnabled(i != 1 || !chapterId.isEmpty());
         what->addButton(c, i);
         cards->addWidget(c, 1);

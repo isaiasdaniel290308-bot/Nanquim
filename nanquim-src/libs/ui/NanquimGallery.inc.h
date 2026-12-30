@@ -31,7 +31,7 @@ QPixmap brandWordmark(int pixelSize, const QColor &color)
 {
     static QString s_family;
     if (s_family.isEmpty()) {
-        const int id = QFontDatabase::addApplicationFont(QStringLiteral(":/splash/fonts/brand-bold.otf"));
+        const int id = QFontDatabase::addApplicationFont(NanquimTheme::bundledFont(QStringLiteral("brand-bold.otf")));
         const QStringList families = id >= 0 ? QFontDatabase::applicationFontFamilies(id) : QStringList();
         s_family = families.isEmpty() ? QStringLiteral("Montserrat") : families.first();
     }

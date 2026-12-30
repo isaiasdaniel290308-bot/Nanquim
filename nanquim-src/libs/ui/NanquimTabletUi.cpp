@@ -85,8 +85,14 @@
 #include <kis_spontaneous_job.h>
 #include <kis_annotation.h>
 #include <kis_command_utils.h>
+#include <commands/KisNodeRenameCommand.h>
 #include <commands/kis_change_filter_command.h>
+#include <commands_new/kis_set_layer_style_command.h>
+#include <kis_psd_layer_style.h>
+#include <kis_image_signal_router.h>
+#include <kis_post_execution_undo_adapter.h>
 #include <generator/kis_generator.h>
+#include <generator/kis_generator_layer.h>
 #include <generator/kis_generator_registry.h>
 #include <kis_fill_painter.h>
 #include <kis_filter_mask.h>
@@ -141,6 +147,9 @@
 #include <KoResourcePaths.h>
 #include <KisResourceLocator.h>
 #include <KoColorBackground.h>
+#include <KoPathShape.h>
+#include <KoShapeController.h>
+#include <KoShapeGroup.h>
 #include <KoFontRegistry.h>
 #include <KoSelectedShapesProxy.h>
 #include <KoSelection.h>
@@ -158,6 +167,8 @@
 #include <QFutureWatcher>
 #include <filter/kis_filter.h>
 #include <filter/kis_filter_registry.h>
+#include <filter/kis_filter_category_ids.h>
+#include <kis_lod_transform.h>
 #include <filter/kis_filter_configuration.h>
 #include <KisGlobalResourcesInterface.h>
 #include "kis_guides_config.h"
@@ -331,7 +342,13 @@ namespace
 #include "NanquimSubViewRuler.inc.h"
 
 #include "NanquimModel3dLive.inc.h"
+#include "NanquimLayerFloat.inc.h"
 #include "NanquimToneLive.inc.h"
+#include "NanquimLinesLive.inc.h"
+#include "NanquimOutlineLive.inc.h"
+#include "NanquimExtractLive.inc.h"
+#include "NanquimBlueDraft.inc.h"
+#include "NanquimSfx.inc.h"
 #include "NanquimModel3dSheet.inc.h"
 
 #include "NanquimWebtoonSheets.inc.h"
@@ -386,6 +403,9 @@ void NanquimTabletUi::install(KisMainWindow *mw)
     s_classic = isClassicMode();
     s_recorder = new NanquimTimelapseRecorder(mw);
     KisGeneratorRegistry::instance()->add(KisGeneratorSP(new NanquimGrainGenerator())); // antes de abrir qualquer desenho
+    installLinesGenerator();
+    KisFilterRegistry::instance()->add(KisFilterSP(new NanquimExtractFilter()));
+    KisFilterRegistry::instance()->add(KisFilterSP(new NanquimBlueFilter()));
     {
         QPointer<KisMainWindow> areaGuard(mw);
         QObject::connect(KisPart::instance(), &KisPart::sigViewAdded, mw, [areaGuard](KisView *) {
@@ -609,8 +629,19 @@ void NanquimTabletUi::install(KisMainWindow *mw)
     // a janela de pincéis existe nos dois modos (no Clássico, abre pelo "+ Pincéis" da coluna)
     buildBrushPanel(mw);
     buildTextPanel(mw);
-    buildLiveLayers(mw, {model3dKind(), toneKind()});
-    if (s_classic) qApp->installEventFilter(new BrushPanelCloser(mw));   // no Tablet, o PanelCloser cuida
+    buildLiveLayers(mw, {
+        model3dKind(),
+        liveKind<NanquimToneLive>(i18n("Mexer na retícula"), i18n("Mudar o padrão, a densidade, a LPI, o ângulo e a cor destes pontos")),
+        liveKind<NanquimLinesLive>(i18n("Mexer nas linhas"), i18n("Mudar o tipo, a quantidade, a espessura, o centro e a cor destas linhas")),
+        liveKind<NanquimOutlineLive>(i18n("Mexer no contorno"), i18n("Mudar a espessura, o lado e a cor do contorno desta camada")),
+        liveKind<NanquimExtractLive>(i18n("Mexer na linha extraída"), i18n("Mudar a grossura, o detalhe, as sombras e a cor do traço")),
+        sfxKind(),
+        blueDraftKind(),
+    });
+    if (s_classic) { // no Tablet, installPanelBehavior cuida
+        qApp->installEventFilter(new BrushPanelCloser(mw));
+        qApp->installEventFilter(new NanquimSlider::SliderTouchFilter(mw)); // o controle vai para onde a caneta tocou
+    }
     installGallery(mw);
     buildNanquimMenu(mw);
     qApp->installEventFilter(new PopupAnimator(mw));

@@ -122,30 +122,16 @@ jobs:
           cp "$FONTS/Montserrat-Bold.ttf" "$RES/montserrat_bold.ttf"
           ls -la "$FONTS" "$RES"
 
-      - name: Fonte da interface (Atkinson Hyperlegible Next, SIL OFL; reserva Montserrat)
+      - name: Fonte da interface (Atkinson Hyperlegible Next, SIL OFL)
         shell: bash
         run: |
           FONTS=krita/krita/data/splash/fonts
-          cp "$FONTS/Montserrat-Regular.ttf" "$FONTS/ui-regular.otf"
-          cp "$FONTS/Montserrat-Medium.ttf" "$FONTS/ui-medium.otf"
-          cp "$FONTS/Montserrat-Bold.ttf" "$FONTS/ui-bold.otf"
-          cp "$FONTS/Montserrat-Bold.ttf" "$FONTS/brand-bold.otf"
-          # Atkinson Hyperlegible Next (Braille Institute): letras que não se
-          # confundem, feita para baixa visão. Arquivos estáticos do CTAN.
-          get() {
-            for m in https://mirrors.ctan.org https://ctan.math.illinois.edu https://ctan.csail.mit.edu; do
-              if curl -fsSL --retry 2 -o "$2" "$m/fonts/atkinson/opentype/AtkinsonHyperlegibleNext-$1.otf"; then
-                echo "Atkinson $1: $m"; return 0
-              fi
-            done
-            echo "Atkinson $1 não baixou; fica a Montserrat"; return 1
-          }
-          get Regular "$FONTS/ui-regular.otf" || true
-          get Medium "$FONTS/ui-medium.otf" || true
-          get Bold "$FONTS/ui-bold.otf" || true
-          get ExtraBold "$FONTS/brand-bold.otf" || true
-          curl -fsSL --retry 2 -o "$FONTS/Atkinson-OFL.txt" \
-            https://raw.githubusercontent.com/googlefonts/atkinson-hyperlegible-next/main/OFL.txt || true
+          # Atkinson Hyperlegible Next (Braille Institute): letras que não se confundem, feita para
+          # baixa visão. Fica no próprio repo (fontes/), a mesma no Android e no Windows
+          for par in Regular:ui-regular Medium:ui-medium Bold:ui-bold ExtraBold:brand-bold; do
+            cp -v "nanquim/fontes/AtkinsonHyperlegibleNext-${par%%:*}.otf" "$FONTS/${par##*:}.otf"
+          done
+          cp nanquim/fontes/Atkinson-OFL.txt "$FONTS/"
           # as mesmas fontes para a abertura nativa (Java)
           RES=krita/packaging/android/apk/res/font
           cp "$FONTS/brand-bold.otf" "$RES/brand_bold.otf"

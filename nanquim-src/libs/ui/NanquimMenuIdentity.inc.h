@@ -129,9 +129,9 @@ const char *CLASSIC_DOCK_STYLE =
     "QLabel { color: #cfcabf; }"
     "QCheckBox, QRadioButton { color: #eeeae0; spacing: 8px; }"
     "QCheckBox::indicator { width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid #7a766d; background: #2e2d29; }"
-    "QCheckBox::indicator:checked { background: #2f7568; border-color: #6fbfad; }"
+    "QCheckBox::indicator:checked { background: #2f7568; border-color: #6fbfad; image: nq-visto; }"
     "QRadioButton::indicator { width: 18px; height: 18px; border-radius: 9px; border: 1.5px solid #7a766d; background: #2e2d29; }"
-    "QRadioButton::indicator:checked { background: #2f7568; border-color: #6fbfad; }"
+    "QRadioButton::indicator:checked { background: #2f7568; border-color: #6fbfad; image: nq-ponto; }"
     "QGroupBox { border: 1px solid #4a4842; border-radius: 8px; margin-top: 18px; padding: 8px 6px 6px; }"
     "QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 4px; color: #a8a398; }"
     "QSlider::groove:horizontal { height: 4px; border-radius: 2px; background: #4a4842; }"
@@ -291,6 +291,7 @@ const char *SHEET_STYLE =
     "QLabel#nqBody { color: #cfcabf; font-size: 14px; }"
     "QLabel#nqItem { font-size: 14px; font-weight: 600; }"
     "QLabel#nqSmall { color: #a8a398; font-size: 12px; }"
+    "QLabel#nqItem:disabled, QLabel#nqSmall:disabled { color: #7a766d; }"
     "QPushButton { min-height: 44px; padding: 0 18px; border-radius: 10px; border: 1px solid #4a4842;"
     "  background: #34332e; color: #eeeae0; font-size: 14px; font-weight: 600; }"
     "QPushButton:pressed { background: #4a4842; border-color: #3e8e7e; }"
@@ -304,6 +305,7 @@ const char *SHEET_STYLE =
     "QPushButton.nqChip:checked { border: none; color: #ffffff;"
     "  background: #2f7568; }"
     "QPushButton.nqCard { min-height: 64px; border-radius: 12px; padding: 8px; }"
+    "QPushButton.nqCard[nqTall=\"true\"] { min-height: 110px; }"
     "QPushButton.nqCard:checked { background: #2a3d38; border: 2px solid #3e8e7e; }"
     "QPushButton.nqSwatch { min-height: 44px; max-height: 44px; min-width: 44px; max-width: 44px; padding: 0; border-radius: 10px; }"
     "QPushButton.nqSwatch:checked { border: 2px solid #3e8e7e; }"
@@ -316,7 +318,7 @@ const char *SHEET_STYLE =
     "QCheckBox { color: #eeeae0; font-size: 14px; spacing: 12px; min-height: 36px; }"
     "QCheckBox::indicator { width: 22px; height: 22px; border-radius: 6px; border: 2px solid #7a766d; background: #2e2d29; }"
     "QCheckBox::indicator:checked { border-color: #6fbfad;"
-    "  background: #2f7568; }"
+    "  background: #2f7568; image: nq-visto; }"
     "QSlider { min-height: 40px; }"
     "QSlider::groove:horizontal { height: 6px; border-radius: 3px; background: #4a4842; }"
     "QSlider::sub-page:horizontal { height: 6px; border-radius: 3px; background: #6fbfad; }"
@@ -335,6 +337,9 @@ QDialog *makeSheet(KisMainWindow *mw, int width, int height = 0)
     QDialog *d = new QDialog(mw);
     d->setObjectName(QStringLiteral("nanquimSheet"));
     d->setAttribute(Qt::WA_DeleteOnClose);
+#if NANQUIM_HAS_KACCEL
+    KAcceleratorManager::setNoAccel(d); // sem letra sublinhada nos nomes
+#endif
     d->setWindowFlags(Qt::Dialog | Qt::FramelessWindowHint);
     d->setStyleSheet(NanquimTheme::recolorStyle(QLatin1String(SHEET_STYLE))
                      + NanquimTheme::panelTextureRule(QStringLiteral("QDialog#nanquimSheet")));
@@ -367,6 +372,20 @@ QPushButton *nqChip(const QString &text, QWidget *parent, QButtonGroup *group, i
     b->setCheckable(true);
     if (group) group->addButton(b, id);
     return b;
+}
+
+// nomes e desenhos dentro de um cartão acompanham o marcado (chame depois de pôr todos)
+void cardLabels(QPushButton *card)
+{
+    const auto dress = [card](bool on) {
+        for (QLabel *l : card->findChildren<QLabel*>()) {
+            l->setProperty("nqOn", on);
+            l->style()->unpolish(l);
+            l->style()->polish(l);
+        }
+    };
+    dress(card->isChecked());
+    QObject::connect(card, &QAbstractButton::toggled, card, dress);
 }
 
 QFrame *nqDivider(QWidget *parent)

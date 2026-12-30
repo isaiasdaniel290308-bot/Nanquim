@@ -151,6 +151,10 @@ jobs:
           cp -v "$GITHUB_WORKSPACE/nanquim/fontes/Bangers-Regular.ttf" \
                 "$GITHUB_WORKSPACE/nanquim/fontes/PermanentMarker-Regular.ttf" \
                 "$GITHUB_WORKSPACE/nanquim/fontes/Anton-Regular.ttf" "$FONTS/"
+          # fonte da interface: a mesma do Android, com os nomes que o app procura
+          for par in Regular:ui-regular Medium:ui-medium Bold:ui-bold ExtraBold:brand-bold; do
+            cp -v "$GITHUB_WORKSPACE/nanquim/fontes/AtkinsonHyperlegibleNext-${par%%:*}.otf" "$FONTS/${par##*:}.otf"
+          done
           ls -la "$FONTS"
 
       - name: Preparar scripts de dependências do Krita (krita-deps-management)

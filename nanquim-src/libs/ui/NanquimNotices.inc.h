@@ -1061,7 +1061,7 @@ void showAbout(KisMainWindow *mw)
     d->open();
 }
 
-// guia em português simples de camadas, máscaras e ajustes (aberto pelo "Mais…" das Camadas)
+// guia em português simples de camadas, máscaras e ajustes (aberto pelo "Mais" das Camadas)
 void showLayersGuideSheet(KisMainWindow *mw)
 {
     if (!mw) return;
@@ -1076,9 +1076,9 @@ void showLayersGuideSheet(KisMainWindow *mw)
     const Item items[] = {
         {"Máscara de camada",
          "Esconde partes de uma camada sem apagar nada. Na máscara, pinte de preto onde quer esconder e de "
-         "branco onde quer mostrar. Errou? Pinte ao contrário e a parte volta. Botão: Máscara… → Máscara de camada."},
+         "branco onde quer mostrar. Errou? Pinte ao contrário e a parte volta. Botão: Máscara → Máscara de camada."},
         {"Máscara de degradê",
-         "É uma máscara de camada com um degradê, para a camada sumir aos poucos. Botão: Máscara… → Máscara de "
+         "É uma máscara de camada com um degradê, para a camada sumir aos poucos. Botão: Máscara → Máscara de "
          "degradê. A ferramenta Degradê abre sozinha: arraste no quadro, e o branco revela e o preto esconde."},
         {"Máscara de corte",
          "A camada só aparece onde há tinta nas camadas de baixo, no mesmo grupo. Serve para pintar cor e sombra "
@@ -1086,7 +1086,7 @@ void showLayersGuideSheet(KisMainWindow *mw)
          "O botão Máscara de corte liga e desliga na camada ativa."},
         {"Máscara de colorização",
          "Pinta as cores chapadas dentro do contorno com poucos riscos. Passos: 1) deixe o contorno limpo e "
-         "fechado numa camada; 2) com essa camada selecionada, toque em Máscara… → Máscara de colorização; "
+         "fechado numa camada; 2) com essa camada selecionada, toque em Máscara → Máscara de colorização; "
          "3) escolha uma cor e faça um risco curto dentro de cada área (pele, cabelo, roupa), usando uma cor "
          "por área; 4) nas Opções da ferramenta (menu …), toque em Atualizar e espere; 5) se a cor vazar para "
          "fora, há uma falha no contorno: feche a linha e atualize de novo. Quando gostar, abra o menu da "

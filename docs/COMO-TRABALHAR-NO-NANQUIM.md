@@ -128,12 +128,23 @@ Guia para qualquer pessoa ou IA que for mexer no código do Nanquim nesta arquit
 - A retícula é uma máscara de filtro do próprio Krita (`halftone`, com o gerador `screentone`) na camada: o cinza continua embaixo e o Krita recalcula os pontos sozinho quando se pinta ou apaga. Abre no Krita comum, menos o padrão Ruído, que usa o gerador nosso `nanquimgrain`.
 - `applyTone` é o único lugar que escreve no filtro. Os ajustes da pessoa também vão no próprio filtro (`nanquim_reticula_*`), e `readTone` lê de volta: undo, cópia de camada e arquivo reaberto funcionam sem guardar nada à parte.
 - Um tom só é uma camada pintada de cinza médio (`TONE_FLAT_GRAY`) e a densidade sai do brilho do filtro: cobertura = densidade quando brilho = 75 − 0,5 × densidade, com contraste 50. Preto puro fica preto e branco fica branco.
-- `preview()` muda a página enquanto o controle anda; `commit()` guarda um passo do desfazer. A primeira vez do comando não refaz a página de propósito: fazer de novo dobrava a espera numa A4 em 600 DPI.
+- A janelinha e o desfazer vêm da base `NanquimLayerFloat` (abaixo).
+
+### Mexer nas camadas vivas: linhas, contorno, onomatopeia, extrair linha e rascunho azul
+
+- **Base das janelinhas (`NanquimLayerFloat.inc.h`):** quem herda diz como ler da camada (`reload`), o que guardar antes (`begin`), como mostrar (`apply`) e qual comando desfaz (`finish`). A página acompanha o controle e, quando a pessoa para, entra **um** passo no desfazer, por `postExecutionUndoAdapter`. Não use `undoAdapter()->addCommand` para isso: ele espera a página inteira com a tela parada (segundos numa A4 em 600 DPI).
+- Janelinha nova: uma classe com `static KisNodeSP find(KisNodeSP)` e uma linha `liveKind<Classe>(...)` em `buildLiveLayers`.
+- **Linhas (`NanquimLinesLive.inc.h`):** camada geradora. O gerador embrulha o `screentone` do Krita, com o mesmo id, para o Krita comum não jogar a camada fora (lá ela aparece como retícula). Só os ajustes são guardados; `linePolygons` refaz as linhas, e cada bloco da página desenha só o pedaço dele (`clipLine`). A borracha apaga na seleção da própria camada, então mudar um ajuste não traz de volta o que foi apagado.
+- **Contorno (`NanquimOutlineLive.inc.h`):** é o traçado do estilo de camada do Krita, o mesmo do Photoshop.
+- **Onomatopeia (`NanquimSfx.inc.h`):** letras em vetor, num grupo cujo nome guarda os ajustes (`nq-sfx-` e um JSON). "Corrigir" troca o grupo e mantém lugar, giro e tamanho. O contorno é próprio (`growLetter`, só para fora): o do Qt deixava espinhos nas quinas.
+- **Extrair linha (`NanquimExtractLive.inc.h`):** filtro nosso, `nanquimextrair`, numa máscara. A grossura acompanha o tamanho da página. Fora da página vale o pixel da beira, senão nasce um traço em volta.
+- **Rascunho azul (`NanquimBlueDraft.inc.h`):** filtro nosso, `nanquimazul`, numa máscara. A exportação pula a camada (`isBlueDraft` em `renderPage`).
+- Os filtros nossos somem no Krita comum; o desenho embaixo continua inteiro.
 
 ### Mexer nas janelinhas da página e nos ajustes lembrados (`NanquimFloat.inc.h`)
 
-- `NanquimFloat` é a base das janelinhas por cima do desenho (modelo 3D e retícula): título, recolher, fechar, arrastar e não sair da tela. Ao abrir, `settle()` a põe ao lado de outra que já esteja aberta.
-- Tipo novo de camada que se mexe depois: um `LiveLayerKind` a mais em `buildLiveLayers`. O botão embaixo da página aparece sozinho quando a camada escolhida é daquele tipo.
+- `NanquimFloat` é a base das janelinhas por cima do desenho (modelo 3D e, por `NanquimLayerFloat`, as camadas vivas): título, recolher, fechar, arrastar e não sair da tela. Ao abrir, `settle()` a põe ao lado de outra que já esteja aberta.
+- Tipo novo de camada que se mexe depois: um `LiveLayerKind` a mais em `buildLiveLayers`. O botão embaixo da página aparece sozinho quando a camada escolhida é daquele tipo, e a janelinha some e volta junto com a camada, até pelo desfazer.
 - `remember(d, "janela.ajuste", controle)` faz a janela abrir com o último valor usado. Chame no fim, com as ligações prontas, logo antes de `d->open()`. Só grava ao aplicar; Cancelar não muda nada. Não use em opção que estraga a página se for esquecida ligada (esconder rascunhos, só preto e branco).
 
 ### Mexer nas juntas e nos dedos do Estúdio 3D (`NanquimModel3d.h`)
@@ -198,6 +209,9 @@ Só mexa em `patches/` se precisar de um gancho novo no código do Krita:
 
 - **Cores:** vêm de `NanquimTheme::palette()`. Lá estão as cores que seguem o destaque escolhido pelo usuário (`accent`, `accentLight`, `accentDark`...) e as fixas (`text`, `textMuted`, `textFaint`, `paper`, `danger`, `success`, `warning`, `axis[3]`). Não escreva verdete à mão em `QColor`, porque ele não acompanha a troca de cor do app. Em folha de estilo, passe o texto pelo `NanquimTheme::recolorStyle()`.
 - **Medidas:** vêm de `NanquimTheme::Ui`: cantos (6, 10, 14 ou pílula), alturas de toque (36, 44 e 52), fontes (11, 12, 14, 16 e 20), pesos (400, 600 e 700) e espaçamentos (4, 8, 12, 16 e 24).
+- **Fontes:** `NanquimTheme::bundledFont` procura a fonte nos lugares de cada sistema (dentro do app no Android, `fonts` ao lado do programa no Windows). Fonte nova: o arquivo em `fontes/`, a cópia no `windows.yml` e a licença.
+- **Marcado:** o Qt ignora o `:checked` do pai num estilo como `QPushButton:checked QLabel`, e pinta todos. Nomes dentro de um cartão levam a marca `nqOn` (`cardLabels`).
+- **Controles deslizantes:** nos dois modos, `SliderTouchFilter` leva o controle para onde a caneta tocou.
 - **Movimento:** `Ui::MotionFast` (120 ms), `MotionMedium` (180 ms) e `MotionSlow` (260 ms), com `uiEaseOut()` para entrar e `uiEaseExit()` para sair. Prefira animar uma foto leve (`NanquimOverlay`, `runOverlay`, `lightShot`) a mover widgets de verdade, e respeite `reducedMotionEnabled()`.
 - **Animação nova:** passe um nome para o `runOverlay`, ou chame `nqTrackAnimation(anim, "nome")` logo depois de criar a animação. Assim ela aparece no medidor de fluidez (Configurações › Desempenho › Medir fluidez das animações › Ver medições).
 - **Contexto:** a auditoria completa e a ordem da migração das telas antigas estão em `docs/AUDITORIA-interface.md`.

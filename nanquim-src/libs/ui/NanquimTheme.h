@@ -25,6 +25,7 @@
 #include <QRandomGenerator>
 #include <QStandardPaths>
 #include <QRegularExpression>
+#include <QSaveFile>
 #include <QString>
 #include <QStringList>
 #include <QWidget>
@@ -457,45 +458,48 @@ inline QString registerFontFile(const QString &path)
     return fams.isEmpty() ? QString() : fams.first();
 }
 
+// Onde está uma fonte que veio no pacote: dentro do app no Android, na pasta do programa no PC
+inline QString bundledFont(const QString &fileName)
+{
+    const QStringList candidates = {
+        QStringLiteral(":/splash/fonts/") + fileName,
+        QStringLiteral("assets:/fonts/") + fileName,
+        QCoreApplication::applicationDirPath() + QStringLiteral("/fonts/") + fileName,
+        QCoreApplication::applicationDirPath() + QStringLiteral("/../share/nanquim/fonts/") + fileName,
+    };
+    for (const QString &p : candidates) {
+        if (QFileInfo::exists(p)) return p;
+    }
+    return candidates.first();
+}
+
 inline void registerBundledFonts()
 {
     FontRegistry &reg = fontRegistry();
     if (reg.initialized) return;
     reg.initialized = true;
 
-    // 1. Atkinson Hyperlegible Next (padrão, já empacotada em :/splash/fonts/)
+    // 1. Atkinson Hyperlegible Next (padrão)
     QString atk;
     for (const char *w : {"regular", "medium", "bold"}) {
-        const QString fam = registerFontFile(QStringLiteral(":/splash/fonts/ui-%1.otf").arg(QLatin1String(w)));
+        const QString fam = registerFontFile(bundledFont(QStringLiteral("ui-%1.otf").arg(QLatin1String(w))));
         if (atk.isEmpty() && !fam.isEmpty()) atk = fam;
     }
     if (!atk.isEmpty()) reg.families.insert(QStringLiteral("atkinson"), atk);
 
-    // 2. Montserrat (já empacotada em :/splash/fonts/)
+    // 2. Montserrat
     QString mont;
     for (const char *w : {"Regular", "Medium", "SemiBold", "Bold"}) {
-        const QString fam = registerFontFile(QStringLiteral(":/splash/fonts/Montserrat-%1.ttf").arg(QLatin1String(w)));
+        const QString fam = registerFontFile(bundledFont(QStringLiteral("Montserrat-%1.ttf").arg(QLatin1String(w))));
         if (mont.isEmpty() && !fam.isEmpty()) mont = fam;
     }
     reg.families.insert(QStringLiteral("montserrat"), mont.isEmpty() ? QStringLiteral("Montserrat") : mont);
 
-    // 3. IBM Plex Sans e Bricolage Grotesque (APK em assets/fonts/ ou pasta local no Windows)
-    auto resolveFontPath = [](const QString &fileName) -> QString {
-        const QStringList candidates = {
-            QStringLiteral("assets:/fonts/") + fileName,
-            QCoreApplication::applicationDirPath() + QStringLiteral("/fonts/") + fileName,
-            QCoreApplication::applicationDirPath() + QStringLiteral("/../share/nanquim/fonts/") + fileName,
-        };
-        for (const QString &p : candidates) {
-            if (QFileInfo::exists(p)) return p;
-        }
-        return candidates.first();
-    };
+    // 3. IBM Plex Sans e Bricolage Grotesque
     auto loadAssetFamily = [&](const QString &key, const QString &prefix) {
         QString fam;
         for (const char *w : {"Regular", "Medium", "SemiBold", "Bold"}) {
-            const QString got = registerFontFile(
-                resolveFontPath(QStringLiteral("%1-%2.ttf").arg(prefix, QLatin1String(w))));
+            const QString got = registerFontFile(bundledFont(QStringLiteral("%1-%2.ttf").arg(prefix, QLatin1String(w))));
             if (fam.isEmpty() && !got.isEmpty()) fam = got;
         }
         if (!fam.isEmpty()) reg.families.insert(key, fam);
@@ -632,15 +636,34 @@ inline QString inkStyle(const QString &qss)
         last = m.capturedEnd(0);
     }
     out += qss.midRef(last);
-    // garante contraste nos QLabel dentro de cartões ativos (ex.: "Tablet" em Configurações)
+    // nomes dentro de um cartão marcado. O Qt ignora o ":checked" do pai, e pintava assim os cartões todos:
+    // a marca nqOn vai em cada nome (ver cardLabels)
     if (out.contains(QLatin1String("nqCard:checked"))) {
         out += QStringLiteral(
-            " QPushButton.nqCard:checked QLabel, QPushButton.nqCard:checked QLabel#nqItem { color: %1; background: transparent; }"
-            " QPushButton.nqCard:checked QLabel#nqSmall,"
-            " QPushButton.nqCard:checked QLabel#nqHint { color: %2; background: transparent; }")
+            " QLabel[nqOn=\"true\"], QLabel#nqItem[nqOn=\"true\"] { color: %1; background: transparent; }"
+            " QLabel#nqSmall[nqOn=\"true\"], QLabel#nqHint[nqOn=\"true\"] { color: %2; background: transparent; }")
             .arg(inkHex, mutedHex);
     }
     return out;
+}
+
+// Visto da caixinha e ponto da opção: sem eles, marcado e desmarcado só mudavam de cor
+inline QString checkImage(bool dot)
+{
+    ensureLoaded();
+    const QString color = isSumieBase(state().s) ? QStringLiteral("#151311") : isInkBase(state().s) ? QStringLiteral("#15171a") : QStringLiteral("#ffffff");
+    const QString path = QDir(themeDataDir()).filePath(QStringLiteral("%1-%2.svg").arg(dot ? QStringLiteral("ponto") : QStringLiteral("visto"), color.mid(1)));
+    if (!QFileInfo::exists(path)) {
+        QSaveFile f(path);
+        if (f.open(QIODevice::WriteOnly)) {
+            f.write(QStringLiteral("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"22\" height=\"22\" viewBox=\"0 0 22 22\">%1</svg>")
+                    .arg(dot ? QStringLiteral("<circle cx=\"11\" cy=\"11\" r=\"4.5\" fill=\"%1\"/>").arg(color)
+                             : QStringLiteral("<path d=\"M5 11.6 9.2 15.8 17 6.9\" fill=\"none\" stroke=\"%1\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>").arg(color))
+                    .toUtf8());
+            f.commit();
+        }
+    }
+    return QStringLiteral("url(\"%1\")").arg(path);
 }
 
 inline QString recolorStyle(const QString &qssIn)
@@ -702,6 +725,8 @@ inline QString recolorStyle(const QString &qssIn)
     for (const Map &m : maps) {
         out.replace(QLatin1String(m.tok), m.to);
     }
+    if (out.contains(QLatin1String("nq-visto"))) out.replace(QLatin1String("nq-visto"), checkImage(false));
+    if (out.contains(QLatin1String("nq-ponto"))) out.replace(QLatin1String("nq-ponto"), checkImage(true));
     return out;
 }
 

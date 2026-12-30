@@ -4,7 +4,7 @@
  *  SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-void showOnomatopoeiaSheet(KisMainWindow *mw);
+void showOnomatopoeiaSheet(KisMainWindow *mw, KisNodeSP editing = KisNodeSP());
 
 void showComicsSheet(KisMainWindow *mw, int tab)
 {
@@ -35,7 +35,8 @@ void showComicsSheet(KisMainWindow *mw, int tab)
         QPushButton *b = nqButton(QString(), panelsPage);
         b->setProperty("class", QStringLiteral("nqCard"));
         b->setCheckable(true);
-        b->setFixedSize(116, 128);
+        b->setProperty("nqTall", true); // a altura vem do estilo; fixa aqui, ele cortava o desenho
+        b->setFixedWidth(116);
         QVBoxLayout *bl = new QVBoxLayout(b);
         bl->setContentsMargins(6, 8, 6, 6);
         bl->setSpacing(4);
@@ -48,6 +49,7 @@ void showComicsSheet(KisMainWindow *mw, int tab)
         name->setAttribute(Qt::WA_TransparentForMouseEvents);
         bl->addWidget(icon, 1);
         bl->addWidget(name);
+        cardLabels(b);
         layoutGroup->addButton(b, i);
         grid->addWidget(b, i / 5, i % 5);
     }
@@ -73,6 +75,7 @@ void showComicsSheet(KisMainWindow *mw, int tab)
     QDoubleSpinBox *gutterY = spin(i18n("Entre faixas"), 0, 10, 2.5, QStringLiteral(" %"));
     QDoubleSpinBox *border = spin(i18n("Borda"), 0.5, 40, qMax(2.0, view->image()->width() * 0.0012), QStringLiteral(" px"));
     pl->addLayout(numbers);
+    pl->addStretch(1);
     stack->addWidget(panelsPage);
 
     // --- balões --------------------------------------------------------------------
@@ -94,7 +97,8 @@ void showComicsSheet(KisMainWindow *mw, int tab)
         kl->setContentsMargins(6, 8, 6, 6);
         kl->setSpacing(4);
         QLabel *icon = new QLabel(b);
-        icon->setPixmap(balloonKindIcon(i));
+        icon->setPixmap(balloonKindIcon(i, false));
+        QObject::connect(b, &QPushButton::toggled, icon, [icon, i](bool on) { icon->setPixmap(balloonKindIcon(i, on)); });
         icon->setAlignment(Qt::AlignCenter);
         icon->setAttribute(Qt::WA_TransparentForMouseEvents);
         QLabel *name = nqLabel(kindNames[i], "nqSmall", b);
@@ -102,6 +106,7 @@ void showComicsSheet(KisMainWindow *mw, int tab)
         name->setAttribute(Qt::WA_TransparentForMouseEvents);
         kl->addWidget(icon, 1);
         kl->addWidget(name);
+        cardLabels(b);
         kindGroup->addButton(b, i);
         kinds->addWidget(b, i / 3, i % 3);
     }
@@ -121,6 +126,7 @@ void showComicsSheet(KisMainWindow *mw, int tab)
     QCheckBox *outlineCheck = new QCheckBox(i18n("Contorno branco no texto (destaca sobre fundo escuro)"), balloonsPage);
     outlineCheck->setFocusPolicy(Qt::NoFocus);
     bpl->addWidget(outlineCheck);
+    bpl->addStretch(1);
     stack->addWidget(balloonsPage);
 
     QHBoxLayout *actions = new QHBoxLayout();
@@ -281,7 +287,7 @@ void showComicHubSheet(KisMainWindow *mw)
             ic->setAttribute(Qt::WA_TransparentForMouseEvents);
             ic->setStyleSheet(QStringLiteral("background: transparent;"));
             ic->setPixmap(svgPixmap(QString::fromUtf8(c.icon), tp.accentLight, 28));
-            cl->addWidget(ic, 0, Qt::AlignTop);
+            cl->addWidget(ic, 0, Qt::AlignVCenter);
             QVBoxLayout *tx = new QVBoxLayout();
             tx->setSpacing(2);
             QLabel *t = nqLabel(c.title, "nqItem", card, true);
@@ -290,8 +296,10 @@ void showComicHubSheet(KisMainWindow *mw)
             QLabel *inf = nqLabel(card->isEnabled() ? c.info : i18n("Abra uma página para usar."), "nqSmall", card, true);
             inf->setAttribute(Qt::WA_TransparentForMouseEvents);
             inf->setStyleSheet(QStringLiteral("background: transparent; color: %1; font-size: 12px;").arg(tp.textMuted.name()));
+            tx->addStretch(1); // título e descrição juntos, no meio do cartão
             tx->addWidget(t);
             tx->addWidget(inf);
+            tx->addStretch(1);
             cl->addLayout(tx, 1);
             const std::function<void()> run = c.run;
             const std::function<QString()> live = c.liveTitle;
@@ -334,14 +342,14 @@ void showComicHubSheet(KisMainWindow *mw)
         addSection(hl, i18n("Mangá"), {
             {Svg::TONE, i18n("Retícula"), i18n("Pontos, linhas, grade ou ruído que acompanham o cinza."), true,
              [mwGuard]() { if (mwGuard) showScreentoneSheet(mwGuard); }},
-            {Svg::SPEED, i18n("Linhas de velocidade e foco"), i18n("Gera as linhas de ação e de concentração."), true,
+            {Svg::SPEED, i18n("Linhas de velocidade e foco"), i18n("Entram na página num toque e continuam ajustáveis."), true,
              [mwGuard]() { if (mwGuard) showSpeedlinesSheet(mwGuard); }},
-            {Svg::EXTRACT, i18n("Extrair linha"), i18n("Tira a arte-final de uma foto ou rascunho, numa camada nova."), true,
+            {Svg::EXTRACT, i18n("Extrair linha"), i18n("Mostra a foto ou o rascunho da camada como traço de nanquim."), true,
              [mwGuard]() { if (mwGuard) showExtractLineSheet(mwGuard); }},
-            {Svg::OUTLINE, i18n("Contorno na camada"), i18n("Cria um contorno ao redor do que está na camada."), true,
+            {Svg::OUTLINE, i18n("Contorno na camada"), i18n("Acompanha o que você desenhar na camada."), true,
              [mwGuard]() { if (mwGuard) showLayerOutlineSheet(mwGuard); }},
-            {Svg::DRAFT, i18n("Rascunho azul"), i18n("Passa a camada para azul claro em 1 toque."), true,
-             [mwGuard]() { if (mwGuard) applyBlueDraftLayer(mwGuard); }},
+            {Svg::DRAFT, i18n("Rascunho azul"), i18n("A camada aparece em azul claro. Outro toque traz as cores de volta."), true,
+             [mwGuard]() { if (mwGuard) toggleBlueDraft(mwGuard); }},
             {Svg::BUCKET, bucketTitle(), i18n("A lata de tinta cobre lacunas e passa um pouco da linha."), true,
              [mwGuard]() { if (mwGuard) toggleComicBucketPreset(mwGuard); }, bucketTitle, bucketOn},
         });
@@ -362,7 +370,7 @@ void showComicHubSheet(KisMainWindow *mw)
              [mwGuard]() { if (mwGuard) showComicsSheet(mwGuard, 0); }},
             {Svg::BALLOON, i18n("Balões com texto"), i18n("Balão pronto, já com a fala. Para desenhar à mão, use o botão Balão do topo."), true,
              [mwGuard]() { if (mwGuard) showComicsSheet(mwGuard, 1); }},
-            {Svg::TYPE, i18n("Onomatopeias (SFX)"), i18n("Letras afiadas com contorno duplo, halo e perspectiva."), true,
+            {Svg::TYPE, i18n("Onomatopeias (SFX)"), i18n("Letras afiadas que você pode girar, aumentar e corrigir depois."), true,
              [mwGuard]() { if (mwGuard) showOnomatopoeiaSheet(mwGuard); }},
         });
         addSection(hl, i18n("Webtoon"), {
@@ -535,19 +543,19 @@ void populateRulersMenu(KisMainWindow *mw, QMenu *menu, QWidget *anchor)
     QObject::connect(toneAct, &QAction::triggered, mw, [mwGuard]() {
         if (mwGuard) showScreentoneSheet(mwGuard);
     });
-    QAction *speedAct = menu->addAction(designIcon(Svg::SPEED, 18), i18n("Linhas de velocidade e foco…"));
+    QAction *speedAct = menu->addAction(designIcon(Svg::SPEED, 18), i18n("Linhas de velocidade e foco"));
     QObject::connect(speedAct, &QAction::triggered, mw, [mwGuard]() {
         if (mwGuard) showSpeedlinesSheet(mwGuard);
     });
-    QAction *outlineAct = menu->addAction(designIcon(Svg::OUTLINE, 18), i18n("Contorno na camada…"));
+    QAction *outlineAct = menu->addAction(designIcon(Svg::OUTLINE, 18), i18n("Contorno na camada"));
     QObject::connect(outlineAct, &QAction::triggered, mw, [mwGuard]() {
         if (mwGuard) showLayerOutlineSheet(mwGuard);
     });
-    QAction *blueDraftAct = menu->addAction(designIcon(Svg::DRAFT, 18), i18n("Rascunho azul (1 toque)"));
+    QAction *blueDraftAct = menu->addAction(designIcon(Svg::DRAFT, 18), i18n("Rascunho azul"));
     QObject::connect(blueDraftAct, &QAction::triggered, mw, [mwGuard]() {
-        if (mwGuard) applyBlueDraftLayer(mwGuard);
+        if (mwGuard) toggleBlueDraft(mwGuard);
     });
-    QAction *extractAct = menu->addAction(designIcon(Svg::EXTRACT, 18), i18n("Extrair linha da camada…"));
+    QAction *extractAct = menu->addAction(designIcon(Svg::EXTRACT, 18), i18n("Extrair linha da camada"));
     QObject::connect(extractAct, &QAction::triggered, mw, [mwGuard]() {
         if (mwGuard) showExtractLineSheet(mwGuard);
     });
@@ -570,966 +578,4 @@ void populateRulersMenu(KisMainWindow *mw, QMenu *menu, QWidget *anchor)
     QObject::connect(catalogAct, &QAction::triggered, mw, [mwGuard]() {
         if (mwGuard) showCommunityCatalogSheet(mwGuard);
     });
-}
-
-// Extrai contornos limpos (Sobel + preservação opcional de traços escuros) com fundo transparente
-QImage extractLineImage(const QImage &src, int sensitivity, int cleanup, bool keepDark)
-{
-    if (src.isNull() || src.width() < 2 || src.height() < 2) return QImage();
-    const QImage in = (src.format() == QImage::Format_ARGB32) ? src : src.convertToFormat(QImage::Format_ARGB32);
-    const int w = in.width();
-    const int h = in.height();
-
-    QVector<quint8> lum(w * h, 255);
-    QVector<quint8> alphaMask(w * h, 0);
-    for (int y = 0; y < h; ++y) {
-        const QRgb *row = reinterpret_cast<const QRgb*>(in.constScanLine(y));
-        const int off = y * w;
-        for (int x = 0; x < w; ++x) {
-            const QRgb px = row[x];
-            const int a = qAlpha(px);
-            alphaMask[off + x] = static_cast<quint8>(a);
-            if (a == 0) {
-                lum[off + x] = 255;
-            } else {
-                const int g = (qRed(px) * 77 + qGreen(px) * 150 + qBlue(px) * 29) >> 8;
-                // compõe sobre papel branco para evitar borda falsa no recorte da transparência
-                lum[off + x] = static_cast<quint8>((g * a + 255 * (255 - a)) / 255);
-            }
-        }
-    }
-
-    QImage out(w, h, QImage::Format_ARGB32);
-    out.fill(0);
-    const qreal gain = 0.25 + (sensitivity / 100.0) * 1.85;
-    const int floorCut = qRound(cleanup * 1.45);
-    const int darkCut = qBound(20, 145 - cleanup, 145);
-
-    for (int y = 1; y < h - 1; ++y) {
-        QRgb *dst = reinterpret_cast<QRgb*>(out.scanLine(y));
-        const int r0 = (y - 1) * w;
-        const int r1 = y * w;
-        const int r2 = (y + 1) * w;
-        for (int x = 1; x < w - 1; ++x) {
-            const int a = alphaMask[r1 + x];
-            if (a < 8) continue;
-            const int tl = lum[r0 + x - 1], tc = lum[r0 + x], tr = lum[r0 + x + 1];
-            const int ml = lum[r1 + x - 1], mc = lum[r1 + x], mr = lum[r1 + x + 1];
-            const int bl = lum[r2 + x - 1], bc = lum[r2 + x], br = lum[r2 + x + 1];
-
-            const int gx = -tl + tr - 2 * ml + 2 * mr - bl + br;
-            const int gy = -tl - 2 * tc - tr + bl + 2 * bc + br;
-            const int mag = qRound((std::abs(gx) + std::abs(gy)) * 0.25 * gain);
-
-            int ink = 0;
-            if (mag > floorCut) {
-                ink = qBound(0, qRound((mag - floorCut) * 2.2), 255);
-            }
-            if (keepDark && mc < darkCut) {
-                const int darkInk = qBound(0, qRound((darkCut - mc) * (255.0 / qMax(1, darkCut)) * 1.35), 255);
-                if (darkInk > ink) ink = darkInk;
-            }
-            ink = (ink * a) / 255;
-            if (ink > 4) {
-                dst[x] = qRgba(0x11, 0x11, 0x11, ink);
-            }
-        }
-    }
-    return out;
-}
-
-void showExtractLineSheet(KisMainWindow *mw)
-{
-    if (!mw) return;
-    KisView *view = mw->activeView();
-    KisViewManager *vm = mw->viewManager();
-    if (!view || !view->image() || !vm) return;
-    KisImageSP image = view->image();
-
-    KisNodeSP active = vm->activeNode();
-    KisPaintDeviceSP srcDev = (active && active->paintDevice()) ? active->paintDevice() : image->projection();
-    const QRect bounds = srcDev ? srcDev->exactBounds().intersected(image->bounds()) : QRect();
-    if (bounds.isEmpty()) {
-        showToast(mw, i18n("A camada ativa está vazia"));
-        return;
-    }
-
-    const QImage fullSrc = srcDev->convertToQImage(nullptr, bounds).convertToFormat(QImage::Format_ARGB32);
-    if (fullSrc.isNull()) {
-        showToast(mw, i18n("Não foi possível ler a camada ativa"));
-        return;
-    }
-    const QImage smallSrc = (fullSrc.width() > 360 || fullSrc.height() > 240)
-            ? fullSrc.scaled(360, 240, Qt::KeepAspectRatio, Qt::SmoothTransformation)
-            : fullSrc;
-
-    QDialog *d = makeSheet(mw, 560);
-    QVBoxLayout *root = new QVBoxLayout(d);
-    root->setContentsMargins(24, 20, 24, 20);
-    root->setSpacing(14);
-    root->addLayout(sheetHeader(d, i18n("Mangá"), i18n("Extrair linha da camada")));
-
-    QLabel *preview = new QLabel(d);
-    preview->setFixedHeight(230);
-    preview->setAlignment(Qt::AlignCenter);
-    preview->setStyleSheet(QStringLiteral("background: %1; border: 1px solid %2; border-radius: 14px;")
-                               .arg(NanquimTheme::palette().paper.name(), NanquimTheme::palette().border2.name()));
-    root->addWidget(preview);
-
-    QHBoxLayout *sensHead = new QHBoxLayout();
-    sensHead->addWidget(nqLabel(i18n("Sensibilidade de borda"), "nqSmall", d));
-    sensHead->addStretch(1);
-    QLabel *sensVal = nqLabel(QStringLiteral("55%"), "nqItem", d);
-    sensHead->addWidget(sensVal);
-    root->addLayout(sensHead);
-
-    QSlider *sensSlider = new QSlider(Qt::Horizontal, d);
-    sensSlider->setRange(10, 100);
-    sensSlider->setValue(55);
-    sensSlider->setFocusPolicy(Qt::NoFocus);
-    root->addWidget(sensSlider);
-
-    QHBoxLayout *cleanHead = new QHBoxLayout();
-    cleanHead->addWidget(nqLabel(i18n("Limpeza / Contraste"), "nqSmall", d));
-    cleanHead->addStretch(1);
-    QLabel *cleanVal = nqLabel(QStringLiteral("45%"), "nqItem", d);
-    cleanHead->addWidget(cleanVal);
-    root->addLayout(cleanHead);
-
-    QSlider *cleanSlider = new QSlider(Qt::Horizontal, d);
-    cleanSlider->setRange(0, 100);
-    cleanSlider->setValue(45);
-    cleanSlider->setFocusPolicy(Qt::NoFocus);
-    root->addWidget(cleanSlider);
-
-    QCheckBox *keepDark = new QCheckBox(i18n("Preservar traços escuros (ideal para fotos 3D e rascunhos)"), d);
-    keepDark->setChecked(true);
-    keepDark->setFocusPolicy(Qt::NoFocus);
-    root->addWidget(keepDark);
-
-    root->addWidget(nqDivider(d));
-
-    QHBoxLayout *foot = new QHBoxLayout();
-    foot->setSpacing(10);
-    foot->addWidget(nqLabel(i18n("Gera uma nova camada transparente pronta para arte-final."), "nqSmall", d, true), 1);
-    QPushButton *cancelBtn = nqButton(i18n("Cancelar"), d, "nqGhost");
-    QPushButton *applyBtn = nqButton(i18n("Extrair linha"), d, "nqPrimary");
-    QObject::connect(cancelBtn, &QPushButton::clicked, d, &QDialog::reject);
-    foot->addWidget(cancelBtn);
-    foot->addWidget(applyBtn);
-    root->addLayout(foot);
-
-    auto refreshPreview = [preview, smallSrc, sensSlider, sensVal, cleanSlider, cleanVal, keepDark]() {
-        sensVal->setText(QStringLiteral("%1%").arg(sensSlider->value()));
-        cleanVal->setText(QStringLiteral("%1%").arg(cleanSlider->value()));
-        const QImage linesImg = extractLineImage(smallSrc, sensSlider->value(), cleanSlider->value(), keepDark->isChecked());
-        QImage composed(smallSrc.size(), QImage::Format_ARGB32);
-        composed.fill(QColor(0xf3, 0xee, 0xe3));
-        QPainter p(&composed);
-        p.drawImage(0, 0, linesImg);
-        p.end();
-        preview->setPixmap(QPixmap::fromImage(composed.scaled(preview->size() - QSize(12, 12),
-                                                              Qt::KeepAspectRatio, Qt::SmoothTransformation)));
-    };
-    QObject::connect(sensSlider, &QSlider::valueChanged, d, [refreshPreview](int) { refreshPreview(); });
-    QObject::connect(cleanSlider, &QSlider::valueChanged, d, [refreshPreview](int) { refreshPreview(); });
-    QObject::connect(keepDark, &QCheckBox::toggled, d, [refreshPreview](bool) { refreshPreview(); });
-    QTimer::singleShot(0, d, refreshPreview);
-
-    QPointer<KisMainWindow> mwGuard(mw);
-    QObject::connect(applyBtn, &QPushButton::clicked, d, [=]() {
-        const int sens = sensSlider->value();
-        const int clean = cleanSlider->value();
-        const bool dark = keepDark->isChecked();
-        d->accept();
-
-        if (!mwGuard) return;
-        KisView *v = mwGuard->activeView();
-        KisViewManager *m = mwGuard->viewManager();
-        if (!v || !v->image() || !m) return;
-        KisImageSP imgSp = v->image();
-
-        const QImage out = extractLineImage(fullSrc, sens, clean, dark);
-        if (out.isNull()) return;
-
-        KisPaintLayerSP layer = new KisPaintLayer(imgSp, i18n("Linha extraída"), OPACITY_OPAQUE_U8);
-        layer->paintDevice()->convertFromQImage(out, nullptr, bounds.x(), bounds.y());
-
-        KisNodeSP cur = m->activeNode();
-        KisNodeSP parent = (cur && cur->parent()) ? cur->parent() : KisNodeSP(imgSp->root());
-        KisNodeSP above = (cur && cur->parent()) ? cur : parent->lastChild();
-        KisNodeCommandsAdapter adapter(m);
-        adapter.addNode(layer, parent, above);
-        showToast(mwGuard, i18n("Linha extraída em nova camada"));
-    });
-    remember(d, QStringLiteral("extrair.sensibilidade"), sensSlider);
-    remember(d, QStringLiteral("extrair.limpeza"), cleanSlider);
-    remember(d, QStringLiteral("extrair.escuros"), keepDark);
-    d->open();
-}
-
-// ---------------------------------------------------------------------------
-// Kit Quadrinhos e Webtoon (patch 0121):
-// 1. Gerador de Linhas de Velocidade e Foco (radial interativo + paralelas)
-// 2. Contorno automático na camada (transformada de distância euclidiana 2D)
-// 3. Rascunho azul em 1 toque (Non-Photo Blue ignorado ao exportar)
-// 4. Lata de tinta "Modo Quadrinho" (expande 2 px, fecha lacunas, todas camadas)
-// 5. Kit Webtoon (prévia de celular com marcas de corte, fatiador e nova tira)
-// ---------------------------------------------------------------------------
-
-// Renderiza linhas de foco (mode == 0) ou velocidade paralela (mode == 1)
-QImage renderSpeedlinesImage(const QSize &size, int mode, const QPointF &centerNorm,
-                             qreal innerRadiusPct, int count, qreal thicknessPx,
-                             qreal angleDeg, int jitterPct, const QColor &ink, quint32 seed)
-{
-    QImage img(size, QImage::Format_ARGB32);
-    if (img.isNull() || size.width() < 2 || size.height() < 2) return img;
-    img.fill(0);
-
-    QPainter p(&img);
-    p.setRenderHint(QPainter::Antialiasing, true);
-    p.setPen(Qt::NoPen);
-    p.setBrush(ink);
-
-    QRandomGenerator rng(seed);
-    const qreal w = size.width();
-    const qreal h = size.height();
-    const qreal diag = std::hypot(w, h);
-    const qreal jitter = qBound(0.0, jitterPct / 100.0, 1.0);
-    const int n = qBound(12, count, 360);
-
-    if (mode == 0) {
-        // Linhas de foco radiais (triângulos afunilados apontando para o centro)
-        const QPointF c(qBound(0.05, centerNorm.x(), 0.95) * w,
-                        qBound(0.05, centerNorm.y(), 0.95) * h);
-        const qreal baseInner = qMin(w, h) * 0.5 * qBound(0.06, innerRadiusPct / 100.0, 0.85);
-        const qreal outerR = diag * 1.15;
-        const qreal stepAngle = (2.0 * M_PI) / n;
-
-        for (int i = 0; i < n; ++i) {
-            const qreal aJitter = (rng.generateDouble() - 0.5) * stepAngle * 0.85 * jitter;
-            const qreal ang = i * stepAngle + aJitter;
-            const qreal rJitter = 1.0 + (rng.generateDouble() - 0.35) * 0.55 * jitter;
-            const qreal rIn = qMax(6.0, baseInner * rJitter);
-            const qreal wJitter = 0.55 + rng.generateDouble() * 0.95 * jitter + (1.0 - jitter) * 0.45;
-            const qreal halfBase = qMax(0.6, thicknessPx * wJitter * 0.5);
-
-            const qreal ca = std::cos(ang);
-            const qreal sa = std::sin(ang);
-            const QPointF tip(c.x() + ca * rIn, c.y() + sa * rIn);
-            const QPointF outC(c.x() + ca * outerR, c.y() + sa * outerR);
-            const QPointF perp(-sa * halfBase, ca * halfBase);
-
-            QPolygonF poly;
-            poly << tip << (outC + perp) << (outC - perp);
-            p.drawPolygon(poly);
-        }
-    } else {
-        // Linhas de velocidade paralelas com pontas afuniladas
-        p.translate(w * 0.5, h * 0.5);
-        p.rotate(angleDeg);
-        const qreal span = diag * 0.65;
-        const qreal band = diag * 0.65;
-        const qreal step = (2.0 * band) / n;
-
-        for (int i = 0; i < n; ++i) {
-            const qreal yBase = -band + (i + 0.5) * step;
-            const qreal y = yBase + (rng.generateDouble() - 0.5) * step * 0.85 * jitter;
-            const qreal lenFactor = 0.45 + rng.generateDouble() * 0.55;
-            const qreal halfLen = span * (jitter > 0.05 ? lenFactor : 1.0);
-            const qreal xShift = (rng.generateDouble() - 0.5) * span * 0.7 * jitter;
-            const qreal halfW = qMax(0.5, thicknessPx * (0.45 + rng.generateDouble() * 0.85 * jitter) * 0.5);
-
-            const qreal x1 = xShift - halfLen;
-            const qreal x2 = xShift + halfLen;
-            const qreal xm = (x1 + x2) * 0.5;
-            QPolygonF poly;
-            poly << QPointF(x1, y)
-                 << QPointF(xm, y - halfW)
-                 << QPointF(x2, y)
-                 << QPointF(xm, y + halfW);
-            p.drawPolygon(poly);
-        }
-    }
-    p.end();
-    return img;
-}
-
-class SpeedlinesPreview : public QWidget
-{
-public:
-    explicit SpeedlinesPreview(QWidget *parent) : QWidget(parent)
-    {
-        setFixedSize(196, 232);
-        setCursor(Qt::CrossCursor);
-    }
-    void setImage(const QImage &img, bool showCenter, const QPointF &centerNorm)
-    {
-        m_img = img;
-        m_showCenter = showCenter;
-        m_center = centerNorm;
-        update();
-    }
-    std::function<void(const QPointF &)> onCenterChanged;
-protected:
-    void paintEvent(QPaintEvent *) override
-    {
-        QPainter g(this);
-        g.setRenderHint(QPainter::Antialiasing, true);
-        const QRectF box = QRectF(rect()).adjusted(1.0, 1.0, -1.0, -1.0);
-        QPainterPath clip;
-        clip.addRoundedRect(box, 12.0, 12.0);
-        g.save();
-        g.setClipPath(clip);
-        g.fillRect(box, QColor(0xf3, 0xee, 0xe3));
-        if (!m_img.isNull()) {
-            g.drawImage(box, m_img, QRectF(m_img.rect()));
-        }
-        if (m_showCenter) {
-            const QPointF c(box.left() + m_center.x() * box.width(),
-                            box.top() + m_center.y() * box.height());
-            g.setPen(QPen(NanquimTheme::palette().accentDark, 2.0));
-            g.setBrush(nqAlpha(NanquimTheme::palette().accentLight, 180));
-            g.drawEllipse(c, 6.0, 6.0);
-            g.drawLine(c + QPointF(-11, 0), c + QPointF(11, 0));
-            g.drawLine(c + QPointF(0, -11), c + QPointF(0, 11));
-        }
-        g.restore();
-        g.setPen(QPen(NanquimTheme::palette().border2, 1.0));
-        g.setBrush(Qt::NoBrush);
-        g.drawRoundedRect(box, 12.0, 12.0);
-    }
-    void mousePressEvent(QMouseEvent *e) override { updateCenter(e->pos()); }
-    void mouseMoveEvent(QMouseEvent *e) override
-    {
-        if (e->buttons() & Qt::LeftButton) updateCenter(e->pos());
-    }
-private:
-    void updateCenter(const QPoint &pt)
-    {
-        if (!m_showCenter || width() <= 0 || height() <= 0) return;
-        m_center = QPointF(qBound(0.08, pt.x() / qreal(width()), 0.92),
-                           qBound(0.08, pt.y() / qreal(height()), 0.92));
-        if (onCenterChanged) onCenterChanged(m_center);
-        update();
-    }
-    QImage m_img;
-    bool m_showCenter = true;
-    QPointF m_center = QPointF(0.5, 0.5);
-};
-
-void showSpeedlinesSheet(KisMainWindow *mw)
-{
-    if (!mw) return;
-    KisView *view = mw->activeView();
-    KisViewManager *vm = mw->viewManager();
-    if (!view || !view->image() || !vm) return;
-    KisImageSP image = view->image();
-
-    KisSelectionSP sel = vm->selection();
-    if (!sel) sel = image->globalSelection();
-    const bool hasSel = sel && !sel->selectedExactRect().intersected(image->bounds()).isEmpty();
-
-    QDialog *d = makeSheet(mw, 620);
-    QVBoxLayout *root = new QVBoxLayout(d);
-    root->setContentsMargins(24, 20, 24, 20);
-    root->setSpacing(14);
-    root->addLayout(sheetHeader(d, i18n("Mangá"), i18n("Linhas de velocidade e foco")));
-
-    QHBoxLayout *body = new QHBoxLayout();
-    body->setSpacing(18);
-
-    QVBoxLayout *leftCol = new QVBoxLayout();
-    leftCol->setSpacing(6);
-    SpeedlinesPreview *preview = new SpeedlinesPreview(d);
-    leftCol->addWidget(preview, 0, Qt::AlignTop);
-    QLabel *hint = nqLabel(i18n("Arraste a mira para mover o centro."), "nqSmall", d, true);
-    hint->setFixedWidth(196);
-    leftCol->addWidget(hint);
-    leftCol->addStretch(1);
-    body->addLayout(leftCol);
-
-    QVBoxLayout *controls = new QVBoxLayout();
-    controls->setSpacing(9);
-
-    controls->addWidget(nqLabel(i18n("Tipo"), "nqSmall", d));
-    QButtonGroup *modeGroup = new QButtonGroup(d);
-    controls->addLayout(chipRow(d, modeGroup, {i18n("Foco (radial)"), i18n("Velocidade (paralelas)")}, 0));
-
-    QHBoxLayout *countHead = new QHBoxLayout();
-    countHead->addWidget(nqLabel(i18n("Quantidade de linhas"), "nqSmall", d));
-    countHead->addStretch(1);
-    QLabel *countVal = nqLabel(QStringLiteral("110"), "nqItem", d);
-    countHead->addWidget(countVal);
-    controls->addLayout(countHead);
-    QSlider *countSlider = new QSlider(Qt::Horizontal, d);
-    countSlider->setRange(24, 240);
-    countSlider->setValue(110);
-    countSlider->setFocusPolicy(Qt::NoFocus);
-    controls->addWidget(countSlider);
-
-    QHBoxLayout *thickHead = new QHBoxLayout();
-    thickHead->addWidget(nqLabel(i18n("Espessura"), "nqSmall", d));
-    thickHead->addStretch(1);
-    QLabel *thickVal = nqLabel(QStringLiteral("4 px"), "nqItem", d);
-    thickHead->addWidget(thickVal);
-    controls->addLayout(thickHead);
-    QSlider *thickSlider = new QSlider(Qt::Horizontal, d);
-    thickSlider->setRange(1, 16);
-    thickSlider->setValue(4);
-    thickSlider->setFocusPolicy(Qt::NoFocus);
-    controls->addWidget(thickSlider);
-
-    QWidget *radialBox = new QWidget(d);
-    QVBoxLayout *rbl = new QVBoxLayout(radialBox);
-    rbl->setContentsMargins(0, 0, 0, 0);
-    rbl->setSpacing(4);
-    QHBoxLayout *radHead = new QHBoxLayout();
-    radHead->addWidget(nqLabel(i18n("Área livre no centro"), "nqSmall", radialBox));
-    radHead->addStretch(1);
-    QLabel *radVal = nqLabel(QStringLiteral("42%"), "nqItem", radialBox);
-    radHead->addWidget(radVal);
-    rbl->addLayout(radHead);
-    QSlider *radSlider = new QSlider(Qt::Horizontal, radialBox);
-    radSlider->setRange(10, 82);
-    radSlider->setValue(42);
-    radSlider->setFocusPolicy(Qt::NoFocus);
-    rbl->addWidget(radSlider);
-    controls->addWidget(radialBox);
-
-    QWidget *angleBox = new QWidget(d);
-    QVBoxLayout *abl = new QVBoxLayout(angleBox);
-    abl->setContentsMargins(0, 0, 0, 0);
-    abl->setSpacing(4);
-    abl->addWidget(nqLabel(i18n("Direção"), "nqSmall", angleBox));
-    const QList<int> angles = {0, 30, 45, 90, 135};
-    QButtonGroup *angleGroup = new QButtonGroup(angleBox);
-    abl->addLayout(chipRow(angleBox, angleGroup, {QStringLiteral("0°"), QStringLiteral("30°"),
-                                                  QStringLiteral("45°"), QStringLiteral("90°"),
-                                                  QStringLiteral("135°")}, 0));
-    angleBox->hide();
-    controls->addWidget(angleBox);
-
-    QHBoxLayout *jitHead = new QHBoxLayout();
-    jitHead->addWidget(nqLabel(i18n("Variação orgânica"), "nqSmall", d));
-    jitHead->addStretch(1);
-    QLabel *jitVal = nqLabel(QStringLiteral("60%"), "nqItem", d);
-    jitHead->addWidget(jitVal);
-    controls->addLayout(jitHead);
-    QSlider *jitSlider = new QSlider(Qt::Horizontal, d);
-    jitSlider->setRange(0, 100);
-    jitSlider->setValue(60);
-    jitSlider->setFocusPolicy(Qt::NoFocus);
-    controls->addWidget(jitSlider);
-
-    controls->addWidget(nqLabel(i18n("Cor"), "nqSmall", d));
-    QButtonGroup *colorGroup = new QButtonGroup(d);
-    controls->addLayout(chipRow(d, colorGroup, {i18n("Nanquim"), i18n("Branco"), i18n("Cor atual")}, 0));
-
-    body->addLayout(controls, 1);
-    root->addLayout(body);
-    root->addWidget(nqDivider(d));
-
-    QHBoxLayout *foot = new QHBoxLayout();
-    foot->setSpacing(10);
-    foot->addWidget(nqLabel(hasSel
-                            ? i18n("Recortado automaticamente pela seleção ativa.")
-                            : i18n("Gera em uma nova camada transparente com desfazer."), "nqSmall", d, true), 1);
-    QPushButton *cancelBtn = nqButton(i18n("Cancelar"), d, "nqGhost");
-    QPushButton *applyBtn = nqButton(i18n("Gerar linhas"), d, "nqPrimary");
-    QObject::connect(cancelBtn, &QPushButton::clicked, d, &QDialog::reject);
-    foot->addWidget(cancelBtn);
-    foot->addWidget(applyBtn);
-    root->addLayout(foot);
-
-    const QColor fgColor = vm->canvasResourceProvider()
-            ? vm->canvasResourceProvider()->fgColor().toQColor()
-            : QColor(0x11, 0x11, 0x11);
-    auto centerState = std::make_shared<QPointF>(0.5, 0.5);
-    const quint32 seed = QRandomGenerator::global()->generate();
-
-    auto pickInk = [colorGroup, fgColor]() {
-        const int cid = colorGroup->checkedId();
-        if (cid == 1) return QColor(0xff, 0xff, 0xff);
-        if (cid == 2) return fgColor;
-        return QColor(0x11, 0x11, 0x11);
-    };
-
-    auto refreshPreview = [=]() {
-        const int mode = qMax(0, modeGroup->checkedId());
-        const bool isRadial = (mode == 0);
-        radialBox->setVisible(isRadial);
-        angleBox->setVisible(!isRadial);
-        hint->setText(isRadial ? i18n("Arraste a mira para mover o centro.")
-                               : i18n("Linhas paralelas afuniladas para ação."));
-        countVal->setText(QString::number(countSlider->value()));
-        thickVal->setText(QStringLiteral("%1 px").arg(thickSlider->value()));
-        radVal->setText(QStringLiteral("%1%").arg(radSlider->value()));
-        jitVal->setText(QStringLiteral("%1%").arg(jitSlider->value()));
-
-        const int ang = angles.value(qMax(0, angleGroup->checkedId()), 0);
-        const qreal previewThick = qMax(1.0, thickSlider->value() * 0.42);
-        const QImage img = renderSpeedlinesImage(QSize(194, 230), mode, *centerState,
-                                                 radSlider->value(), countSlider->value(),
-                                                 previewThick, ang, jitSlider->value(),
-                                                 pickInk(), seed);
-        preview->setImage(img, isRadial, *centerState);
-    };
-
-    preview->onCenterChanged = [centerState, refreshPreview](const QPointF &c) {
-        *centerState = c;
-        refreshPreview();
-    };
-    QObject::connect(modeGroup, &QButtonGroup::idClicked, d, [refreshPreview](int) { refreshPreview(); });
-    QObject::connect(angleGroup, &QButtonGroup::idClicked, d, [refreshPreview](int) { refreshPreview(); });
-    QObject::connect(colorGroup, &QButtonGroup::idClicked, d, [refreshPreview](int) { refreshPreview(); });
-    QObject::connect(countSlider, &QSlider::valueChanged, d, [refreshPreview](int) { refreshPreview(); });
-    QObject::connect(thickSlider, &QSlider::valueChanged, d, [refreshPreview](int) { refreshPreview(); });
-    QObject::connect(radSlider, &QSlider::valueChanged, d, [refreshPreview](int) { refreshPreview(); });
-    QObject::connect(jitSlider, &QSlider::valueChanged, d, [refreshPreview](int) { refreshPreview(); });
-    refreshPreview();
-
-    QPointer<KisMainWindow> mwGuard(mw);
-    QObject::connect(applyBtn, &QPushButton::clicked, d, [=]() {
-        const int mode = qMax(0, modeGroup->checkedId());
-        const int cnt = countSlider->value();
-        const qreal thick = thickSlider->value();
-        const qreal radPct = radSlider->value();
-        const int ang = angles.value(qMax(0, angleGroup->checkedId()), 0);
-        const int jit = jitSlider->value();
-        const QColor ink = pickInk();
-        const QPointF center = *centerState;
-        d->accept();
-
-        if (!mwGuard) return;
-        KisView *v = mwGuard->activeView();
-        KisViewManager *m = mwGuard->viewManager();
-        if (!v || !v->image() || !m) return;
-        KisImageSP imgSp = v->image();
-
-        KisSelectionSP activeSel = m->selection();
-        if (!activeSel) activeSel = imgSp->globalSelection();
-        QRect target = imgSp->bounds();
-        bool clipped = false;
-        if (activeSel) {
-            const QRect sr = activeSel->selectedExactRect().intersected(imgSp->bounds());
-            if (!sr.isEmpty()) {
-                target = sr;
-                clipped = true;
-            }
-        }
-        if (target.isEmpty()) return;
-
-        // escala proporcional para manter a espessura coerente em páginas de alta resolução
-        const qreal scale = qMax(1.0, qMin(target.width(), target.height()) / 1200.0);
-        const QImage linesImg = renderSpeedlinesImage(target.size(), mode, center, radPct, cnt,
-                                                      thick * scale, ang, jit, ink, seed);
-        if (linesImg.isNull()) return;
-
-        const QString name = mode == 0 ? i18n("Linhas de foco") : i18n("Linhas de velocidade");
-        KisPaintLayerSP layer = new KisPaintLayer(imgSp, name, OPACITY_OPAQUE_U8);
-        if (clipped) {
-            KisPaintDeviceSP tmp = new KisPaintDevice(imgSp->colorSpace());
-            tmp->convertFromQImage(linesImg, nullptr, target.x(), target.y());
-            KisPainter painter(layer->paintDevice(), activeSel);
-            painter.bitBlt(target.x(), target.y(), tmp, target.x(), target.y(), target.width(), target.height());
-            painter.end();
-        } else {
-            layer->paintDevice()->convertFromQImage(linesImg, nullptr, target.x(), target.y());
-        }
-
-        KisNodeSP active = m->activeNode();
-        KisNodeSP parent = (active && active->parent()) ? active->parent() : KisNodeSP(imgSp->root());
-        KisNodeSP above = (active && active->parent()) ? active : parent->lastChild();
-        KisNodeCommandsAdapter adapter(m);
-        adapter.addNode(layer, parent, above);
-        showToast(mwGuard, mode == 0 ? i18n("Linhas de foco criadas") : i18n("Linhas de velocidade criadas"));
-    });
-    remember(d, QStringLiteral("linhas.tipo"), modeGroup);
-    remember(d, QStringLiteral("linhas.quantidade"), countSlider);
-    remember(d, QStringLiteral("linhas.espessura"), thickSlider);
-    remember(d, QStringLiteral("linhas.raio"), radSlider);
-    remember(d, QStringLiteral("linhas.angulo"), angleGroup);
-    remember(d, QStringLiteral("linhas.variacao"), jitSlider);
-    remember(d, QStringLiteral("linhas.cor"), colorGroup);
-    d->open();
-}
-
-// ---------------------------------------------------------------------------
-// Gerador de Onomatopeias (SFX) — letras afiadas com contorno duplo, halo e
-// perspectiva, sem linhas internas (estilo mangá/HQ de ação)
-// ---------------------------------------------------------------------------
-QString sfxFontFamily(int fontIdx)
-{
-    static bool s_loaded = false;
-    static QString s_fams[3];
-    if (!s_loaded) {
-        s_loaded = true;
-        const char *files[3] = {
-            "Anton-Regular.ttf",
-            "Bangers-Regular.ttf",
-            "PermanentMarker-Regular.ttf",
-        };
-        for (int i = 0; i < 3; ++i) {
-            const QString fn = QLatin1String(files[i]);
-            const QStringList candidates = {
-                QStringLiteral("assets:/fonts/") + fn,
-                QCoreApplication::applicationDirPath() + QStringLiteral("/fonts/") + fn,
-                QCoreApplication::applicationDirPath() + QStringLiteral("/../share/nanquim/fonts/") + fn,
-            };
-            for (const QString &p : candidates) {
-                if (QFileInfo::exists(p)) {
-                    s_fams[i] = NanquimTheme::registerFontFile(p);
-                    if (!s_fams[i].isEmpty()) break;
-                }
-            }
-        }
-    }
-    const int idx = qBound(0, fontIdx, 2);
-    if (!s_fams[idx].isEmpty()) return s_fams[idx];
-    for (int i = 0; i < 3; ++i) {
-        if (!s_fams[i].isEmpty()) return s_fams[i];
-    }
-    return NanquimTheme::uiFontFamily();
-}
-
-QImage renderOnomatopoeiaImage(const QSize &canvasSize, const QString &rawText,
-                               int fontIdx, int styleIdx, int skewDeg,
-                               int perspPct, int strokePx, bool inverted, bool haloOn)
-{
-    const QString text = rawText.trimmed().isEmpty() ? QStringLiteral("ZASH!") : rawText.trimmed().toUpper();
-    const int W = qMax(64, canvasSize.width());
-    const int H = qMax(64, canvasSize.height());
-    QImage img(W, H, QImage::Format_ARGB32_Premultiplied);
-    img.fill(Qt::transparent);
-
-    const QColor fillCol   = inverted ? QColor(0x11, 0x11, 0x14) : QColor(0xff, 0xff, 0xff);
-    const QColor strokeCol = inverted ? QColor(0xff, 0xff, 0xff) : QColor(0x11, 0x11, 0x14);
-    const QColor haloCol   = inverted ? QColor(0x11, 0x11, 0x14) : QColor(0xff, 0xff, 0xff);
-
-    const QString fam = sfxFontFamily(fontIdx);
-    const int n = text.size();
-    const qreal scaleRef = W / 900.0;
-    const qreal basePx = qBound(34.0 * scaleRef, (W * 0.72) / qMax(3.2, n * 0.72), H * 0.44);
-    const qreal sw = qMax(1.5, strokePx * scaleRef);
-    const qreal persp = perspPct / 100.0;
-    const qreal skewTan = std::tan(qDegreesToRadians(qreal(skewDeg)));
-
-    struct Glyph {
-        QPainterPath path;
-        qreal adv = 0.0;
-    };
-    QVector<Glyph> glyphs;
-    glyphs.reserve(n);
-    qreal totalW = 0.0;
-
-    auto hash01 = [&](int i) -> qreal {
-        const qreal v = std::sin(i * 12.9898 + text.at(i).unicode() * 78.233) * 43758.5453;
-        return (v - std::floor(v)) * 2.0 - 1.0; // -1..+1
-    };
-
-    for (int i = 0; i < n; ++i) {
-        const qreal t = (n > 1) ? (qreal(i) / (n - 1) - 0.5) : 0.0;
-        const qreal sc = qBound(0.55, 1.0 + t * persp * 1.15, 1.85);
-        QFont f(fam);
-        f.setPixelSize(qMax(12, qRound(basePx * sc)));
-        f.setBold(true);
-        if (styleIdx == 2) f.setItalic(true);
-
-        QPainterPath p;
-        const QString ch = text.mid(i, 1);
-        p.addText(0.0, 0.0, f, ch);
-        const QRectF br = p.boundingRect();
-        const qreal adv = qMax(br.width(), basePx * sc * 0.34) * (styleIdx == 2 ? 0.90 : 0.96);
-
-        // centraliza o glifo na origem antes de girar/inclinar
-        p.translate(-br.center());
-
-        const qreal j = hash01(i);
-        const qreal stretchY = (styleIdx == 0) ? 1.18 : 1.0;
-        const qreal rotDeg = (styleIdx == 3 ? 8.0 : 3.5) * j + (styleIdx == 0 ? -3.0 : 0.0);
-        const qreal bounceY = (styleIdx == 1 ? 14.0 : styleIdx == 3 ? 12.0 : 7.0) * scaleRef * j;
-        const qreal arcY = (-std::cos(t * 3.14159265) * 16.0 + t * (styleIdx == 0 ? -22.0 : -8.0)) * scaleRef;
-
-        QTransform tr;
-        tr.translate(totalW + adv * 0.5, bounceY + arcY);
-        tr.rotate(rotDeg);
-        tr.shear(skewTan, 0.0);
-        tr.scale(1.0, stretchY);
-
-        Glyph g;
-        g.path = tr.map(p);
-        g.adv = adv;
-        glyphs.append(g);
-        totalW += adv;
-    }
-
-    // calcula caixa total real para centralizar perfeitamente sem cortar bordas
-    QRectF allBounds;
-    for (const Glyph &g : glyphs) {
-        allBounds = allBounds.isNull() ? g.path.boundingRect() : allBounds.united(g.path.boundingRect());
-    }
-    if (allBounds.isEmpty()) return img;
-
-    const qreal pad = sw * (haloOn ? 2.6 : 1.5) + 12.0 * scaleRef;
-    const qreal fitScale = qMin(1.0, qMin((W - 2.0 * pad) / allBounds.width(),
-                                          (H - 2.0 * pad) / allBounds.height()));
-
-    QPainter painter(&img);
-    painter.setRenderHint(QPainter::Antialiasing, true);
-    painter.translate(W * 0.5, H * 0.5);
-    painter.scale(fitScale, fitScale);
-    painter.translate(-allBounds.center());
-
-    auto strokePass = [&](const QColor &col, qreal width, const QPointF &offset = QPointF()) {
-        QPen pen(col, width, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin);
-        pen.setMiterLimit(4.0);
-        painter.save();
-        painter.translate(offset);
-        painter.setPen(pen);
-        painter.setBrush(Qt::NoBrush);
-        for (const Glyph &g : glyphs) painter.drawPath(g.path);
-        painter.restore();
-    };
-
-    if (haloOn) {
-        strokePass(haloCol, sw * 2.5 + 3.0 * scaleRef);
-    }
-    if (styleIdx == 1) {
-        // sombra dura deslocada no estilo Explosão
-        painter.save();
-        painter.translate(7.0 * scaleRef, 8.0 * scaleRef);
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(strokeCol);
-        for (const Glyph &g : glyphs) painter.drawPath(g.path);
-        painter.restore();
-    }
-    strokePass(strokeCol, sw * 1.85);
-
-    painter.setPen(Qt::NoPen);
-    painter.setBrush(fillCol);
-    for (const Glyph &g : glyphs) painter.drawPath(g.path);
-    painter.end();
-    return img;
-}
-
-void showOnomatopoeiaSheet(KisMainWindow *mw)
-{
-    KisView *view = mw ? mw->activeView() : nullptr;
-    KisViewManager *vm = mw ? mw->viewManager() : nullptr;
-    if (!view || !view->image() || !vm) return;
-
-    QDialog *d = makeSheet(mw, 780);
-    QVBoxLayout *root = new QVBoxLayout(d);
-    root->setContentsMargins(24, 18, 24, 18);
-    root->setSpacing(12);
-    root->addLayout(sheetHeader(d, i18n("Quadrinhos"), i18n("Onomatopeias (SFX)")));
-
-    // Entrada de texto + presets em inglês
-    QHBoxLayout *inputRow = new QHBoxLayout();
-    inputRow->setSpacing(8);
-    QLineEdit *wordEdit = new QLineEdit(QStringLiteral("ZASH!"), d);
-    wordEdit->setPlaceholderText(i18n("Ex.: ZASH!, KABOOM, SLASH!"));
-    wordEdit->setMaxLength(20);
-    inputRow->addWidget(wordEdit, 1);
-    root->addLayout(inputRow);
-
-    QHBoxLayout *presetRow = new QHBoxLayout();
-    presetRow->setSpacing(6);
-    const QStringList presets = {
-        QStringLiteral("ZASH!"), QStringLiteral("ZBLAAOOOM"), QStringLiteral("ZWAAASH"),
-        QStringLiteral("KABOOM"), QStringLiteral("SLASH!"), QStringLiteral("CRACK!"),
-        QStringLiteral("THWAK!"), QStringLiteral("TAP")
-    };
-    QList<QPushButton*> presetBtns;
-    for (const QString &w : presets) {
-        QPushButton *b = nqButton(w, d);
-        b->setProperty("class", QStringLiteral("nqChip"));
-        b->setMinimumHeight(34);
-        presetRow->addWidget(b);
-        presetBtns << b;
-    }
-    root->addLayout(presetRow);
-
-    // Corpo: prévia à esquerda + controles à direita
-    QHBoxLayout *body = new QHBoxLayout();
-    body->setSpacing(16);
-
-    QVBoxLayout *leftCol = new QVBoxLayout();
-    leftCol->setSpacing(8);
-    QLabel *preview = new QLabel(d);
-    preview->setFixedSize(310, 178);
-    preview->setAlignment(Qt::AlignCenter);
-    preview->setStyleSheet(QStringLiteral("border: 1px solid %1; border-radius: 10px; background: #cfd2d8;")
-                           .arg(NanquimTheme::palette().border2.name()));
-    leftCol->addWidget(preview);
-
-    QCheckBox *haloCheck = new QCheckBox(i18n("Halo externo (destaca sobre retícula)"), d);
-    haloCheck->setChecked(true);
-    leftCol->addWidget(haloCheck);
-
-    QCheckBox *transformCheck = new QCheckBox(i18n("Já abrir Transformar para posicionar"), d);
-    transformCheck->setChecked(true);
-    leftCol->addWidget(transformCheck);
-    leftCol->addStretch(1);
-    body->addLayout(leftCol);
-
-    QVBoxLayout *controls = new QVBoxLayout();
-    controls->setSpacing(8);
-
-    controls->addWidget(nqLabel(i18n("Fonte afiada"), "nqSmall", d));
-    QButtonGroup *fontGroup = new QButtonGroup(d);
-    controls->addLayout(chipRow(d, fontGroup, {i18n("Lâmina"), i18n("Explosão"), i18n("Marcador")}, 0));
-
-    controls->addWidget(nqLabel(i18n("Estilo"), "nqSmall", d));
-    QButtonGroup *styleGroup = new QButtonGroup(d);
-    controls->addLayout(chipRow(d, styleGroup, {i18n("Corte"), i18n("Impacto"), i18n("Inclinada"), i18n("Quebrada")}, 0));
-
-    controls->addWidget(nqLabel(i18n("Cores"), "nqSmall", d));
-    QButtonGroup *colorGroup = new QButtonGroup(d);
-    controls->addLayout(chipRow(d, colorGroup, {i18n("Branco / Preto"), i18n("Preto / Branco")}, 0));
-
-    auto addSlider = [&](const QString &title, int minV, int maxV, int defV, const QString &suffix, QLabel **outVal) -> QSlider* {
-        QHBoxLayout *hdr = new QHBoxLayout();
-        hdr->addWidget(nqLabel(title, "nqSmall", d));
-        hdr->addStretch(1);
-        QLabel *val = nqLabel(QStringLiteral("%1%2").arg(defV).arg(suffix), "nqSmall", d);
-        hdr->addWidget(val);
-        controls->addLayout(hdr);
-        QSlider *sl = new QSlider(Qt::Horizontal, d);
-        sl->setRange(minV, maxV);
-        sl->setValue(defV);
-        controls->addWidget(sl);
-        *outVal = val;
-        return sl;
-    };
-
-    QLabel *sizeVal = nullptr, *skewVal = nullptr, *perspVal = nullptr, *strokeVal = nullptr;
-    QSlider *sizeSl   = addSlider(i18n("Tamanho na página"), 20, 85, 48, QStringLiteral("%"), &sizeVal);
-    QSlider *skewSl   = addSlider(i18n("Inclinação"), -35, 15, -18, QStringLiteral("°"), &skewVal);
-    QSlider *perspSl  = addSlider(i18n("Perspectiva"), -50, 60, 32, QStringLiteral("%"), &perspVal);
-    QSlider *strokeSl = addSlider(i18n("Contorno"), 3, 18, 9, QStringLiteral(" px"), &strokeVal);
-
-    body->addLayout(controls, 1);
-    root->addLayout(body);
-    root->addWidget(nqDivider(d));
-
-    QHBoxLayout *foot = new QHBoxLayout();
-    foot->setSpacing(10);
-    foot->addStretch(1);
-    QPushButton *cancelBtn = nqButton(i18n("Cancelar"), d, "nqGhost");
-    QPushButton *applyBtn  = nqButton(i18n("Inserir onomatopeia"), d, "nqPrimary");
-    QObject::connect(cancelBtn, &QPushButton::clicked, d, &QDialog::reject);
-    foot->addWidget(cancelBtn);
-    foot->addWidget(applyBtn);
-    root->addLayout(foot);
-
-    auto refreshPreview = [=]() {
-        sizeVal->setText(QStringLiteral("%1%").arg(sizeSl->value()));
-        skewVal->setText(QStringLiteral("%1°").arg(skewSl->value()));
-        perspVal->setText(QStringLiteral("%1%2%").arg(perspSl->value() >= 0 ? QStringLiteral("+") : QString()).arg(perspSl->value()));
-        strokeVal->setText(QStringLiteral("%1 px").arg(strokeSl->value()));
-
-        QImage bg(preview->size(), QImage::Format_ARGB32_Premultiplied);
-        bg.fill(QColor(0xd2, 0xd5, 0xdb));
-        QPainter gp(&bg);
-        gp.setPen(Qt::NoPen);
-        gp.setBrush(QColor(0x16, 0x16, 0x1a, 58));
-        for (int y = 3; y < bg.height(); y += 7) {
-            for (int x = ((y / 7) % 2 ? 6 : 3); x < bg.width(); x += 7) {
-                gp.drawEllipse(QPointF(x, y), 1.3, 1.3);
-            }
-        }
-        const QImage sfx = renderOnomatopoeiaImage(
-            preview->size(), wordEdit->text(),
-            fontGroup->checkedId(), styleGroup->checkedId(),
-            skewSl->value(), perspSl->value(), strokeSl->value(),
-            colorGroup->checkedId() == 1, haloCheck->isChecked());
-        gp.drawImage(0, 0, sfx);
-        gp.end();
-        preview->setPixmap(QPixmap::fromImage(bg));
-    };
-
-    for (QPushButton *b : presetBtns) {
-        QObject::connect(b, &QPushButton::clicked, d, [wordEdit, b, fontGroup, styleGroup, refreshPreview]() {
-            const QString w = b->text();
-            wordEdit->setText(w);
-            if (w.contains(QLatin1String("BOOM")) || w.contains(QLatin1String("BLAA"))) {
-                if (QAbstractButton *fb = fontGroup->button(1)) fb->setChecked(true);
-                if (QAbstractButton *sb = styleGroup->button(1)) sb->setChecked(true);
-            } else if (w.contains(QLatin1String("CRACK")) || w.contains(QLatin1String("THWAK"))) {
-                if (QAbstractButton *fb = fontGroup->button(2)) fb->setChecked(true);
-                if (QAbstractButton *sb = styleGroup->button(3)) sb->setChecked(true);
-            } else {
-                if (QAbstractButton *fb = fontGroup->button(0)) fb->setChecked(true);
-                if (QAbstractButton *sb = styleGroup->button(0)) sb->setChecked(true);
-            }
-            refreshPreview();
-        });
-    }
-    QObject::connect(wordEdit, &QLineEdit::textChanged, d, [refreshPreview](const QString &) { refreshPreview(); });
-    QObject::connect(fontGroup, &QButtonGroup::idClicked, d, [refreshPreview](int) { refreshPreview(); });
-    QObject::connect(styleGroup, &QButtonGroup::idClicked, d, [refreshPreview](int) { refreshPreview(); });
-    QObject::connect(colorGroup, &QButtonGroup::idClicked, d, [refreshPreview](int) { refreshPreview(); });
-    QObject::connect(haloCheck, &QCheckBox::toggled, d, [refreshPreview](bool) { refreshPreview(); });
-    for (QSlider *sl : {sizeSl, skewSl, perspSl, strokeSl}) {
-        QObject::connect(sl, &QSlider::valueChanged, d, [refreshPreview](int) { refreshPreview(); });
-    }
-    refreshPreview();
-
-    QPointer<KisMainWindow> mwGuard(mw);
-    QObject::connect(applyBtn, &QPushButton::clicked, d, [=]() {
-        const QString word = wordEdit->text().trimmed().isEmpty() ? QStringLiteral("ZASH!") : wordEdit->text().trimmed().toUpper();
-        const int fIdx = fontGroup->checkedId();
-        const int stIdx = styleGroup->checkedId();
-        const int sk = skewSl->value();
-        const int ps = perspSl->value();
-        const int sw = strokeSl->value();
-        const int szPct = sizeSl->value();
-        const bool inv = colorGroup->checkedId() == 1;
-        const bool halo = haloCheck->isChecked();
-        const bool openTransform = transformCheck->isChecked();
-        d->accept();
-
-        if (!mwGuard) return;
-        KisView *v = mwGuard->activeView();
-        KisViewManager *m = mwGuard->viewManager();
-        if (!v || !v->image() || !m) return;
-        KisImageSP imgSp = v->image();
-        const QRect bounds = imgSp->bounds();
-        KisSelectionSP sel = m->selection();
-        const QRect anchor = (sel && !sel->selectedRect().isEmpty()) ? sel->selectedRect().intersected(bounds) : bounds;
-
-        const int boxW = qBound(240, qRound(anchor.width() * (szPct / 100.0)), qMin(bounds.width(), 2400));
-        const int boxH = qBound(140, qRound(boxW * 0.48), qMin(bounds.height(), 1400));
-        const QImage sfxImg = renderOnomatopoeiaImage(QSize(boxW, boxH), word, fIdx, stIdx, sk, ps, sw, inv, halo);
-        if (sfxImg.isNull()) return;
-
-        const int posX = anchor.center().x() - boxW / 2;
-        const int posY = anchor.center().y() - boxH / 2;
-
-        KisPaintLayerSP layer = new KisPaintLayer(imgSp, i18n("SFX · %1", word), OPACITY_OPAQUE_U8);
-        layer->paintDevice()->convertFromQImage(sfxImg, nullptr, posX, posY);
-
-        KisNodeSP active = m->activeNode();
-        KisNodeSP parent = (active && active->parent()) ? active->parent() : KisNodeSP(imgSp->root());
-        KisNodeSP above = (active && active->parent()) ? active : parent->lastChild();
-        KisNodeCommandsAdapter adapter(m);
-        adapter.addNode(layer, parent, above);
-
-        if (openTransform) {
-            if (QAction *trAct = act(mwGuard, "KisToolTransform")) trAct->trigger();
-        }
-        showToast(mwGuard, i18n("Onomatopeia %1 inserida", word));
-    });
-    remember(d, QStringLiteral("sfx.fonte"), fontGroup);
-    remember(d, QStringLiteral("sfx.estilo"), styleGroup);
-    remember(d, QStringLiteral("sfx.cores"), colorGroup);
-    remember(d, QStringLiteral("sfx.tamanho"), sizeSl);
-    remember(d, QStringLiteral("sfx.inclinacao"), skewSl);
-    remember(d, QStringLiteral("sfx.perspectiva"), perspSl);
-    remember(d, QStringLiteral("sfx.contorno"), strokeSl);
-    remember(d, QStringLiteral("sfx.halo"), haloCheck);
-    remember(d, QStringLiteral("sfx.transformar"), transformCheck);
-    d->open();
 }

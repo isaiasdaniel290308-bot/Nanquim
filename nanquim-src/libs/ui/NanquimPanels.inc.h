@@ -581,7 +581,7 @@ QWidget *buildLayerQuickBar(KisMainWindow *mw, QWidget *parent)
         }
     });
 
-    QToolButton *maskBtn = makeChip(i18n("Máscara…"),
+    QToolButton *maskBtn = makeChip(i18n("Máscara"),
                                     i18n("Máscaras: de camada, de degradê, de colorização, de filtro e de seleção"));
     maskBtn->setPopupMode(QToolButton::InstantPopup);
     QMenu *maskMenu = new QMenu(maskBtn);
@@ -665,7 +665,7 @@ QWidget *buildLayerQuickBar(KisMainWindow *mw, QWidget *parent)
     };
 
     // Linha 2: ajustes não destrutivos (Mapa de degradê em destaque), travar alfa e mais ações
-    QToolButton *adjBtn = makeChip(i18n("Ajustes…"),
+    QToolButton *adjBtn = makeChip(i18n("Ajustes"),
                                    i18n("Camadas de ajuste não destrutivas: Mapa de degradê, Curvas, HSV, Níveis…"),
                                    true);
     adjBtn->setPopupMode(QToolButton::InstantPopup);
@@ -738,7 +738,7 @@ QWidget *buildLayerQuickBar(KisMainWindow *mw, QWidget *parent)
         if (QAction *a = act(mw, "toggle_layer_alpha_lock")) a->trigger();
     });
 
-    QToolButton *moreBtn = makeChip(i18n("Mais…"), i18n("Duplicar, agrupar, mesclar e editar ajuste"));
+    QToolButton *moreBtn = makeChip(i18n("Mais"), i18n("Duplicar, agrupar, mesclar e editar ajuste"));
     moreBtn->setPopupMode(QToolButton::InstantPopup);
     QMenu *moreMenu = new QMenu(moreBtn);
     QObject::connect(moreMenu, &QMenu::aboutToShow, mw, [mw, moreMenu]() {
@@ -825,10 +825,11 @@ QWidget *buildLayerQuickBar(KisMainWindow *mw, QWidget *parent)
     QTimer::singleShot(0, bar, attachColorizeNodeSignal);
 
     // quatro colunas: a máscara de corte e o travar alfa ocupam duas, para o nome caber inteiro
-    g->addWidget(addLayer, 0, 0);
-    g->addWidget(maskBtn,  0, 1);
-    g->addWidget(adjBtn,   0, 2);
-    g->addWidget(moreBtn,  0, 3);
+    // cada um com a largura do próprio nome: em quatro partes iguais, "Máscara" saía cortado
+    QHBoxLayout *first = new QHBoxLayout();
+    first->setSpacing(6);
+    for (QToolButton *b : {addLayer, maskBtn, adjBtn, moreBtn}) first->addWidget(b, 4 + b->text().size());
+    g->addLayout(first, 0, 0, 1, 4);
     g->addWidget(clipBtn,  1, 0, 1, 2);
     g->addWidget(alphaBtn, 1, 2, 1, 2);
     g->addWidget(colorizeBtn, 2, 0, 1, 4);

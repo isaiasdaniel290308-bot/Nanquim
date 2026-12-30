@@ -82,7 +82,7 @@ void insertBalloonWithText(KisMainWindow *mw, int kind, const QString &text, int
     if (QAction *select = act(mw, "InteractionTool")) select->trigger();
 }
 
-QPixmap balloonKindIcon(int kind)
+QPixmap balloonKindIcon(int kind, bool chosen)
 {
     static const char *icons[] = {
         "<ellipse cx='12' cy='10' rx='9' ry='6'/><path d='M8.5 15.2L6 20l5.5-4'/>",
@@ -92,5 +92,5 @@ QPixmap balloonKindIcon(int kind)
         "<ellipse cx='12' cy='10' rx='9' ry='6' stroke-dasharray='2.4 2'/><path d='M8.5 15.2L6 20l5.5-4' stroke-dasharray='2 2'/>",
         "<path d='M3 5h18v11h-8l-3 4-1-4H3z'/>",
     };
-    return svgPixmap(QLatin1String(icons[qBound(0, kind, 5)]), C_TEXT, 30);
+    return svgPixmap(QLatin1String(icons[qBound(0, kind, 5)]), chosen && NanquimTheme::inkActive() ? QColor(0x15, 0x17, 0x1a) : C_TEXT, 30);
 }

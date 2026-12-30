@@ -683,6 +683,7 @@ void showSettingsAt(KisMainWindow *mw, int initialTab)
             ml->addStretch(1);
             ml->addWidget(t);
             ml->addWidget(s);
+            cardLabels(m);
             const bool wantClassic = i == 1;
             QObject::connect(m, &QPushButton::clicked, d, [mw, d, wantClassic, classic]() {
                 if (wantClassic != classic) {

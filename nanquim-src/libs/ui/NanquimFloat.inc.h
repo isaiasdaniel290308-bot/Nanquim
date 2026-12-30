@@ -5,9 +5,9 @@
  */
 
 // ---------------------------------------------------------------------------
-// Janelinha flutuante das camadas vivas (modelo 3D, retícula): fica por cima da página, filha da
-// janela principal, com título para arrastar, recolher e fechar. E o botão que aparece embaixo
-// da página quando a camada escolhida tem uma janelinha para abrir.
+// Janelinha flutuante das camadas vivas (modelo 3D, retícula, linhas, contorno): fica por cima da
+// página, filha da janela principal, com título para arrastar, recolher e fechar. E o botão que
+// aparece embaixo da página quando a camada escolhida tem uma janelinha para abrir.
 // ---------------------------------------------------------------------------
 class NanquimFloat;
 QVector<NanquimFloat*> s_floats;
@@ -54,6 +54,7 @@ public:
     }
     ~NanquimFloat() override { s_floats.removeOne(this); }
 
+    bool folded() const { return m_folded; }
     QRect room() const { return m_mw->rect().adjusted(10, 60, -10, -10); }
 
     void keepInside()
@@ -220,14 +221,14 @@ void syncLiveLayers(KisMainWindow *mw)
     chip->raise();
 }
 
-// a janela mudou de tamanho ou um painel abriu: o botão e as janelinhas vão junto
+// a janela mudou de tamanho, um painel abriu, uma camada nasceu ou sumiu (até pelo desfazer): o botão e
+// as janelinhas vão junto
 class NanquimLiveFollower : public QObject
 {
 public:
     explicit NanquimLiveFollower(KisMainWindow *mw) : QObject(mw)
     {
         m_wait.setSingleShot(true);
-        m_wait.setInterval(0);
         QPointer<KisMainWindow> guard(mw);
         connect(&m_wait, &QTimer::timeout, this, [guard]() { syncLiveLayers(guard); });
         mw->installEventFilter(this);
@@ -235,11 +236,23 @@ public:
     }
     bool eventFilter(QObject *, QEvent *e) override
     {
-        if (e->type() == QEvent::Resize || e->type() == QEvent::Move) m_wait.start();
+        if (e->type() == QEvent::Resize || e->type() == QEvent::Move) m_wait.start(0);
         return false;
+    }
+    void watch(KisImageSP image)
+    {
+        if (m_image.data() == image.data()) return;
+        if (m_image) m_image->disconnect(this);
+        m_image = image.data();
+        if (!image) return;
+        // o aviso sai antes de a camada sumir, e de outra linha: espera ela sumir mesmo
+        const auto soon = [this]() { m_wait.start(80); };
+        connect(m_image, &KisImage::sigNodeAddedAsync, this, soon, Qt::QueuedConnection);
+        connect(m_image, &KisImage::sigRemoveNodeAsync, this, soon, Qt::QueuedConnection);
     }
 private:
     QTimer m_wait;
+    QPointer<KisImage> m_image;
 };
 
 void buildLiveLayers(KisMainWindow *mw, const QVector<LiveLayerKind> &kinds)
@@ -255,8 +268,11 @@ void buildLiveLayers(KisMainWindow *mw, const QVector<LiveLayerKind> &kinds)
             }
         });
     }
+    NanquimLiveFollower *follower = new NanquimLiveFollower(mw);
     auto watched = std::make_shared<QPointer<KisNodeManager>>();
-    const auto attach = [guard, chip, watched]() {
+    const auto attach = [guard, chip, watched, follower]() {
+        KisView *view = guard ? guard->activeView() : nullptr;
+        if (guard) follower->watch(view ? KisImageSP(view->image()) : KisImageSP());
         KisNodeManager *nm = guard && guard->viewManager() ? guard->viewManager()->nodeManager() : nullptr;
         if (nm && watched->data() != nm) {
             *watched = nm;
@@ -268,7 +284,6 @@ void buildLiveLayers(KisMainWindow *mw, const QVector<LiveLayerKind> &kinds)
     };
     QObject::connect(mw, &KisMainWindow::activeViewChanged, chip, attach);
     QTimer::singleShot(0, chip, attach);
-    new NanquimLiveFollower(mw);
 }
 
 // ---- lembrar os últimos ajustes de uma janela. Chame no fim, com as ligações já feitas: a
