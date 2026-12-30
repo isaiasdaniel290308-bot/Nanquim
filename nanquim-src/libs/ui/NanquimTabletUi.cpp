@@ -337,11 +337,12 @@ namespace
 
 #include "NanquimComicsSheets.inc.h"
 
-#include "NanquimScene3dSheet.inc.h"
 
 #include "NanquimSubViewRuler.inc.h"
 
 #include "NanquimModel3dLive.inc.h"
+#include "NanquimScene3dLive.inc.h"
+#include "NanquimScene3dSheet.inc.h"
 #include "NanquimLayerFloat.inc.h"
 #include "NanquimToneLive.inc.h"
 #include "NanquimLinesLive.inc.h"
@@ -631,6 +632,7 @@ void NanquimTabletUi::install(KisMainWindow *mw)
     buildTextPanel(mw);
     buildLiveLayers(mw, {
         model3dKind(),
+        scene3dKind(),
         liveKind<NanquimToneLive>(i18n("Mexer na retícula"), i18n("Mudar o padrão, a densidade, a LPI, o ângulo e a cor destes pontos")),
         liveKind<NanquimLinesLive>(i18n("Mexer nas linhas"), i18n("Mudar o tipo, a quantidade, a espessura, o centro e a cor destas linhas")),
         liveKind<NanquimOutlineLive>(i18n("Mexer no contorno"), i18n("Mudar a espessura, o lado e a cor do contorno desta camada")),

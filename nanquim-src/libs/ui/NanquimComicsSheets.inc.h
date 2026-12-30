@@ -355,7 +355,7 @@ void showComicHubSheet(KisMainWindow *mw)
         });
         addSection(hl, i18n("Quadrinhos, Cenários e Referência"), {
             {Svg::CUBE_3D, i18n("Cenário 3D (Perspectiva)"),
-             i18n("Monte quarto, rua ou escada em 3D com linha do horizonte e aplique como rascunho azul."), true,
+             i18n("Rua, sala ou escada em 3D. Entra na página em cinza e muda enquanto você desenha."), true,
              [mwGuard]() { if (mwGuard) showScene3dSheet(mwGuard); }},
             {Svg::HUB, i18n("Estúdio 3D (Corpo e Rosto)"),
              i18n("Corpo e rosto para posar, com câmera, lente e luz. O modelo entra na página e muda enquanto você desenha."), true,

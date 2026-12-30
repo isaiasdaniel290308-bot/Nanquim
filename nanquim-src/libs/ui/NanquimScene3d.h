@@ -30,6 +30,7 @@
 #include <QStandardPaths>
 #include <QElapsedTimer>
 #include <QFutureWatcher>
+#include <QThread>
 #include <QTimer>
 #include <QtConcurrent>
 #include <QtMath>
@@ -434,6 +435,7 @@ struct RenderOptions {
     bool autoCutWalls = true;     // Oculta paredes finas que ficarem bloqueando a frente da câmera
     bool guidesOnly = false;
     RenderPass pass = PassAll;
+    bool onPage = false;          // como no visor, só que do tamanho da página: sem céu, moldura nem texto
     bool draftStamp = false;      // true = saída transparente para camada de rascunho do Krita
     bool draftShading = false;    // inclui sombreamento leve + sombras no rascunho exportado
     int draftColorMode = 0;       // 0=Azul, 1=Vermelho, 2=Cinza
@@ -494,7 +496,8 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
     }
 
     const QColor skyHaze(0xe5, 0xed, 0xf7);
-    if (!opt.draftStamp) {
+    const bool bare = opt.draftStamp || opt.onPage; // na página, o que não é cena fica transparente
+    if (!bare) {
         g.fillRect(bounds, QColor(0x16, 0x17, 0x1b));
         QLinearGradient bgGrad(stage.topLeft(), stage.bottomLeft());
         bgGrad.setColorAt(0.0, QColor(0xda, 0xe6, 0xf6));
@@ -508,7 +511,7 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
 
     const ProjectedFrame pf = makeFrame(cam, stage);
     const double weightMul = (opt.strokeWeightMode == 0) ? 0.72 : (opt.strokeWeightMode == 2 ? 1.45 : 1.0);
-    const double strokeScale = (opt.draftStamp ? qMax(1.0, qMin(stage.width(), stage.height()) / 900.0) : 1.0) * weightMul;
+    const double strokeScale = (bare ? qMax(1.0, qMin(stage.width(), stage.height()) / 900.0) : 1.0) * weightMul;
 
     QColor draftMain(0x22, 0x70, 0xd6, 240);
     QColor draftSub(0x4e, 0x95, 0xe8, 155);
@@ -543,7 +546,7 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
     // 1. Céu com recorte geométrico seguro acima do horizonte
     QPointF hLeft, hRight;
     const bool hasHoriz = pf.horizonLine(hLeft, hRight);
-    if (!opt.draftStamp && hasHoriz && pf.fisheye <= 0.02) {
+    if (!bare && hasHoriz && pf.fisheye <= 0.02) {
         const QPointF skyUp2D(pf.right.y, -pf.up.y);
         const QPointF corners[4] = {stage.topLeft(), stage.topRight(), stage.bottomRight(), stage.bottomLeft()};
         QPolygonF skyPoly;
@@ -1349,7 +1352,11 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
             // Uma a uma em uma máscara opaca, e a máscara inteira com transparência: juntar tudo em um
             // contorno só levava dez vezes mais. Página muito grande continua no contorno, pela memória.
             const QTransform toDevice = g.deviceTransform();
-            const QRect px = toDevice.mapRect(stage).toAlignedRect();
+            const QRect px = toDevice.mapRect(stage).toAlignedRect() & QRect(0, 0, g.device()->width(), g.device()->height());
+            if (px.isEmpty()) {
+                if (clipToFloor) g.restore();
+                return;
+            }
             if (toDevice.type() <= QTransform::TxScale && qint64(px.width()) * px.height() <= 12000000) {
                 QImage mask(px.size(), QImage::Format_ARGB32_Premultiplied);
                 mask.fill(Qt::transparent);
@@ -1444,7 +1451,7 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
                     for (const Decal &dc : srcFace.decals) {
                         if (!pf.clipPolygon(dc.p, dp, dz)) continue;
                         const QRectF br = dp.boundingRect();
-                        const double unit = opt.draftStamp ? strokeScale / weightMul : 1.0;
+                        const double unit = bare ? strokeScale / weightMul : 1.0;
                         const double size = qMin(br.width(), br.height()) / unit, span = qMax(br.width(), br.height()) / unit;
                         if (span < 2.0 || size < 0.5 || !cullRect.intersects(br)) continue;
                         QPolygonF seen = dp;
@@ -1496,7 +1503,7 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
                     ws.stamp = opt.draftStamp;
                     ws.fast = fastDrag;
                     ws.shade = drawShadowsPass && (opt.draftShading || activePass == PassShadowsOnly);
-                    ws.unit = opt.draftStamp ? strokeScale / weightMul : 1.0;
+                    ws.unit = bare ? strokeScale / weightMul : 1.0;
                     ws.stroke = depthW * strokeScale;
                     ws.detail = (fastDrag ? 0.28 : 1.0) * (opt.detailed ? 1.35 : 0.85);
                     ws.main = tintSel ? selCol : blueMain;
@@ -1531,7 +1538,7 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
                 g.setPen(softPen(edgeC, penW));
                 g.setBrush(Qt::NoBrush);
                 if (srcFace.finish.kind != FinNone && !srcFace.linesOnly && !opt.guidesOnly) {
-                    const double unit = opt.draftStamp ? strokeScale / weightMul : 1.0;
+                    const double unit = bare ? strokeScale / weightMul : 1.0;
                     QColor c = tintSel ? selCol : blueSub;
                     c.setAlpha(qRound(c.alpha() * (fogT > 0.05 ? 1.0 - fogT * 0.5 : 1.0)));
                     paintFinish(g, pf, srcFace, df.screenPoly, unit, softPen(c, 0.80 * depthW * strokeScale), fastDrag,
@@ -1683,7 +1690,7 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
                 gs.stamp = opt.draftStamp;
                 gs.fast = fastDrag;
                 gs.shade = drawShadowsPass && (opt.draftShading || activePass == PassShadowsOnly);
-                gs.unit = opt.draftStamp ? strokeScale / weightMul : 1.0;
+                gs.unit = bare ? strokeScale / weightMul : 1.0;
                 gs.stroke = qBound(0.56, 1.18 - df.styleDepth * 0.013, 1.15) * strokeScale;
                 gs.detail = opt.detailed ? 1.35 : 0.85;
                 gs.main = sel ? selCol : blueMain;
@@ -1747,7 +1754,7 @@ inline void paintScene(QPainter &g, const QRectF &bounds,
 
     g.restore(); // clip stage
 
-    if (!opt.draftStamp) {
+    if (!bare) {
         g.setPen(QPen(QColor(0x18, 0x19, 0x1d, 195), 2.0));
         g.setBrush(Qt::NoBrush);
         g.drawRect(stage);
@@ -1914,6 +1921,61 @@ inline void deleteNamedScene(const QString &name)
     writeScenesStore(store);
 }
 
+// Como a cena aparece no visor e na página
+enum SceneLook { LookGray = 0, LookColor = 1, LookLines = 2 };
+
+// o cinza de cada cor, como um modelo sem textura (vale com a transparência já multiplicada)
+inline void toGray(QImage &img)
+{
+    for (int y = 0; y < img.height(); ++y) {
+        QRgb *row = reinterpret_cast<QRgb*>(img.scanLine(y));
+        for (int x = 0; x < img.width(); ++x) {
+            const int v = qGray(row[x]);
+            row[x] = qRgba(v, v, v, qAlpha(row[x]));
+        }
+    }
+}
+
+// Tudo o que é preciso para desenhar a cena no tamanho da página, fora da linha principal
+struct PageShot {
+    Camera camera;
+    QVector<SceneObject> objects;
+    SceneGeometryCache geometry; // cópia barata: os vetores são compartilhados
+    RenderOptions options;
+    bool gray = false;
+
+    // Em faixas, uma por núcleo, cada uma entregue assim que fica pronta. 'top' é onde a cena começa
+    // na página: as faixas se dividem nos blocos de 64 px dela.
+    void render(const QSize &size, int top, const std::function<void(const QPoint &, const QImage &)> &deliver) const
+    {
+        const int block = 64;
+        const int tall = qMax(block, (size.height() / qMax(1, QThread::idealThreadCount()) + block - 1) / block * block);
+        QVector<QPair<int, int>> bands; // começo e fim
+        for (int y = 0; y < size.height();) {
+            const int end = qMin(size.height(), y + tall - (((top + y) % block) + block) % block);
+            bands.push_back({y, end});
+            y = end;
+        }
+        QtConcurrent::blockingMap(bands, [&](const QPair<int, int> &band) {
+            // o Qt desvia um tico as linhas finas junto da borda da imagem: a sobra é cortada depois
+            const int from = qMax(0, band.first - 40), to = qMin(size.height(), band.second + 40);
+            QImage img(size.width(), to - from, QImage::Format_ARGB32_Premultiplied);
+            if (img.isNull()) return;
+            img.fill(Qt::transparent);
+            {
+                QPainter g(&img);
+                g.translate(0, -from);
+                RenderOptions ro = options;
+                ro.geomCache = &geometry;
+                paintScene(g, QRectF(QPointF(0, 0), QSizeF(size)), camera, objects, ro);
+            }
+            img = img.copy(0, band.first - from, size.width(), band.second - band.first).convertToFormat(QImage::Format_ARGB32);
+            if (gray) toGray(img);
+            deliver(QPoint(0, band.first), img);
+        });
+    }
+};
+
 // Widget interativo do visor 3D (Gizmo 3D direto na tela + 1ª Pessoa + Órbita + Pan + Arrastar bloco)
 class Scene3dViewport : public QWidget
 {
@@ -1960,7 +2022,10 @@ public:
     double sunElevationDeg = 52.0;
     double snapStep = 0.0;
     double frameAspect = 0.72;
+    int look = LookGray;
+    bool compact = false; // na janelinha: sem a etiqueta da lente
 
+    std::function<void()> onSettled; // soltou: hora de levar para a página
     std::function<void()> onSelectionChanged;
     std::function<void()> onCameraChanged;
     std::function<void()> onUndoChanged;
@@ -1985,6 +2050,73 @@ public:
         if (onSelectionChanged) onSelectionChanged();
         if (onUndoChanged) onUndoChanged();
     }
+
+    // guides: só a grade e o horizonte, que vão numa camada à parte
+    PageShot pageShot(bool guides) const
+    {
+        m_geomCache.ensureBuilt(objects);
+        PageShot shot;
+        shot.camera = camera;
+        shot.objects = objects;
+        shot.geometry = m_geomCache;
+        shot.gray = !guides && look == LookGray;
+        RenderOptions &ro = shot.options;
+        ro.showGrid = guides && showGrid;
+        ro.showHorizon = guides && showHorizon;
+        ro.guidesOnly = guides;
+        ro.draftStamp = guides || look == LookLines;
+        ro.onPage = !ro.draftStamp;
+        ro.draftShading = draftShading;
+        ro.draftColorMode = guides && look != LookLines ? 0 : draftColorMode;
+        ro.occludeHidden = occludeHidden;
+        ro.showShadows = showShadows;
+        ro.autoCutWalls = autoCutWalls;
+        ro.strokeWeightMode = strokeWeightMode;
+        ro.sunAzimuthDeg = sunAzimuthDeg;
+        ro.sunElevationDeg = sunElevationDeg;
+        return shot;
+    }
+
+    QJsonObject toJson() const
+    {
+        QJsonObject o = serializeScene(camera, objects);
+        o[QStringLiteral("jeito")] = look;
+        o[QStringLiteral("grade3d")] = showGrid;
+        o[QStringLiteral("horizonte")] = showHorizon;
+        o[QStringLiteral("solido")] = occludeHidden;
+        o[QStringLiteral("sombras")] = showShadows;
+        o[QStringLiteral("cortar")] = autoCutWalls;
+        o[QStringLiteral("rascunhoCor")] = draftColorMode;
+        o[QStringLiteral("rascunhoLuz")] = draftShading;
+        o[QStringLiteral("traco")] = strokeWeightMode;
+        o[QStringLiteral("solLado")] = sunAzimuthDeg;
+        o[QStringLiteral("solAltura")] = sunElevationDeg;
+        return o;
+    }
+
+    bool fromJson(const QJsonObject &o)
+    {
+        if (!deserializeScene(o, camera, objects)) return false;
+        look = qBound(0, o.value(QStringLiteral("jeito")).toInt(LookGray), 2);
+        showGrid = o.value(QStringLiteral("grade3d")).toBool(true);
+        showHorizon = o.value(QStringLiteral("horizonte")).toBool(true);
+        occludeHidden = o.value(QStringLiteral("solido")).toBool(true);
+        showShadows = o.value(QStringLiteral("sombras")).toBool(true);
+        autoCutWalls = o.value(QStringLiteral("cortar")).toBool(true);
+        draftColorMode = qBound(0, o.value(QStringLiteral("rascunhoCor")).toInt(0), 2);
+        draftShading = o.value(QStringLiteral("rascunhoLuz")).toBool(false);
+        strokeWeightMode = qBound(0, o.value(QStringLiteral("traco")).toInt(1), 2);
+        sunAzimuthDeg = o.value(QStringLiteral("solLado")).toDouble(38.0);
+        sunElevationDeg = qBound(12.0, o.value(QStringLiteral("solAltura")).toDouble(52.0), 85.0);
+        selectedIndex = objects.isEmpty() ? -1 : 0;
+        m_undoStack.clear();
+        if (onUndoChanged) onUndoChanged();
+        update();
+        return true;
+    }
+
+    // alguém está mexendo agora?
+    bool busy() const { return m_dragging || m_twoFinger; }
 
     QImage renderStampLayer(const QSize &targetSize, RenderPass pass) const
     {
@@ -2176,6 +2308,7 @@ protected:
                     m_twoFinger = false;
                     update();
                     if (onCameraChanged) onCameraChanged();
+                    if (onSettled) onSettled();
                 }
                 e->accept();
                 return true;
@@ -2184,6 +2317,7 @@ protected:
                 m_twoFinger = false;
                 update();
                 if (onCameraChanged) onCameraChanged();
+                if (onSettled) onSettled();
             }
         }
         return QWidget::event(e);
@@ -2328,6 +2462,7 @@ protected:
         update();
         if (editedObj && onObjectEdited) onObjectEdited();
         else if (wasDrag && onCameraChanged) onCameraChanged();
+        if (wasDrag && onSettled) onSettled();
     }
 
     void wheelEvent(QWheelEvent *e) override
@@ -2343,6 +2478,7 @@ protected:
         }
         update();
         if (onCameraChanged) onCameraChanged();
+        if (onSettled) onSettled();
         e->accept();
     }
 
@@ -2381,7 +2517,7 @@ protected:
             camera.firstPerson ? 1.0 : 0.0, camera.target.x, camera.target.y, camera.target.z,
             ro.sunAzimuthDeg, ro.sunElevationDeg, ro.frameAspect, double(ro.selectedIndex),
             double(ro.showGrid | ro.showHorizon << 1 | ro.occludeHidden << 2 | ro.showShadows << 3
-                   | ro.showComposition << 4 | ro.autoCutWalls << 5 | ro.detailed << 6),
+                   | ro.showComposition << 4 | ro.autoCutWalls << 5 | ro.detailed << 6 | (look != LookColor) << 7),
             double(sz.width()), double(sz.height()), devicePixelRatioF(), double(NanquimTheme::palette().accent.rgba())};
         quint64 h = m_geomCache.signature | 1;
         for (double d : v) {
@@ -2406,6 +2542,7 @@ protected:
         const QVector<SceneObject> objs = objects;
         const SceneGeometryCache geo = m_geomCache; // cópia barata: os vetores são compartilhados
         const QFont fnt = font();
+        const bool gray = look != LookColor; // em linhas, o visor continua sólido
         m_job.setFuture(QtConcurrent::run([=]() {
             Shot shot;
             shot.key = key;
@@ -2413,9 +2550,12 @@ protected:
             shot.image.setDevicePixelRatio(dpr);
             RenderOptions full = ro;
             full.geomCache = &geo;
-            QPainter g(&shot.image);
-            g.setFont(fnt);
-            paintScene(g, QRectF(QPointF(), QSizeF(size)), cam, objs, full);
+            {
+                QPainter g(&shot.image);
+                g.setFont(fnt);
+                paintScene(g, QRectF(QPointF(), QSizeF(size)), cam, objs, full);
+            }
+            if (gray) toGray(shot.image);
             return shot;
         }));
     }
@@ -2433,6 +2573,7 @@ protected:
             QPainter bg(&m_dragBuf);
             paintScene(bg, QRectF(0, 0, sz.width(), sz.height()), camera, objects, ro);
         }
+        if (look != LookColor) toGray(m_dragBuf);
         const double ms = took.nsecsElapsed() / 1e6;
         if (ms > 13.0) m_quickScale = qMax(0.4, m_quickScale * 0.85);
         else if (ms < 6.0) m_quickScale = qMin(1.0, m_quickScale * 1.1);
@@ -2497,6 +2638,7 @@ protected:
             drawHandle(gp.origin, gp.tipH, QColor(0xe6, 0x9a, 0x24), QStringLiteral("↕"), GizmoHeightH);
         }
 
+        if (compact) return;
         g.setRenderHint(QPainter::Antialiasing, true);
         QString badge = camera.firstPerson
             ? QStringLiteral("1ª Pessoa · %1 mm · Olho %2 m")

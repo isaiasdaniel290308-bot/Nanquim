@@ -17,8 +17,14 @@ void showScene3dSheet(KisMainWindow *mw)
     // Descobre se há um requadro selecionado para já enquadrar a câmera na proporção exata dele
     KisImageSP initImg = view->image();
     QRect initRect = initImg->bounds();
+    // Aberto com um cenário da página em mãos, mostra a cena dele e atualiza a própria camada
+    const KisNodeSP editing = currentScene3dLayer(mw);
+    const QJsonObject editState = model3dState(initImg, editing, SCENE3D_NOTE);
+    const QString editId = editing ? editing->uuid().toString() : QString();
     bool hasPanelSel = false;
-    {
+    if (editing) {
+        initRect = model3dArea(editState, initImg->size());
+    } else {
         KisSelectionSP sel = vm->selection();
         if (!sel) sel = initImg->globalSelection();
         if (sel) {
@@ -35,7 +41,8 @@ void showScene3dSheet(KisMainWindow *mw)
     root->setContentsMargins(20, 16, 20, 16);
     root->setSpacing(10);
     root->addLayout(sheetHeader(d,
-        hasPanelSel ? i18n("Enquadrado na seleção ativa") : i18n("Perspectiva, prédios e manequins"),
+        editing ? i18n("O cenário que está na página")
+                : hasPanelSel ? i18n("Enquadrado na seleção ativa") : i18n("Perspectiva, prédios e manequins"),
         i18n("Cenário 3D")));
 
     QHBoxLayout *body = new QHBoxLayout();
@@ -47,6 +54,8 @@ void showScene3dSheet(KisMainWindow *mw)
     leftCol->setSpacing(8);
     NanquimScene3d::Scene3dViewport *vp = new NanquimScene3d::Scene3dViewport(d);
     vp->frameAspect = double(initRect.width()) / qMax(1, initRect.height());
+    if (editing) vp->fromJson(editState);
+    else vp->look = qBound(0, rememberedSettings().readEntry("cenario.jeito", int(NanquimScene3d::LookGray)), 2);
     leftCol->addWidget(vp, 1);
 
     // Salva automaticamente a última cena ao fechar (aplicando ou cancelando)
@@ -83,7 +92,9 @@ void showScene3dSheet(KisMainWindow *mw)
             vp->camera.pitchDeg = pitch;
             vp->camera.rollDeg = roll;
             vp->camera.fisheye = fish;
-            vp->camera.target.y = eyeY;
+            // olhando para cima de longe, a câmera ficaria embaixo do chão: sobe a mira até ela ficar rente
+            const double rise = vp->camera.firstPerson ? 0.0 : vp->camera.dist * std::sin(qDegreesToRadians(-pitch));
+            vp->camera.target.y = qMax(eyeY, 0.35 + rise);
             vp->update();
             if (*syncCameraUi) (*syncCameraUi)();
             if (vp->onCameraChanged) vp->onCameraChanged();
@@ -766,7 +777,7 @@ void showScene3dSheet(KisMainWindow *mw)
     makeSliderRow(camHost, camLay, i18n("Sol altura"), 12,  85, QStringLiteral("52°"), QStringLiteral("°"), 0.0, slSunEl, vlSunEl);
 
     QCheckBox *chkShadows = new QCheckBox(i18n("Sombras projetadas no chão e calçadas"), camHost);
-    chkShadows->setChecked(true);
+    chkShadows->setChecked(vp->showShadows);
     camLay->addWidget(chkShadows);
 
     camLay->addWidget(nqDivider(camHost));
@@ -774,15 +785,15 @@ void showScene3dSheet(KisMainWindow *mw)
     QCheckBox *chkGizmo = new QCheckBox(i18n("Alças 3D para mover, esticar e girar"), camHost);
     chkGizmo->setChecked(true);
     QCheckBox *chkCutWalls = new QCheckBox(i18n("Cortar paredes na frente da câmera"), camHost);
-    chkCutWalls->setChecked(true);
+    chkCutWalls->setChecked(vp->autoCutWalls);
     QCheckBox *chkComp = new QCheckBox(i18n("Regra dos terços e diagonais no visor"), camHost);
     chkComp->setChecked(false);
     QCheckBox *chkHoriz = new QCheckBox(i18n("Linha do horizonte e pontos de fuga"), camHost);
-    chkHoriz->setChecked(true);
+    chkHoriz->setChecked(vp->showHorizon);
     QCheckBox *chkGrid = new QCheckBox(i18n("Grade métrica no chão"), camHost);
-    chkGrid->setChecked(true);
+    chkGrid->setChecked(vp->showGrid);
     QCheckBox *chkSolid = new QCheckBox(i18n("Ocultar linhas de trás (sólido)"), camHost);
-    chkSolid->setChecked(true);
+    chkSolid->setChecked(vp->occludeHidden);
     camLay->addWidget(chkGizmo);
     camLay->addWidget(chkCutWalls);
     camLay->addWidget(chkComp);
@@ -791,24 +802,26 @@ void showScene3dSheet(KisMainWindow *mw)
     camLay->addWidget(chkSolid);
 
     camLay->addWidget(nqDivider(camHost));
-    camLay->addWidget(nqLabel(i18n("Exportação para a página"), "nqItem", camHost));
+    camLay->addWidget(nqLabel(i18n("Quando entra só em linhas"), "nqItem", camHost));
     QButtonGroup *draftColGroup = new QButtonGroup(camHost);
     camLay->addLayout(chipRow(camHost, draftColGroup, {
         i18n("Azul"), i18n("Vermelho"), i18n("Cinza")
-    }, 0));
+    }, vp->draftColorMode));
     QButtonGroup *draftStrokeGroup = new QButtonGroup(camHost);
     camLay->addLayout(chipRow(camHost, draftStrokeGroup, {
         i18n("Traço fino"), i18n("Médio"), i18n("Forte")
-    }, 1));
-    QCheckBox *chkDraftShade = new QCheckBox(i18n("Incluir luz e sombras no rascunho"), camHost);
-    chkDraftShade->setChecked(false);
-    QCheckBox *chkSplitLayers = new QCheckBox(i18n("Camadas separadas (Linhas + Sombras + Grade)"), camHost);
+    }, vp->strokeWeightMode));
+    QCheckBox *chkDraftShade = new QCheckBox(i18n("Incluir luz e sombras nas linhas"), camHost);
+    chkDraftShade->setChecked(vp->draftShading);
+    QCheckBox *chkSplitLayers = new QCheckBox(i18n("Camadas separadas (linhas, sombras e grade)"), camHost);
+    chkSplitLayers->setToolTip(i18n("Três camadas de rascunho comuns. A cena não volta a abrir por elas."));
     chkSplitLayers->setChecked(false);
     QCheckBox *chkAutoRuler = new QCheckBox(i18n("Criar Régua de Perspectiva do Krita sincronizada"), camHost);
     chkAutoRuler->setToolTip(i18n("Adiciona pontos de fuga (ou olho de peixe) na página alinhados à câmera 3D para desenhar com seus pincéis"));
     chkAutoRuler->setChecked(false);
     camLay->addWidget(chkDraftShade);
     camLay->addWidget(chkSplitLayers);
+    camLay->addWidget(nqDivider(camHost));
     camLay->addWidget(chkAutoRuler);
     camLay->addStretch(1);
 
@@ -1189,12 +1202,34 @@ void showScene3dSheet(KisMainWindow *mw)
     QHBoxLayout *foot = new QHBoxLayout();
     foot->setSpacing(10);
     QPushButton *cancelBtn = nqButton(i18n("Cancelar"), d, "nqGhost");
+    QButtonGroup *lookGroup = new QButtonGroup(d);
+    QHBoxLayout *looks = chipRow(d, lookGroup, {i18n("Cinza"), i18n("Cores"), i18n("Linhas")}, vp->look);
+    lookGroup->button(0)->setToolTip(i18n("A cena sólida em tons de cinza"));
+    lookGroup->button(1)->setToolTip(i18n("A cena com as cores do visor"));
+    lookGroup->button(2)->setToolTip(i18n("Só os contornos. A cor e a espessura ficam em Câmera e Luz"));
     QPushButton *guidesBtn = nqButton(i18n("Só guias / régua"), d);
-    QPushButton *applyBtn = nqButton(i18n("Aplicar rascunho"), d, "nqPrimary");
+    QPushButton *updateBtn = editing ? nqButton(i18n("Atualizar no desenho"), d, "nqPrimary") : nullptr;
+    QPushButton *applyBtn = editing ? nqButton(i18n("Colocar outro"), d) : nqButton(i18n("Colocar no desenho"), d, "nqPrimary");
     foot->addWidget(cancelBtn);
     foot->addStretch(1);
+    foot->addLayout(looks);
+    foot->addSpacing(14);
     foot->addWidget(guidesBtn);
     foot->addWidget(applyBtn);
+    if (updateBtn) foot->addWidget(updateBtn);
+    // as opções de linha só valem quando ele entra em linhas
+    const auto lineOptions = [=]() {
+        const bool on = vp->look == NanquimScene3d::LookLines;
+        for (QAbstractButton *b : draftColGroup->buttons() + draftStrokeGroup->buttons()) b->setEnabled(on);
+        chkDraftShade->setEnabled(on);
+        chkSplitLayers->setEnabled(on && !editing);
+    };
+    lineOptions();
+    QObject::connect(lookGroup, &QButtonGroup::idClicked, d, [vp, lineOptions](int id) {
+        vp->look = id;
+        vp->update();
+        lineOptions();
+    });
     root->addLayout(foot);
 
     QObject::connect(cancelBtn, &QPushButton::clicked, d, &QDialog::reject);
@@ -1220,7 +1255,8 @@ void showScene3dSheet(KisMainWindow *mw)
         }
         if (target.isEmpty()) return;
 
-        const bool wantSplit = (!guidesOnly && chkSplitLayers->isChecked());
+        const bool wantSplit = !guidesOnly && vp->look == NanquimScene3d::LookLines && chkSplitLayers->isChecked();
+        const bool living = !guidesOnly && !wantSplit; // entra como cenário vivo
         const bool wantRuler = chkAutoRuler->isChecked();
         const NanquimScene3d::Camera camSnap = vp->camera;
 
@@ -1246,8 +1282,11 @@ void showScene3dSheet(KisMainWindow *mw)
             imgGuides  = vp->renderStampLayer(target.size(), NanquimScene3d::PassGuidesOnly);
             imgShadows = vp->renderStampLayer(target.size(), NanquimScene3d::PassShadowsOnly);
             imgLines   = vp->renderStampLayer(target.size(), NanquimScene3d::PassLinesOnly);
+        } else if (living) {
+            rememberSetting(QStringLiteral("cenario.jeito"), vp->look);
+            placeScene3d(mwGuard, vp);
         } else {
-            imgCombined = vp->renderStamp(target.size(), guidesOnly);
+            imgCombined = vp->renderStamp(target.size(), true);
         }
         d->accept();
 
@@ -1260,10 +1299,7 @@ void showScene3dSheet(KisMainWindow *mw)
             makeLayerFromImage(i18n("Rascunho — Sombras 3D"), imgShadows, parent, above);
             makeLayerFromImage(i18n("Rascunho — Linhas 3D"),  imgLines,   parent, above);
         } else if (!imgCombined.isNull()) {
-            const QString layerName = guidesOnly
-                ? i18n("Rascunho — Guia 3D")
-                : i18n("Rascunho — Cenário 3D");
-            makeLayerFromImage(layerName, imgCombined, parent, above);
+            makeLayerFromImage(i18n("Rascunho — Guia 3D"), imgCombined, parent, above);
         }
 
         // Ponte 3D -> Régua de Perspectiva Nativa do Krita (1/2/3 Pontos de Fuga ou Olho de Peixe 5 PF)
@@ -1358,14 +1394,20 @@ void showScene3dSheet(KisMainWindow *mw)
                 : i18n("Cenário 3D + %1 réguas de perspectiva sincronizadas na página!", createdRulers));
         } else if (wantSplit) {
             showToast(mwGuard, i18n("3 camadas de rascunho criadas (Linhas, Sombras e Grade)"));
-        } else {
-            showToast(mwGuard, guidesOnly
-                ? i18n("Guia de perspectiva criado em rascunho")
-                : i18n("Cenário 3D criado em rascunho (ignorado ao exportar)"));
+        } else if (guidesOnly) {
+            showToast(mwGuard, i18n("Guia de perspectiva criado em rascunho"));
         }
     };
 
     QObject::connect(guidesBtn, &QPushButton::clicked, d, [stampScene]() { stampScene(true); });
     QObject::connect(applyBtn,  &QPushButton::clicked, d, [stampScene]() { stampScene(false); });
+    if (updateBtn) {
+        KisImageWSP editImage = initImg;
+        QObject::connect(updateBtn, &QPushButton::clicked, d, [mwGuard, d, vp, editImage, editId]() {
+            KisImageSP image = editImage.isValid() ? editImage.toStrongRef() : KisImageSP();
+            if (mwGuard && image) replaceScene3d(mwGuard, image, editId, vp);
+            d->accept();
+        });
+    }
     d->open();
 }

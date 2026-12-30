@@ -391,7 +391,7 @@ void shareExport(const QString &uri, const QString &mime)
 bool isDraftLayerName(const QString &name)
 {
     const QString n = name.toLower();
-    return n.startsWith(QLatin1String("modelo 3d")) || n.contains(QLatin1String("rascunho")) || n.contains(QLatin1String("sketch")) || n.contains(QLatin1String("esboço"));
+    return n.startsWith(QLatin1String("modelo 3d")) || n.startsWith(QLatin1String("cenário 3d")) || n.contains(QLatin1String("rascunho")) || n.contains(QLatin1String("sketch")) || n.contains(QLatin1String("esboço"));
 }
 
 // imagem final da página, sem as camadas de rascunho se pedido

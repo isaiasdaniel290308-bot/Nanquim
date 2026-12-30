@@ -12,6 +12,7 @@
 // ---------------------------------------------------------------------------
 using Model3dPieces = QVector<NanquimModel3d::Model3dViewport::Piece>;
 const char MODEL3D_NOTE[] = "nanquim-modelo-3d";
+const char SCENE3D_NOTE[] = "nanquim-cenario-3d";
 
 // Meus modelos: os .glb que o usuário abriu ficam guardados aqui, para voltar com um toque
 QString nanquimModelsDir()
@@ -45,24 +46,29 @@ QRect nanquimStampRect(KisViewManager *vm, KisImageSP image, KisSelectionSP *sel
     return image->bounds();
 }
 
-// ---- o que a página guarda de cada camada 3D
-QJsonObject model3dNotes(KisImageSP image)
+// ---- o que a página guarda de cada camada 3D: uma anotação para os modelos, outra para os cenários
+QJsonObject model3dNotes(KisImageSP image, const char *which = MODEL3D_NOTE)
 {
-    KisAnnotationSP note = image ? image->annotation(QLatin1String(MODEL3D_NOTE)) : KisAnnotationSP();
+    KisAnnotationSP note = image ? image->annotation(QLatin1String(which)) : KisAnnotationSP();
     return note ? QJsonDocument::fromJson(note->annotation()).object() : QJsonObject();
 }
 
-QJsonObject model3dState(KisImageSP image, KisNodeSP node)
+QJsonObject model3dState(KisImageSP image, KisNodeSP node, const char *which = MODEL3D_NOTE)
 {
-    return node ? model3dNotes(image).value(node->uuid().toString()).toObject() : QJsonObject();
+    return node ? model3dNotes(image, which).value(node->uuid().toString()).toObject() : QJsonObject();
 }
 
-void writeModel3dState(KisImageSP image, const QString &id, const QJsonObject &state)
+void writeModel3dState(KisImageSP image, const QString &id, const QJsonObject &state, const char *which = MODEL3D_NOTE)
 {
-    QJsonObject all = model3dNotes(image);
+    QJsonObject all = model3dNotes(image, which);
     all[id] = state;
-    image->addAnnotation(KisAnnotationSP(new KisAnnotation(QLatin1String(MODEL3D_NOTE), i18n("Modelos 3D desta página"),
+    image->addAnnotation(KisAnnotationSP(new KisAnnotation(QLatin1String(which), i18n("Modelos 3D desta página"),
                                                            QJsonDocument(all).toJson(QJsonDocument::Compact))));
+}
+
+bool isLayer3d(KisImageSP image, KisNodeSP node)
+{
+    return !model3dState(image, node).isEmpty() || !model3dState(image, node, SCENE3D_NOTE).isEmpty();
 }
 
 // A câmera, a pose e a luz de agora, mais o arquivo do modelo, o lugar na página e a camada da
@@ -149,14 +155,16 @@ QRect writeModel3dPieces(KisPaintDeviceSP dev, const Model3dPieces &pieces, cons
 class NanquimModel3dLive;
 QPointer<NanquimModel3dLive> s_model3dLive;
 void model3dStateRestored(KisImageSP image, const QString &id);
+using Layer3dRestored = void (*)(KisImageSP, const QString &);
 
 // Guarda o estado da camada no mesmo passo do desfazer que trocou a imagem dela. A anotação
 // só é mexida na linha principal; o desfazer do Krita corre nas outras.
 class NanquimModel3dStateCommand : public KUndo2Command
 {
 public:
-    NanquimModel3dStateCommand(KisImageSP image, const QString &id, const QJsonObject &before, const QJsonObject &after)
-        : m_image(image), m_id(id), m_before(before), m_after(after)
+    NanquimModel3dStateCommand(KisImageSP image, const QString &id, const QJsonObject &before, const QJsonObject &after,
+                               const char *note = MODEL3D_NOTE, Layer3dRestored tell = model3dStateRestored)
+        : m_image(image), m_id(id), m_before(before), m_after(after), m_note(note), m_tell(tell)
     {
     }
     void redo() override { put(m_after, m_again); m_again = true; }
@@ -167,16 +175,20 @@ private:
     {
         KisImageWSP weak = m_image;
         const QString id = m_id;
-        QMetaObject::invokeMethod(qApp, [weak, id, state, restored]() {
+        const char *note = m_note;
+        const Layer3dRestored tell = m_tell;
+        QMetaObject::invokeMethod(qApp, [weak, id, state, restored, note, tell]() {
             KisImageSP image = weak.toStrongRef();
             if (!image) return;
-            writeModel3dState(image, id, state);
-            if (restored) model3dStateRestored(image, id);
+            writeModel3dState(image, id, state, note);
+            if (restored) tell(image, id);
         }, Qt::QueuedConnection);
     }
     KisImageWSP m_image;
     QString m_id;
     QJsonObject m_before, m_after;
+    const char *m_note;
+    Layer3dRestored m_tell;
     bool m_again = false;
 };
 
@@ -247,57 +259,60 @@ QImage inkAboveModel3d(KisNodeSP layer, const QRect &area)
 }
 
 // A grade fica embaixo do corpo, numa camada só dela, para poder ser escondida
+KisPaintLayerSP newModel3dGrid(KisImageSP image)
+{
+    return new KisPaintLayer(image, i18n("Rascunho — Grade de perspectiva"), OPACITY_OPAQUE_U8);
+}
+
 KisNodeSP addModel3dGrid(KisNodeCommandsAdapter &adapter, KisImageSP image, KisNodeSP parent, KisNodeSP below,
                          const NanquimModel3d::Model3dViewport *vp, const QRect &area)
 {
-    KisPaintLayerSP grid = new KisPaintLayer(image, i18n("Rascunho — Grade de perspectiva"), OPACITY_OPAQUE_U8);
+    KisPaintLayerSP grid = newModel3dGrid(image);
     writeModel3dPieces(grid->paintDevice(), vp->captureGrid(area.size()), area.topLeft());
     adapter.addNode(grid, parent, below, QUIET_ADD);
     return grid;
 }
 
-// Põe o modelo na página como está no estúdio. Fica por baixo do traço em que a pessoa está, para
-// desenhar em cima dele; sobre o papel, ganha uma camada de traço nova. Devolve a camada 3D.
-KisNodeSP placeModel3d(KisMainWindow *mw, NanquimModel3d::Model3dViewport *vp)
-{
-    KisView *view = mw->activeView();
-    KisViewManager *vm = mw->viewManager();
-    if (!view || !view->image() || !vm) return KisNodeSP();
-    KisImageSP image = view->image();
-    KisSelectionSP sel;
-    const QRect area = nanquimStampRect(vm, image, &sel);
-    const Model3dPieces pieces = vp->captureModel(area.size());
-    if (pieces.isEmpty()) {
-        showToast(mw, i18n("O modelo está fora da página, ou faltou memória de vídeo. Enquadre o corpo e tente de novo."));
-        return KisNodeSP();
-    }
-    const auto inkable = [&](KisNodeSP n) {
-        return n && n->inherits("KisPaintLayer") && !n->userLocked() && n->visible() && !coversModel3d(n, area)
-            && model3dState(image, n).isEmpty();
-    };
+// Uma camada 3D pronta para entrar na página, com a grade dela (ou sem)
+struct Layer3d {
+    KisPaintLayerSP layer, grid;
+    const char *note = MODEL3D_NOTE;
+    KUndo2MagicString step;
+    QRect area;
+    KisSelectionSP selection;
+    std::function<QJsonObject(const QString &gridId)> state;
+};
 
+// Fica por baixo do traço em que a pessoa está, para desenhar em cima; sobre o papel, ganha uma
+// camada de traço nova.
+void placeLayer3d(KisViewManager *vm, KisImageSP image, const Layer3d &what)
+{
+    const QRect area = what.area;
+    const auto inkable = [&](KisNodeSP n) {
+        return n && n->inherits("KisPaintLayer") && !n->userLocked() && n->visible() && !coversModel3d(n, area) && !isLayer3d(image, n);
+    };
     KisNodeSP active = vm->activeNode();
     while (active && !active->inherits("KisLayer")) active = active->parent(); // máscara: a camada dela
     if (active && !active->parent()) active = KisNodeSP();
     const KisNodeSP parent = active ? active->parent() : KisNodeSP(image->root());
     const bool drawing = inkable(active);
     KisNodeSP below = drawing ? active->prevSibling() : (active ? active : parent->lastChild());
-    // com o fundo escolhido e o papel por cima dele, o modelo entra acima do papel
+    // com o fundo escolhido e o papel por cima dele, entra acima do papel
     for (KisNodeSP n = below && !drawing ? below->nextSibling() : KisNodeSP(); n; n = n->nextSibling()) {
         if (n->inherits("KisLayer") && coversModel3d(n, area)) below = n;
     }
 
     KisNodeCommandsAdapter adapter(vm);
-    adapter.beginMacro(kundo2_i18n("Modelo 3D na página"));
-    KisNodeSP grid = vp->showGrid ? addModel3dGrid(adapter, image, parent, below, vp, area) : KisNodeSP();
-    if (grid) below = grid;
-    KisPaintLayerSP layer = new KisPaintLayer(image, i18n("Modelo 3D — %1", vp->model.title), OPACITY_OPAQUE_U8);
-    writeModel3dPieces(layer->paintDevice(), pieces, area.topLeft());
+    adapter.beginMacro(what.step);
+    if (what.grid) {
+        adapter.addNode(what.grid, parent, below, QUIET_ADD);
+        below = what.grid;
+    }
+    KisPaintLayerSP layer = what.layer;
     layer->setUserLocked(true); // o traço vai na camada de cima; daqui só a janelinha mexe
-    writeModel3dState(image, layer->uuid().toString(), 
-                      model3dScene(vp, area, image->size(), grid ? grid->uuid().toString() : QString()));
+    writeModel3dState(image, layer->uuid().toString(), what.state(what.grid ? what.grid->uuid().toString() : QString()), what.note);
     adapter.addNode(layer, parent, below, QUIET_ADD);
-    if (sel) {
+    if (KisSelectionSP sel = what.selection) {
         bool whole = true; // seleção retangular já é a moldura; as outras viram máscara
         KisSequentialConstIterator it(sel->pixelSelection(), area);
         while (whole && it.nextPixel()) whole = *it.rawDataConst() > 250;
@@ -315,7 +330,33 @@ KisNodeSP placeModel3d(KisMainWindow *mw, NanquimModel3d::Model3dViewport *vp)
         vm->nodeManager()->slotNonUiActivatedNode(ink);
     }
     adapter.endMacro();
-    return layer;
+}
+
+// Põe o modelo na página como está no estúdio. Devolve a camada 3D.
+KisNodeSP placeModel3d(KisMainWindow *mw, NanquimModel3d::Model3dViewport *vp)
+{
+    KisView *view = mw->activeView();
+    KisViewManager *vm = mw->viewManager();
+    if (!view || !view->image() || !vm) return KisNodeSP();
+    KisImageSP image = view->image();
+    Layer3d what;
+    what.area = nanquimStampRect(vm, image, &what.selection);
+    const Model3dPieces pieces = vp->captureModel(what.area.size());
+    if (pieces.isEmpty()) {
+        showToast(mw, i18n("O modelo está fora da página, ou faltou memória de vídeo. Enquadre o corpo e tente de novo."));
+        return KisNodeSP();
+    }
+    what.step = kundo2_i18n("Modelo 3D na página");
+    what.layer = new KisPaintLayer(image, i18n("Modelo 3D — %1", vp->model.title), OPACITY_OPAQUE_U8);
+    writeModel3dPieces(what.layer->paintDevice(), pieces, what.area.topLeft());
+    if (vp->showGrid) {
+        what.grid = newModel3dGrid(image);
+        writeModel3dPieces(what.grid->paintDevice(), vp->captureGrid(what.area.size()), what.area.topLeft());
+    }
+    const QRect area = what.area;
+    what.state = [vp, area, image](const QString &gridId) { return model3dScene(vp, area, image->size(), gridId); };
+    placeLayer3d(vm, image, what);
+    return what.layer;
 }
 
 class NanquimModel3dLive : public NanquimFloat

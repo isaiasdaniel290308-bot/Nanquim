@@ -160,6 +160,15 @@ Guia para qualquer pessoa ou IA que for mexer no código do Nanquim nesta arquit
 - **Modelo de fora:** para ter tudo isso, o `.glb` precisa dos nomes de osso do Unreal (`upperarm_l`, `index_01_l`...), de frente para +Z, em metros, pés no chão e braços a uns 45 graus. O que o usuário abre fica copiado em `meus-modelos-3d`, na pasta do app.
 - Teste: `testes/estudio3d.cpp` gira as 30 juntas e confere que cada uma mexe só no próprio dedo e fecha para dentro da palma. Confere também o volume do corpo em 8 dobras e giros fortes. Ele aceita outra pasta de modelos no primeiro argumento.
 
+### Mexer no cenário vivo da página (`NanquimScene3dLive.inc.h`)
+
+- A cena entra sólida, em cinza, em cores ou só em linhas (`SceneLook`), numa camada travada embaixo do traço. A cena inteira fica na anotação `nanquim-cenario-3d` do .kra, pelo identificador da camada. Colocar na página é igual ao modelo 3D: `placeLayer3d`.
+- `PageShot` junta tudo o que o desenho precisa e não lê nada do visor: opção nova que muda a página entra em `pageShot`, `toJson` e `fromJson`. `PageShot::render` pinta em faixas, uma por núcleo, e entrega cada uma assim que fica pronta (a página inteira de uma vez pesaria na memória).
+- `paintScene3d` roda fora da linha principal e avisa no fim. A página pode ter sido fechada ou a camada apagada nesse meio tempo: por isso o aviso procura tudo de novo.
+- Na página (`bare` em `paintScene`) não há céu, moldura, seleção nem texto. A grade e o horizonte vão numa camada de rascunho à parte.
+- "Camadas separadas" e "Só guias" são camadas de rascunho comuns, sem cena guardada.
+- Teste: a parte 4 de `testes/cena3d.cpp`.
+
 ### Mexer nos prédios do Cenário 3D (`NanquimCityBuildings.h`)
 
 - Cada tipo é uma função da classe `CityBuilding` e uma linha em `citySpec()` (tamanho de fábrica, altura do andar, nome). Tipo novo entra **no fim** da lista, porque a cena salva guarda o número dele.

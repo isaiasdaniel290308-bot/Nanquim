@@ -14,6 +14,7 @@
 // Sai com código 1 se algum limite for passado.
 #include <QApplication>
 #include <QImage>
+#include <QMutex>
 #include <QPainter>
 #include <chrono>
 #include <cstdio>
@@ -574,6 +575,50 @@ int main(int argc, char **argv)
     std::printf("  %s: %d quadros, média %.1f ms (máquina do CI, só referência)\n", lvl ? "Detalhado" : "Normal", frames, total / qMax(1, frames));
     }
     sceneDetailLevel() = 0;
+
+    std::printf("\n== 4. A cena na página: em faixas igual a inteira, sem céu, em cinza, e a cena guardada volta igual ==\n");
+    for (int preset : {9, 5, 14}) {
+        Scene3dViewport vp;
+        loadPreset(preset, vp.objects, vp.camera);
+        vp.look = LookGray;
+        vp.sunAzimuthDeg = 120.0;
+        const QSize page(900, 1270);
+        const PageShot shot = vp.pageShot(false);
+        QImage bands(page, QImage::Format_ARGB32), whole(page, QImage::Format_ARGB32_Premultiplied);
+        bands.fill(QColor(255, 0, 255));
+        QMutex lock;
+        shot.render(page, 37, [&](const QPoint &at, const QImage &part) {
+            QMutexLocker only(&lock);
+            for (int y = 0; y < part.height(); ++y) std::memcpy(bands.scanLine(at.y() + y), part.constScanLine(y), size_t(part.width()) * 4);
+        });
+        whole.fill(Qt::transparent);
+        {
+            QPainter g(&whole);
+            RenderOptions o = shot.options;
+            o.geomCache = &shot.geometry;
+            paintScene(g, QRectF(QPointF(0, 0), QSizeF(page)), shot.camera, shot.objects, o);
+        }
+        toGray(whole);
+        const QImage one = whole.convertToFormat(QImage::Format_ARGB32);
+        int apart = 0, colored = 0, solid = 0, worstRow = 0; // numa emenda ruim a diferença se junta numa linha
+        for (int y = 0; y < page.height(); ++y) {
+            const QRgb *a = reinterpret_cast<const QRgb*>(one.constScanLine(y)), *b = reinterpret_cast<const QRgb*>(bands.constScanLine(y));
+            const int before = apart;
+            for (int x = 0; x < page.width(); ++x) {
+                if (qAbs(qAlpha(a[x]) - qAlpha(b[x])) > 6 || (qAlpha(a[x]) > 40 && qAbs(qRed(a[x]) - qRed(b[x])) > 6)) ++apart;
+                if (qRed(b[x]) != qGreen(b[x]) || qGreen(b[x]) != qBlue(b[x])) ++colored;
+                if (qAlpha(b[x]) > 250) ++solid;
+            }
+            worstRow = qMax(worstRow, apart - before);
+        }
+        const int all = page.width() * page.height();
+        Scene3dViewport back;
+        const bool same = back.fromJson(QJsonDocument::fromJson(QJsonDocument(vp.toJson()).toJson()).object()) && back.toJson() == vp.toJson();
+        const bool ok = apart < all / 2000 && worstRow < 12 && colored == 0 && solid > all / 10 && solid < all && same;
+        std::printf("  preset %d: %d pontos diferentes (%d na pior linha), %d com cor, %d%% coberto, cena %s%s\n", preset, apart, worstRow, colored, int(100.0 * solid / all),
+                    same ? "volta igual" : "MUDOU", ok ? "" : "  <-- FALHA");
+        if (!ok) ++failures;
+    }
 
     std::printf("\n%s\n", failures ? "FALHOU" : "OK");
     return failures ? 1 : 0;
