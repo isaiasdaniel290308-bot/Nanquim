@@ -73,7 +73,7 @@ void buildLineEraserBar(KisMainWindow *mw)
         buttons << qMakePair(b, mode);
     }
     contextBarDivider(bar);
-    QToolButton *fix = contextBarButton(bar, i18n("Corrigir linha"), i18n("Puxar, engrossar, suavizar, ligar e escolher as linhas desta camada"));
+    QToolButton *fix = contextBarButton(bar, i18n("Corrigir linha"), i18n("Puxar, empurrar, engrossar, suavizar, ligar e escolher as linhas desta camada"));
     QObject::connect(fix, &QToolButton::clicked, bar, [guard]() {
         if (QAction *tool = guard ? act(guard, TOOL_ID) : nullptr) tool->trigger();
     });
@@ -96,7 +96,7 @@ void buildLineEraserBar(KisMainWindow *mw)
                 QTimer::singleShot(0, guard.data(), [guard, tm]() {
                     if (!guard || tm->activeToolId() != QLatin1String("KisToolTransform") || !chooseForTransform(guard->viewManager())) return;
                     if (QAction *tool = act(guard, TOOL_ID)) tool->trigger();
-                    showToast(guard, i18n("As linhas são refeitas no tamanho novo, sem borrar."));
+                    showToast(guard, i18n("As linhas são refeitas no tamanho novo, sem borrar. Para moldar, use Empurrar."));
                 });
             }
         });
@@ -144,6 +144,7 @@ void buildLineBar(KisMainWindow *mw)
     struct ModeItem { EditMode mode; const char *label; const char *tip; };
     const ModeItem items[] = {
         {Pull, "Puxar", "Pegue a linha em qualquer ponto e arraste"},
+        {Push, "Empurrar", "Passe por cima para moldar: leva junto todas as linhas embaixo do pincel"},
         {Thicker, "Engrossar", "Passe por cima do trecho que deve ficar mais grosso"},
         {Thinner, "Afinar", "Passe por cima do trecho que deve ficar mais fino"},
         {Smoother, "Suavizar", "Passe por cima do trecho tremido"},
@@ -218,7 +219,7 @@ void buildLineBar(KisMainWindow *mw)
 
 LiveLayerKind lineLayerKind()
 {
-    return LiveLayerKind{i18n("Corrigir linha"), i18n("Puxar, engrossar, suavizar, ligar e escolher as linhas desta camada"),
+    return LiveLayerKind{i18n("Corrigir linha"), i18n("Puxar, empurrar, engrossar, suavizar, ligar e escolher as linhas desta camada"),
         [](KisMainWindow *mw, KisNodeSP node) {
             KoToolManager *tm = KoToolManager::instance();
             QFrame *eraser = mw->findChild<QFrame*>(LINE_ERASER_BAR_ID);

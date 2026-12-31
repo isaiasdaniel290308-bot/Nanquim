@@ -446,6 +446,63 @@ int main(int argc, char **argv)
         grown.save("/tmp/maior_mordida.png");
         bitten.copy(0, 0, 250, 200).save("/tmp/mordida.png");
         check(back < full / 3, "o que a borracha comeu continua comido");
+
+        std::printf("== empurrar: a linha entorta, volta e não gasta; a mordida vai junto\n");
+        const auto pushAll = [](const QVector<LineSP> &lines, QVector<ReshapeSP> &work, QPointF from, QPointF to, qreal radius) {
+            if (work.isEmpty()) {
+                for (const LineSP &l : lines) {
+                    ReshapeSP r(new Reshape());
+                    r->from = l;
+                    r->base = r->path = l->path;
+                    work << r;
+                }
+            }
+            for (const ReshapeSP &r : work) push(&r->path, &r->base, from, to, radius, 1);
+            return reshaped(work);
+        };
+        QVector<ReshapeSP> work;
+        const QVector<LineSP> bent = pushAll(small_, work, {110, 120}, {150, 165}, 55);
+        const QImage moved = put(p, bent);
+        bool allThere = true;
+        for (const LineSP &l : bent) allThere &= bool(l);
+        check(allThere && sum(moved, first) > 5, "empurrar mudou o desenho");
+        // a tinta não pode ficar mais clara nem mais fina: a soma do preto muda só com o comprimento
+        const auto dark = [](const QImage &i) {
+            double t = 0;
+            for (int y = 0; y < i.height(); y++) for (int x = 0; x < i.width(); x++) t += qAlpha(i.pixel(x, y)) / 255.0 * (255 - qGray(i.pixel(x, y))) / 255.0;
+            return t;
+        };
+        const auto expected = [](const QVector<LineSP> &lines) { // comprimento vezes a grossura de cada pedacinho
+            qreal t = 0;
+            for (const LineSP &l : lines) for (int i = 0; i + 1 < l->path.nodes.size(); i++) t += segmentLength(l->path.nodes[i], l->path.nodes[i + 1]) * (l->path.nodes[i].r + l->path.nodes[i + 1].r);
+            return t;
+        };
+        const double inkNow = dark(moved) / dark(first), inkRight = expected(bent) / expected(small_);
+        std::printf("   tinta %.3f, o certo pelo comprimento seria %.3f (vezes o de antes)\n", inkNow, inkRight);
+        check(qAbs(inkNow - inkRight) < 0.05, "a tinta continua com a mesma grossura e a mesma força");
+
+        QVector<ReshapeSP> cutWork;
+        const QImage cutMoved = put(p, pushAll(cut, cutWork, {110, 120}, {150, 165}, 55));
+        const auto hole = [](const QImage &whole, const QImage &cut) {
+            QPointF t;
+            qreal all = 0;
+            for (int y = 0; y < whole.height(); y++) {
+                for (int x = 0; x < whole.width(); x++) {
+                    const qreal d = qAlpha(whole.pixel(x, y)) - qAlpha(cut.pixel(x, y));
+                    if (d < 60) continue;
+                    t += QPointF(x, y) * d;
+                    all += d;
+                }
+            }
+            return all > 0 ? t / all : QPointF(-1e6, -1e6);
+        };
+        const QPointF was = hole(first, bitten), now = hole(moved, cutMoved), should = pushed(was, {110, 120}, {150, 165}, 55, 1);
+        std::printf("   o buraco da borracha estava em %.0f,%.0f, foi para %.0f,%.0f e deveria ir para %.0f,%.0f\n", was.x(), was.y(), now.x(), now.y(), should.x(), should.y());
+        check(length(now - should) < 6 && length(now - was) > 10, "a mordida acompanhou a linha empurrada");
+        first.copy(0, 0, 250, 200).save("/tmp/emp0.png");
+        moved.copy(0, 0, 250, 200).save("/tmp/emp1.png");
+        bitten.copy(0, 0, 250, 200).save("/tmp/emp2.png");
+        cutMoved.copy(0, 0, 250, 200).save("/tmp/emp3.png");
     }
     {
         std::printf("== mesclar duas camadas de traço\n");
@@ -566,6 +623,28 @@ int main(int argc, char **argv)
         t.restart();
         remade(every, QTransform::fromScale(1.2, 1.2));
         std::printf("   aumentar a página toda, %d linhas: %.0f ms\n", every.size(), t.nsecsElapsed() / 1e6);
+        for (qreal radius : {160.0, 375.0, 850.0}) { // os três alcances, com a página inteira na tela
+            QVector<ReshapeSP> work;
+            QVector<double> ms;
+            for (int k = 0; k < 12; k++) {
+                const QPointF from(1500 + k * 60, 3000), to = from + QPointF(60, 20);
+                t.restart();
+                for (const LineSP &l : every) {
+                    if (!l->editable() || !l->box.intersects(QRectF(from, to).adjusted(-radius, -radius, radius, radius))) continue;
+                    ReshapeSP r;
+                    for (const ReshapeSP &w : qAsConst(work)) if (w->from == l) r = w;
+                    if (!r) {
+                        r.reset(new Reshape());
+                        r->from = l;
+                        r->base = r->path = l->path;
+                    }
+                    if (push(&r->path, &r->base, from, to, radius, 1) && !work.contains(r)) work << r;
+                }
+                reshaped(work);
+                ms << t.nsecsElapsed() / 1e6;
+            }
+            std::printf("   empurrar com pincel de %.0f: %d linhas, primeira vez %.0f ms, depois %.0f ms\n", radius, work.size(), ms.first(), ms.last());
+        }
         attach(page.image);
         t.restart();
         KisAnnotationSP note = page.image->annotation("nanquim-tracos")->clone();

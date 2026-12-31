@@ -88,7 +88,7 @@ struct State {
 using StateSP = QSharedPointer<const State>;
 
 enum EraserMode { EraseNormal, EraseToCrossing, EraseWhole, EraserModeCount };
-enum EditMode { Pull, Thicker, Thinner, Smoother, Join, Pick, EditModeCount };
+enum EditMode { Pull, Thicker, Thinner, Smoother, Join, Pick, Push, EditModeCount }; // vai para a configuração: novos no fim
 
 class KRITAUI_EXPORT Options : public QObject
 {
@@ -180,6 +180,17 @@ KRITAUI_EXPORT QVector<LineSP> redrawnAll(const QVector<QPair<LineSP, Path>> &li
 /// As linhas em outro tamanho ou ângulo, **pintadas de novo** com o pincel delas: a borda continua nítida.
 /// O que a borracha já tinha comido continua comido. Quem não tem caminho (pintura de fora) é esticado.
 KRITAUI_EXPORT QVector<LineSP> remade(const QVector<LineSP> &lines, const QTransform &t);
+/// Uma linha em correção: como estava, e o caminho novo, ponto a ponto com o de antes.
+class Bites;
+struct Reshape {
+    LineSP from;
+    Path base, path;
+    QSharedPointer<const Bites> bites; ///< o que a borracha já tinha comido (nulo = nada)
+    bool checked = false;              ///< já foi conferido; acontece uma vez por correção
+};
+using ReshapeSP = QSharedPointer<Reshape>;
+/// Pinta as linhas nos caminhos novos. O que a borracha comeu acompanha a linha. Nulo onde não deu.
+KRITAUI_EXPORT QVector<LineSP> reshaped(const QVector<ReshapeSP> &lines);
 /// a mesma linha em outro lugar, sem pintar de novo: os pontos são os mesmos
 KRITAUI_EXPORT LineSP shifted(const Line &line, const QPoint &delta);
 

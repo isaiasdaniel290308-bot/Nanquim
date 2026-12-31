@@ -650,6 +650,146 @@ inline bool thicken(Path *path, const QPointF &a, const QPointF &b, qreal radius
     return changed;
 }
 
+/// Para onde vai o ponto p quando a caneta empurra de a até b. Quem está bem embaixo dela vai junto; daí
+/// até `radius` o efeito some aos poucos. Em passos curtos, para a linha nunca dobrar sobre si mesma.
+inline QPointF pushed(QPointF p, const QPointF &a, const QPointF &b, qreal radius, qreal strength)
+{
+    if (distanceToSegment(p, a, b) >= radius) return p;
+    const int steps = qBound(1, int(std::ceil(length(b - a) / qMax<qreal>(0.5, radius * 0.2))), 400);
+    const QPointF step = (b - a) / steps;
+    for (int k = 0; k < steps; k++) {
+        const QPointF c = a + step * k;
+        p += step * (strength * brushWeight(p, c, c, radius));
+    }
+    return p;
+}
+
+inline bool samePlace(const Path &a, const Path &b)
+{
+    if (a.nodes.size() != b.nodes.size()) return false;
+    for (int i = 0; i < a.nodes.size(); i++) if (length(a.nodes[i].p - b.nodes[i].p) > 1e-3) return false;
+    return true;
+}
+
+/// Empurra a linha. `base` é o caminho de antes da correção: onde este ganha pontos novos, ele também
+/// ganha, para os dois continuarem ponto a ponto. Falso se a caneta não encostou.
+inline bool push(Path *path, Path *base, const QPointF &a, const QPointF &b, qreal radius, qreal strength)
+{
+    const int n = path->nodes.size();
+    if (n == 0 || base->nodes.size() != n || a == b) return false;
+    const qreal most = qBound<qreal>(3, radius / 8, 24); // trecho comprido não teria onde curvar
+    QVector<int> parts(n, 1);
+    bool touched = n == 1 && distanceToSegment(path->nodes[0].p, a, b) < radius, split = false;
+    for (int i = 0; i + 1 < n; i++) {
+        const qreal len = segmentLength(path->nodes[i], path->nodes[i + 1]);
+        const int looks = qBound(2, int(std::ceil(len / (radius * 0.5))), 400);
+        bool close = false;
+        for (int k = 0; k <= looks && !close; k++) close = distanceToSegment(pointAt(*path, i + qreal(k) / looks), a, b) < radius * 1.1;
+        if (!close) continue;
+        touched = true;
+        parts[i] = qBound(1, int(std::ceil(len / most)), 2000);
+        split |= parts[i] > 1;
+    }
+    if (!touched) return false;
+    if (split) {
+        const auto finer = [&](const Path &from) {
+            Path out = from;
+            out.nodes = {from.nodes[0]};
+            for (int i = 0; i + 1 < n; i++) {
+                if (parts[i] == 1) {
+                    out.nodes.last().out = from.nodes[i].out;
+                    out.nodes << from.nodes[i + 1];
+                    continue;
+                }
+                for (int k = 0; k < parts[i]; k++) {
+                    const Path one = piece(from, i + qreal(k) / parts[i], i + qreal(k + 1) / parts[i]);
+                    out.nodes.last().out = one.nodes.first().out;
+                    out.nodes << one.nodes.last();
+                }
+            }
+            return out;
+        };
+        *path = finer(*path);
+        *base = finer(*base);
+    }
+    bool changed = false;
+    QVector<Node> &nodes = path->nodes;
+    // a reta não tem alças; sem elas viraria uma sequência de quinas
+    for (int i = 0; i + 1 < nodes.size(); i++) {
+        if (!isStraight(nodes[i], nodes[i + 1]) || nodes[i].p == nodes[i + 1].p) continue;
+        if (distanceToSegment(nodes[i].p, a, b) >= radius && distanceToSegment(nodes[i + 1].p, a, b) >= radius) continue;
+        nodes[i].out = (nodes[i + 1].p - nodes[i].p) / 3;
+        nodes[i + 1].in = -nodes[i].out;
+    }
+    for (Node &x : nodes) {
+        const QPointF p = pushed(x.p, a, b, radius, strength);
+        const QPointF in = pushed(x.p + x.in, a, b, radius, strength) - p, out = pushed(x.p + x.out, a, b, radius, strength) - p;
+        changed |= length(p - x.p) > 1e-6 || length(in - x.in) > 1e-6 || length(out - x.out) > 1e-6;
+        x.p = p;
+        x.in = in;
+        x.out = out;
+    }
+    return changed;
+}
+
+/// De um ponto em volta da linha de agora para o mesmo lugar em volta da linha de antes: a mesma altura do
+/// caminho e o mesmo lado. É assim que o que a borracha comeu acompanha uma linha entortada.
+class Counterpart
+{
+public:
+    Counterpart(const Path &now, const Path &before) : m_now(flatten(now, 4))
+    {
+        for (const Sample &s : qAsConst(m_now)) {
+            m_before << pointAt(before, s.t);
+            const auto width = [&s](const Path &p) {
+                const int i = qBound(0, int(s.t), qMax(0, p.nodes.size() - 2));
+                return p.nodes.size() < 2 ? qreal(p.nodes.value(0).width)
+                                          : lerp<qreal>(p.nodes[i].width, p.nodes[i + 1].width, qBound<qreal>(0, s.t - i, 1));
+            };
+            m_scale << width(before) / qMax<qreal>(0.01, width(now));
+        }
+    }
+    /// os trechos que podem ser o mais perto de algum ponto de `area`
+    QVector<int> around(const QRectF &area) const
+    {
+        QVector<int> out;
+        qreal best = 1e18;
+        const QPointF c = area.center();
+        const qreal half = length(area.bottomRight() - c);
+        QVector<qreal> d(m_now.size());
+        for (int i = 0; i + 1 < m_now.size(); i++) {
+            d[i] = distanceToSegment(c, m_now[i].p, m_now[i + 1].p);
+            best = qMin(best, d[i]);
+        }
+        for (int i = 0; i + 1 < m_now.size(); i++) if (d[i] <= best + 2 * half) out << i;
+        return out;
+    }
+    QPointF back(const QPointF &p, const QVector<int> &among) const
+    {
+        if (m_now.size() < 2) return m_now.isEmpty() ? p : p - m_now[0].p + m_before[0];
+        qreal best = 1e18, u = 0;
+        int at = 0;
+        for (int i : among) {
+            const QPointF e = m_now[i + 1].p - m_now[i].p;
+            const qreal k = qBound<qreal>(0, dot(p - m_now[i].p, e) / qMax<qreal>(1e-12, dot(e, e)), 1);
+            const qreal d = length(p - m_now[i].p - e * k);
+            if (d >= best) continue;
+            best = d;
+            u = k;
+            at = i;
+        }
+        const QPointF along = unit(m_now[at + 1].p - m_now[at].p), v = p - lerp(m_now[at].p, m_now[at + 1].p, u);
+        const QPointF old = m_before[at + 1] - m_before[at], was = length(old) > 1e-9 ? unit(old) : along;
+        const qreal scale = lerp(m_scale[at], m_scale[at + 1], u);
+        return lerp(m_before[at], m_before[at + 1], u) + (was * dot(v, along) + QPointF(-was.y(), was.x()) * cross(along, v)) * scale;
+    }
+
+private:
+    Samples m_now;
+    QVector<QPointF> m_before;
+    QVector<qreal> m_scale;
+};
+
 /// alças que deixam a passagem macia em cada ponto, a partir dos vizinhos
 inline void soften(Path *path, int i)
 {

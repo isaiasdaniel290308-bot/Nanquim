@@ -551,7 +551,7 @@ void NanquimTabletUi::install(KisMainWindow *mw)
     }
     if (QAction *line = act(mw, NanquimLine::TOOL_ID)) {
         line->setText(i18n("Corrigir linha"));
-        line->setToolTip(i18n("Corrigir linha: puxa, engrossa e liga as linhas de uma camada de traço"));
+        line->setToolTip(i18n("Corrigir linha: puxa, empurra, engrossa e liga as linhas de uma camada de traço"));
     }
     if (!s_classic) {
         buildColorDock(mw);   // antes da barra: o botão de cor abre este painel
@@ -663,6 +663,10 @@ void NanquimTabletUi::install(KisMainWindow *mw)
     // tela tem de medir a janela já com o estilo aplicado
     qApp->installEventFilter(new NanquimWindowFit::Fitter(mw));
     qApp->installEventFilter(new MessageStyler(mw));
+    // os menus das barras ficaram prontos antes do filtro e não passariam mais por ele
+    for (QMenu *menu : mw->findChildren<QMenu*>()) {
+        if (menu->testAttribute(Qt::WA_WState_Polished)) MessageStyler::dressMenu(menu);
+    }
 #ifdef Q_OS_ANDROID
     // perguntas e avisos desenhados pelo Qt, com o estilo do Nanquim; os seletores
     // de arquivo continuam os do Android (o KoFileDialog libera só para eles)

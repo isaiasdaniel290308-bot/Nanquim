@@ -12,6 +12,7 @@
 #include <QMutex>
 #include <QPainter>
 #include <QPushButton>
+#include <QTimer>
 
 #include <klocalizedstring.h>
 
@@ -237,6 +238,13 @@ public:
             repaintAll();
         });
         QObject::connect(Options::instance(), &Options::linesChanged, this, [this]() { if (m_active) repaintAll(); });
+        m_lag.setSingleShot(true);
+        QObject::connect(&m_lag, &QTimer::timeout, this, [this]() {
+            const QSharedPointer<Live> live = m_pushing.toStrongRef();
+            if (!live || live->painted.loadAcquire() >= m_lagMark) return;
+            m_lagging = true;
+            repaintAll();
+        });
     }
 
     void activate(const QSet<KoShape*> &shapes) override
@@ -251,6 +259,7 @@ public:
     void deactivate() override
     {
         cancelLive();
+        dropPushed();
         m_active = false;
         m_lasso.clear();
         m_hover = Found();
@@ -281,8 +290,7 @@ public:
         m_pointer = convertToPixelCoord(event);
         const EditMode m = Options::instance()->mode();
         const Found f = m == Join ? findEnd(m_pointer) : (m == Pull || m == Pick) ? find(m_pointer) : Found();
-        const bool brush = m == Thicker || m == Thinner || m == Smoother;
-        if (brush || f.id != m_hover.id || (f.id && qAbs(f.t - m_hover.t) > 0.05)) {
+        if (isBrush(m) || f.id != m_hover.id || (f.id && qAbs(f.t - m_hover.t) > 0.05)) {
             m_hover = f;
             repaintAll();
         }
@@ -296,6 +304,10 @@ public:
         gc.setRenderHint(QPainter::Antialiasing);
         const StateSP state = stateOf(node);
         const QPointF off = offset(node);
+        // muitas linhas de uma vez: o caminho delas anda com a caneta, e a tinta chega em seguida
+        if (m_lagging && isBehind(m_pushing)) {
+            for (const Pushed &p : qAsConst(m_pushed)) drawTrack(gc, p.samples, off, 0.8);
+        }
         const EditMode m = Options::instance()->mode();
         const bool busy = mode() == KisTool::PAINT_MODE;
 
@@ -309,7 +321,7 @@ public:
                 drawTrack(gc, flatten(within(*l, m_hover.t), 3), off, 0.9);
                 drawHandle(gc, pointAt(l->path, m_hover.t) + off, false);
             }
-        } else if (m == Thicker || m == Thinner || m == Smoother) {
+        } else if (isBrush(m)) {
             const qreal r = brushPixels() / pixelsPerViewUnit();
             const QPointF c = pixelToView(m_pointer);
             gc.setBrush(Qt::NoBrush);
@@ -397,6 +409,13 @@ protected:
                           : Options::instance()->mode() == Thicker ? kundo2_i18n("Engrossar linha") : kundo2_i18n("Afinar linha"));
             brushTo(node, m_press, event->pressure());
             break;
+        case Push:
+            dropPushed();
+            m_last = m_press;
+            m_lines = state;
+            // a tinta da passada anterior ainda pode estar chegando: esta começa de onde aquela vai terminar
+            for (auto it = m_planned.begin(); it != m_planned.end();) it = isBehind(it->live) ? it + 1 : m_planned.erase(it);
+            break;
         case Join:
             m_grab = m_hover = findEnd(m_press);
             break;
@@ -426,6 +445,9 @@ protected:
         case Thinner:
         case Smoother:
             if (length(m_pointer - before) > 0) brushTo(node, m_pointer, event->pressure());
+            break;
+        case Push:
+            pushTo(node, m_pointer, event->pressure());
             break;
         case Join:
             m_hover = findEnd(m_pointer, m_grab);
@@ -475,6 +497,7 @@ private:
     {
         return qMax(1e-3, length(viewToPixel(QPointF(100, 0)) - viewToPixel(QPointF(0, 0))) / 100);
     }
+    static bool isBrush(EditMode m) { return m == Thicker || m == Thinner || m == Smoother || m == Push; }
     // o alcance acompanha o zoom: de perto, corrige detalhe; de longe, a linha inteira
     qreal reachPixels() const
     {
@@ -483,8 +506,9 @@ private:
     }
     qreal brushPixels() const
     {
-        const qreal view[] = {18, 40, 90};
-        return view[Options::instance()->reach()] * pixelsPerViewUnit();
+        // para moldar um rosto ou uma mão, o pincel de empurrar precisa ser maior que o de engrossar
+        const qreal view[] = {18, 40, 90}, wide[] = {32, 75, 170};
+        return (Options::instance()->mode() == Push ? wide : view)[Options::instance()->reach()] * pixelsPerViewUnit();
     }
 
     Found find(const QPointF &p) const
@@ -543,8 +567,11 @@ private:
         bool fresh = false;
         QPointF delta;                    // puxar
         struct Pass { QPointF a, b; qreal amount; };
-        QVector<Pass> passes;             // engrossar, afinar, suavizar
-        QHash<quint64, Path> paths;       // só a correção mexe aqui
+        QVector<Pass> passes;             // os modos que são um pincel
+        QHash<quint64, ReshapeSP> work;   // só a correção mexe aqui
+        struct Moved { Path start, base, path; };
+        QHash<quint64, Moved> moved;      // empurrar: os caminhos novos que ainda não foram pintados
+        QAtomicInt sent {0}, painted {0}; // empurrar: até onde a caneta foi e até onde a tinta chegou
     };
 
     void startLive(KisNodeSP node, const KUndo2MagicString &name)
@@ -587,9 +614,15 @@ private:
                 live->fresh = false;
                 d = live->delta;
             }
-            const LineSP line = lineById(before, id);
-            if (!line) return now;
-            const LineSP next = redrawn(*line, pull(base, t, d, reach));
+            ReshapeSP &work = live->work[id];
+            if (!work) {
+                work.reset(new Reshape());
+                work->from = lineById(before, id);
+                work->base = base;
+            }
+            if (!work->from) return now;
+            work->path = pull(base, t, d, reach);
+            const LineSP next = reshaped({work}).first();
             return next ? replaced(now, {{id, {next}}}) : now;
         }));
     }
@@ -611,37 +644,133 @@ private:
         }
         m_last = p;
         const qreal radius = brushPixels();
-        image()->addJob(m_live, newEditStep([live, radius, m](const StateSP &, const StateSP &now) {
+        image()->addJob(m_live, newEditStep([live, radius, m](const StateSP &before, const StateSP &now) {
             QVector<Live::Pass> passes;
             {
                 QMutexLocker lock(&live->mutex);
                 passes.swap(live->passes);
             }
             if (passes.isEmpty()) return now;
-            QVector<QPair<LineSP, Path>> again;
+            QVector<ReshapeSP> again;
             for (const LineSP &l : now->items) {
                 if (!l->editable()) continue;
                 bool changed = false;
-                Path path;
+                ReshapeSP work = live->work.value(l->id);
                 for (const Live::Pass &s : qAsConst(passes)) {
                     const QRectF area = QRectF(s.a, s.b).normalized().adjusted(-radius, -radius, radius, radius);
                     if (!l->box.intersects(area)) continue;
-                    if (path.isEmpty()) path = live->paths.contains(l->id) ? live->paths[l->id] : dense(l->path, 8);
-                    if (m == Smoother) {
-                        changed |= smooth(&path, s.a, s.b, radius, s.amount);
-                    } else {
-                        changed |= thicken(&path, s.a, s.b, radius, s.amount);
+                    if (!work) {
+                        work.reset(new Reshape());
+                        work->from = lineById(before, l->id);
+                        if (!work->from) work->from = l;
+                        work->base = dense(work->from->path, 8);
+                        work->path = work->base;
                     }
+                    changed |= m == Smoother ? smooth(&work->path, s.a, s.b, radius, s.amount)
+                                             : thicken(&work->path, s.a, s.b, radius, s.amount);
                 }
                 if (!changed) continue;
-                live->paths[l->id] = path;
-                again << qMakePair(l, path);
+                live->work[l->id] = work;
+                again << work;
             }
             if (again.isEmpty()) return now;
             QHash<quint64, QVector<LineSP>> next;
-            const QVector<LineSP> fresh = redrawnAll(again);
-            for (const LineSP &l : fresh) next.insert(l->id, {l});
+            const QVector<LineSP> fresh = reshaped(again);
+            for (const LineSP &l : fresh) if (l) next.insert(l->id, {l});
             return replaced(now, next);
+        }));
+    }
+
+    // ---- empurrar: a conta é feita aqui, na hora; só pintar fica para depois -----------
+    struct Pushed {
+        Path start, base, path;
+        Samples samples;
+        QRectF box;
+    };
+    struct Planned {
+        QWeakPointer<Live> live;
+        Path path;
+    };
+    /// falta tinta chegar. Desfeita a correção, ninguém mais segura o `Live`, e não falta nada.
+    static bool isBehind(const QWeakPointer<Live> &live)
+    {
+        const QSharedPointer<Live> l = live.toStrongRef();
+        return l && l->painted.loadAcquire() < l->sent.loadAcquire();
+    }
+    void dropPushed()
+    {
+        m_lag.stop();
+        m_lagging = false;
+        m_pushed.clear();
+        m_pushing.clear();
+        m_lines.clear();
+    }
+    void pushTo(KisNodeSP node, const QPointF &p, qreal pressure)
+    {
+        const QPointF off = offset(node), a = m_last - off, b = p - off;
+        if (!m_lines || length(b - a) < 0.5 * pixelsPerViewUnit()) return;
+        m_last = p;
+        const qreal radius = brushPixels(), strength = qBound<qreal>(0.2, 0.3 + pressure, 1);
+        const QRectF area = QRectF(a, b).normalized().adjusted(-radius, -radius, radius, radius);
+        QHash<quint64, Live::Moved> moved;
+        for (const LineSP &l : m_lines->items) {
+            if (!l->editable()) continue;
+            const auto had = m_pushed.constFind(l->id);
+            const auto plan = m_planned.constFind(l->id);
+            const bool fresh = had == m_pushed.constEnd(), planned = plan != m_planned.constEnd();
+            if (!(!fresh ? had->box : planned ? boundsOf(flatten(plan->path, 16)) : l->box).intersects(area)) continue;
+            const Path start = !fresh ? had->start : planned ? plan->path : l->path;
+            Pushed next = fresh ? Pushed{start, start, start, {}, {}} : *had;
+            if (!push(&next.path, &next.base, a, b, radius, strength)) continue;
+            next.samples = flatten(next.path, qMax<qreal>(2, 3 * pixelsPerViewUnit()));
+            next.box = boundsOf(next.samples);
+            m_pushed.insert(l->id, next);
+            moved.insert(l->id, Live::Moved{next.start, next.base, next.path});
+        }
+        if (moved.isEmpty()) return;
+        if (!m_live) {
+            prepareBrushes(m_lines);
+            startLive(node, kundo2_i18n("Empurrar linhas"));
+            m_pushing = m_shared;
+        }
+        QSharedPointer<Live> live = m_shared;
+        for (auto it = moved.constBegin(); it != moved.constEnd(); ++it) m_planned.insert(it.key(), Planned{live, it->path});
+        int step = 0;
+        {
+            QMutexLocker lock(&live->mutex);
+            step = live->sent.fetchAndAddRelease(1) + 1;
+            for (auto it = moved.constBegin(); it != moved.constEnd(); ++it) live->moved.insert(it.key(), *it);
+        }
+        if (!m_lag.isActive() && !m_lagging) {
+            m_lagMark = step;
+            m_lag.start(80);
+        }
+        image()->addJob(m_live, newEditStep([live](const StateSP &before, const StateSP &now) {
+            int upTo = 0;
+            QHash<quint64, Live::Moved> moved;
+            {
+                QMutexLocker lock(&live->mutex);
+                upTo = live->sent.loadAcquire();
+                moved.swap(live->moved);
+            }
+            QVector<ReshapeSP> again;
+            for (auto it = moved.constBegin(); it != moved.constEnd(); ++it) {
+                ReshapeSP &work = live->work[it.key()];
+                if (!work) {
+                    work.reset(new Reshape());
+                    const LineSP from = lineById(before, it.key());
+                    if (from && samePlace(from->path, it->start)) work->from = from;
+                }
+                if (!work->from) continue; // a linha mudou por fora no meio do caminho
+                work->base = it->base;
+                work->path = it->path;
+                again << work;
+            }
+            QHash<quint64, QVector<LineSP>> next;
+            const QVector<LineSP> fresh = again.isEmpty() ? QVector<LineSP>() : reshaped(again);
+            for (const LineSP &l : fresh) if (l) next.insert(l->id, {l});
+            live->painted.storeRelease(upTo);
+            return next.isEmpty() ? now : replaced(now, next);
         }));
     }
 
@@ -928,6 +1057,14 @@ private:
     qreal m_denseT {0};
     KisStrokeId m_live;
     QSharedPointer<Live> m_shared;
+    // empurrar
+    StateSP m_lines;                    // as linhas de quando a caneta encostou
+    QHash<quint64, Pushed> m_pushed;    // as que já andaram, onde estão agora
+    QHash<quint64, Planned> m_planned;  // onde cada linha vai estar quando a tinta chegar
+    QWeakPointer<Live> m_pushing;       // continua valendo depois de soltar, até a tinta chegar
+    QTimer m_lag;
+    int m_lagMark {0};
+    bool m_lagging {false};
     QVector<QPointF> m_lasso;
     Grip m_grip {None};
     QRectF m_box;
@@ -953,7 +1090,7 @@ QWidget *Tool::createOptionWidget()
         grid->addWidget(box, row, 1);
         return box;
     };
-    QComboBox *mode = combo(i18n("Modo"), {i18n("Puxar"), i18n("Engrossar"), i18n("Afinar"), i18n("Suavizar"), i18n("Ligar pontas"), i18n("Escolher")},
+    QComboBox *mode = combo(i18n("Modo"), {i18n("Puxar"), i18n("Engrossar"), i18n("Afinar"), i18n("Suavizar"), i18n("Ligar pontas"), i18n("Escolher"), i18n("Empurrar")}, // na ordem de EditMode
                             [](int i) { Options::instance()->setMode(EditMode(i)); });
     QComboBox *reach = combo(i18n("Alcance"), {i18n("Curto"), i18n("Médio"), i18n("Longo")}, [](int i) { Options::instance()->setReach(i); });
     QComboBox *eraser = combo(i18n("Borracha"), {i18n("Normal"), i18n("Até o cruzamento"), i18n("Traço inteiro")},
@@ -994,7 +1131,7 @@ public:
     Factory()
         : KoToolFactoryBase(QLatin1String(TOOL_ID))
     {
-        setToolTip(i18n("Corrigir linha: puxa, engrossa e liga as linhas de uma camada de traço"));
+        setToolTip(i18n("Corrigir linha: puxa, empurra, engrossa e liga as linhas de uma camada de traço"));
         setSection(ToolBoxSection::Shape);
         setIconName(koIconNameCStr("nanquim_line"));
         setPriority(22);

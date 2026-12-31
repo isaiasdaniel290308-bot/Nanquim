@@ -1937,31 +1937,23 @@ private:
     qint64 m_ink = 0, m_gone = 0, m_extra = 0;
 };
 
-/// A linha pintada de novo depois da transformação, com as mordidas da borracha. `loose`: o pincel
-/// sorteia, então ela sai com outros grãos (e sem as mordidas). Nulo se não deu para pintar.
-LineSP remadeLine(const Line &from, const QTransform &t, bool *loose = nullptr)
+/// `next` com as mordidas da borracha. `back` recebe um quadradinho e devolve uma função que leva cada
+/// ponto dele de volta ao lugar que tinha na linha de antes.
+template <class Back> LineSP bitten(const LineSP &next, const Bites &bites, Back back)
 {
-    const LineSP next = redrawn(from, mapped(from.path, t));
-    if (!next) return LineSP();
-    if (!loose && from.seal && from.seal == sealOf(from)) return next; // ainda está como saiu do pincel
-    const LineSP whole = redrawn(from, from.path);
-    if (!whole) return LineSP();
-    const Bites bites(from, *whole);
-    if (loose) *loose = bites.loose();
-    if (!bites.any() || bites.loose()) return next;
-
-    bool ok = false;
-    const QTransform back = t.inverted(&ok);
-    if (!ok) return next;
     QSharedPointer<Line> out(new Line(*next));
     const int bytes = tileBytes(*next);
     for (auto it = out->tiles.begin(); it != out->tiles.end();) {
         const int left = tileCol(it.key()) * TILE, top = tileRow(it.key()) * TILE;
+        const auto place = back(QRectF(left, top, TILE, TILE));
         QByteArray data = unpacked(*it, bytes), mask(AREA, char(0xff));
+        const int size = out->pixels ? int(out->pixels->pixelSize()) : 1;
         bool touched = false;
         for (int y = 0; y < TILE; y++) {
             for (int x = 0; x < TILE; x++) {
-                const qreal m = bites.at(back.map(QPointF(left + x + 0.5, top + y + 0.5)));
+                const quint8 *px = reinterpret_cast<const quint8*>(data.constData()) + (y * TILE + x) * size;
+                if (!(out->pixels ? out->pixels->opacityU8(px) : *px)) continue;
+                const qreal m = bites.at(place(QPointF(left + x + 0.5, top + y + 0.5)));
                 if (m >= 0.999) continue;
                 mask[y * TILE + x] = char(qRound(m * 255));
                 touched = true;
@@ -1979,6 +1971,26 @@ LineSP remadeLine(const Line &from, const QTransform &t, bool *loose = nullptr)
         else ++it;
     }
     return out;
+}
+
+/// ainda está como saiu do pincel, sem precisar pintar de novo para saber
+bool untouched(const Line &line) { return line.seal && line.seal == sealOf(line); }
+
+/// A linha pintada de novo depois da transformação, com as mordidas da borracha. `loose`: o pincel
+/// sorteia, então ela sai com outros grãos (e sem as mordidas). Nulo se não deu para pintar.
+LineSP remadeLine(const Line &from, const QTransform &t, bool *loose = nullptr)
+{
+    const LineSP next = redrawn(from, mapped(from.path, t));
+    if (!next) return LineSP();
+    if (!loose && untouched(from)) return next;
+    const LineSP whole = redrawn(from, from.path);
+    if (!whole) return LineSP();
+    const Bites bites(from, *whole);
+    if (loose) *loose = bites.loose();
+    bool ok = false;
+    const QTransform back = t.inverted(&ok);
+    if (!ok || !bites.any() || bites.loose()) return next;
+    return bitten(next, bites, [&back](const QRectF &) { return [&back](const QPointF &p) { return back.map(p); }; });
 }
 
 QHash<qint64, QByteArray> tilesFrom(KisPaintDeviceSP pixels, KisPaintDeviceSP which, const QPoint &offset)
@@ -2025,6 +2037,34 @@ LineSP resampled(const Line &from, const QTransform &local, const QPoint &offset
     to->path = mapped(from.path, local);
     to->prepare();
     return to;
+}
+
+QVector<LineSP> reshaped(const QVector<ReshapeSP> &lines)
+{
+    QVector<LineSP> out(lines.size());
+    parallel(lines.size(), [&](int i) {
+        Reshape &r = *lines[i];
+        if (!r.checked) {
+            r.checked = true;
+            if (!untouched(*r.from)) {
+                if (const LineSP whole = redrawn(*r.from, r.from->path)) {
+                    const QSharedPointer<const Bites> bites(new Bites(*r.from, *whole));
+                    if (bites->any() && !bites->loose()) r.bites = bites;
+                }
+            }
+        }
+        const LineSP next = redrawn(*r.from, r.path);
+        if (!next || !r.bites || r.base.nodes.size() != r.path.nodes.size()) {
+            out[i] = next;
+            return;
+        }
+        const Counterpart counterpart(r.path, r.base);
+        out[i] = bitten(next, *r.bites, [&counterpart](const QRectF &tile) {
+            const QVector<int> among = counterpart.around(tile);
+            return [&counterpart, among](const QPointF &p) { return counterpart.back(p, among); };
+        });
+    });
+    return out;
 }
 
 QVector<LineSP> remade(const QVector<LineSP> &lines, const QTransform &t)
@@ -2458,7 +2498,10 @@ void attach(KisImageSP image)
         KisLayerUtils::recursiveApplyNodes(KisNodeSP(image->root()), [&](KisNodeSP node) { any |= isLineLayer(node); });
         if (!any) return;
     }
-    image->addAnnotation(new Archive(image));
+    KisAnnotationSP archive = new Archive(image);
+    const auto at = std::find(image->beginAnnotations(), image->endAnnotations(), saved);
+    if (saved && at != image->endAnnotations()) *at = archive; // addAnnotation daria a página como alterada só por abrir
+    else image->addAnnotation(archive);
     QVector<KisImageWSP> &open = openImages();
     open.erase(std::remove_if(open.begin(), open.end(), [](const KisImageWSP &i) { return !i.isValid(); }), open.end());
     open << KisImageWSP(image);

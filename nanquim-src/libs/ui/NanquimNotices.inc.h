@@ -625,6 +625,19 @@ class MessageStyler : public QObject
 {
 public:
     using QObject::QObject;
+    /// menus e dicas já nascem com o estilo do aplicativo e o canto limpo
+    static void dressMenu(QWidget *w)
+    {
+        if (w->testAttribute(Qt::WA_WState_Created) || w->property("nanquimRound").toBool()) return;
+        w->setProperty("nanquimRound", true);
+        // no Windows a sombra é quadrada, e só janela sem moldura pode ter canto transparente
+        w->setWindowFlags(w->windowFlags() | Qt::NoDropShadowWindowHint | Qt::FramelessWindowHint);
+        RoundWindow::on(w, true);
+        if (!w->inherits("QMenu")) return;
+        w->setProperty("nanquimMenuGen", NanquimTheme::state().generation);
+        w->setStyleSheet(NanquimTheme::unifiedMenuStyle());
+        w->setFont(NanquimTheme::uiFont());
+    }
 protected:
     bool eventFilter(QObject *obj, QEvent *e) override
     {
@@ -644,18 +657,8 @@ protected:
             return false;
         }
         if (e->type() == QEvent::StyleChange) return false;
-        // menus e dicas já nascem com o estilo do aplicativo e o canto limpo
         if (e->type() == QEvent::Polish && (w->inherits("QMenu") || w->inherits("QTipLabel"))) {
-            if (w->testAttribute(Qt::WA_WState_Created) || w->property("nanquimRound").toBool()) return false;
-            w->setProperty("nanquimRound", true);
-            // no Windows a sombra é quadrada, e só janela sem moldura pode ter canto transparente
-            w->setWindowFlags(w->windowFlags() | Qt::NoDropShadowWindowHint | Qt::FramelessWindowHint);
-            RoundWindow::on(w, true);
-            if (w->inherits("QMenu")) {
-                w->setProperty("nanquimMenuGen", NanquimTheme::state().generation);
-                w->setStyleSheet(NanquimTheme::unifiedMenuStyle());
-                w->setFont(NanquimTheme::uiFont());
-            }
+            dressMenu(w);
             return false;
         }
         // o Show pega as barras que nasceram antes deste filtro (painel de pincéis)
@@ -1112,7 +1115,7 @@ void showLayersGuideSheet(KisMainWindow *mw)
         {"Camada de traço",
          "Guarda cada linha que você desenha, com qualquer pincel que não misture tinta. Com a borracha na mão, "
          "escolha embaixo da página: Até o cruzamento apaga a sobra da linha até onde ela encontra outra, e Traço "
-         "inteiro apaga a linha toda. Corrigir linha puxa, engrossa, afina, suaviza e liga as linhas, e em Escolher "
+         "inteiro apaga a linha toda. Corrigir linha puxa, empurra (como o Liquidificar, mas sem borrar), engrossa, afina, suaviza e liga as linhas, e em Escolher "
          "dá para mover, girar, aumentar e trocar a cor ou o pincel. Ao mudar de tamanho, com Transformar ou na "
          "imagem inteira, as linhas são pintadas de novo e não borram. Botão: + Traço. Pinte a cor em outra camada."},
         {"Máscara de camada",

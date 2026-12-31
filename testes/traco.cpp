@@ -240,6 +240,62 @@ int main()
         check(thicken(&p, {320, 256}, {320, 256}, 60, 2.0), "engrossar não pegou");
         check(qAbs(p.nodes[20].width - 2) < 0.15 && p.nodes[5].width == 1, "engrossou no lugar errado");
     }
+    // ---- empurrar: a linha vai com a caneta, sem quina, sem dobrar e sem cruzar a vizinha
+    {
+        Path line; // reta de dois pontos, o pior caso: não tem onde curvar
+        line.nodes = {wave({60, 256}, {580, 256}, 0, 1).nodes.first(), wave({60, 256}, {580, 256}, 0, 1).nodes.last()};
+        const Path before = line;
+        Path base = line;
+        check(push(&line, &base, {320, 250}, {320, 310}, 80, 1), "empurrar não pegou no meio de uma reta comprida");
+        check(line.nodes.size() == base.nodes.size() && line.nodes.size() > 6, "a reta não ganhou pontos");
+        qreal low = 0, outside = 0, corner = 1, drift = 0;
+        for (const Sample &x : flatten(line, 1)) {
+            low = qMax(low, x.p.y() - 256);
+            if (qAbs(x.p.x() - 320) > 82) outside = qMax(outside, qAbs(x.p.y() - 256));
+        }
+        const Samples fine = flatten(line, 1);
+        for (int i = 6; i + 6 < fine.size(); i += 3) corner = qMin(corner, dot(unit(fine[i].p - fine[i - 6].p), unit(fine[i + 6].p - fine[i].p)));
+        for (const Sample &x : flatten(base, 1)) drift = qMax(drift, nearest(flatten(before, 1), x.p).distance);
+        check(low > 45 && low < 61, "a linha não foi com a caneta");
+        check(outside < 0.5, "mexeu fora do pincel");
+        check(corner > 0.8, "empurrar deixou quina");
+        check(drift < 0.01, "ganhar pontos mudou a linha de antes");
+
+        Path still = before, stillBase = before;
+        check(!push(&still, &stillBase, {320, 400}, {330, 420}, 80, 1) && still.nodes.size() == 2, "pegou uma linha longe");
+        check(!push(&still, &stillBase, {320, 256}, {320, 256}, 80, 1) && still.nodes.size() == 2, "o toque parado mexeu na linha");
+
+        // duas linhas vizinhas, com a caneta indo e voltando por cima das duas
+        Path up = wave({60, 250}, {580, 250}, 0.02, 30), down = wave({60, 262}, {580, 262}, 0.02, 30), b1 = up, b2 = down;
+        QPointF pen(200, 200);
+        for (int k = 1; k <= 60; k++) {
+            const QPointF to(200 + k * 4, 256 + 70 * std::sin(k * 0.45));
+            push(&up, &b1, pen, to, 60, 0.8);
+            push(&down, &b2, pen, to, 60, 0.8);
+            pen = to;
+        }
+        const Samples s1 = flatten(up, 1), s2 = flatten(down, 1);
+        bool crossed = false;
+        for (int i = 0; i + 1 < s1.size(); i++) {
+            for (int k = 0; k + 1 < s2.size(); k++) crossed |= bool(QLineF(s1[i].p, s1[i + 1].p).intersects(QLineF(s2[k].p, s2[k + 1].p), nullptr) == QLineF::BoundedIntersection);
+        }
+        check(!crossed, "as linhas vizinhas se cruzaram");
+        check(up.nodes.size() < 900, "pontos demais depois de muitas passadas");
+        std::printf("   empurrar 60 vezes: de 31 para %d pontos\n", int(up.nodes.size()));
+
+        // cada lugar em volta da linha entortada volta para o seu lugar na de antes
+        const Counterpart where(line, base);
+        const QVector<int> among = where.around(QRectF(256, 256, 64, 64));
+        qreal wrong = 0;
+        for (const Sample &x : flatten(line, 3)) {
+            if (!QRectF(256, 256, 64, 64).contains(x.p)) continue;
+            wrong = qMax(wrong, length(where.back(x.p, among) - pointAt(base, x.t)));
+        }
+        check(wrong < 0.6, "o lugar da mordida da borracha saiu errado");
+        const Counterpart same(base, base);
+        const QPointF probe(300, 262);
+        check(length(same.back(probe, same.around(QRectF(256, 256, 64, 64))) - probe) < 1e-6, "sem mexer, o lugar deveria ser o mesmo");
+    }
     // ---- ligar
     {
         const Path a = wave({60, 256}, {250, 256}, 0.1), b = wave({300, 250}, {560, 300}, 0.1);
