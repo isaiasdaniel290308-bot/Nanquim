@@ -602,7 +602,9 @@ QPixmap lightShot(const QPixmap &shot)
 
 // troca de página com a página antiga sumindo por cima (fade + leve subida):
 // uma foto só, então não pesa no tablet
-void fadeSwitch(QStackedWidget *stack, QWidget *to, int durationMs = 190)
+QEasingCurve uiEaseOut();
+
+void fadeSwitch(QStackedWidget *stack, QWidget *to, int durationMs = NanquimTheme::Ui::MotionFast)
 {
     if (!stack || !to || stack->currentWidget() == to) return;
     if (!stack->isVisible() || !stack->currentWidget()) {
@@ -619,7 +621,7 @@ void fadeSwitch(QStackedWidget *stack, QWidget *to, int durationMs = 190)
     anim->setStartValue(0.0);
     anim->setEndValue(1.0);
     anim->setDuration(durationMs);
-    anim->setEasingCurve(QEasingCurve::OutCubic);
+    anim->setEasingCurve(uiEaseOut());
     QObject::connect(anim, &QVariantAnimation::valueChanged, o, [o](const QVariant &v) { o->setProgress(v.toReal()); });
     QObject::connect(anim, &QVariantAnimation::finished, o, [o]() { o->deleteLater(); });
     nqTrackAnimation(anim, QStringLiteral("Troca de página (esmaecer)"));
@@ -720,7 +722,7 @@ void animateOut(QPointer<NanquimOverlay> &slot, QWidget *host, const QRect &geom
         g.setOpacity(1.0 - p);
         g.drawPixmap(reduced ? QPointF(0, 0) : QPointF(direction * p * SLIDE, 0), shot);
     });
-    runOverlay(slot, o, reduced ? 105 : NanquimTheme::Ui::MotionFast, uiEaseOut(), {}, QStringLiteral("Painel saindo"));
+    runOverlay(slot, o, NanquimTheme::Ui::MotionFast, uiEaseOut(), {}, QStringLiteral("Painel saindo"));
 }
 
 // troca de tela (inicial <-> desenho): a nova tela surge do fundo do tema atual
@@ -743,7 +745,7 @@ void animateScreenIn(KisMainWindow *mw)
         c.setAlpha(int(255 * (1.0 - p)));
         g.fillRect(r, c);
     });
-    runOverlay(s_screenOverlay, o, reducedMotionEnabled() ? 110 : NanquimTheme::Ui::MotionMedium, uiEaseOut(), {}, QStringLiteral("Troca de tela"));
+    runOverlay(s_screenOverlay, o, reducedMotionEnabled() ? NanquimTheme::Ui::MotionFast : NanquimTheme::Ui::MotionMedium, uiEaseOut(), {}, QStringLiteral("Troca de tela"));
 }
 
 // ---------------------------------------------------------------------------

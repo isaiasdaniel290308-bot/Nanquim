@@ -45,7 +45,7 @@ protected:
         const QRectF r = QRectF(rect()).adjusted(1, 1, -1, -1);
         g.setPen(QPen(NanquimTheme::palette().line, 1));
         g.setBrush(NanquimTheme::palette().surface);
-        g.drawRoundedRect(r, 12, 12);
+        g.drawRoundedRect(r, 14, 14);
         for (int i = 1; i < 4; i++) {
             g.drawLine(QPointF(r.left() + r.width() * i / 4, r.top() + 6), QPointF(r.left() + r.width() * i / 4, r.bottom() - 6));
             g.drawLine(QPointF(r.left() + 6, r.top() + r.height() * i / 4), QPointF(r.right() - 6, r.top() + r.height() * i / 4));
@@ -88,7 +88,7 @@ protected:
         const QRectF r = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
         g.setPen(Qt::NoPen);
         g.setBrush(QColor(0xfa, 0xfa, 0xf7));
-        g.drawRoundedRect(r, 12, 12);
+        g.drawRoundedRect(r, 14, 14);
         const KisCubicCurve curve(m_curve.isEmpty() ? QStringLiteral("0,0;1,1;") : m_curve);
         // largura na prévia: proporcional, mas cabendo no quadro
         const qreal maxW = qBound(1.5, m_size * 0.5, 30.0);
@@ -227,7 +227,7 @@ protected:
         const QRectF r = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
         g.setPen(QPen(NanquimTheme::palette().line, 1));
         g.setBrush(NanquimTheme::palette().bg);
-        g.drawRoundedRect(r, 12, 12);
+        g.drawRoundedRect(r, 14, 14);
         if (m_points.size() < 2) {
             g.setPen(NanquimTheme::palette().textFaint);
             g.drawText(r, Qt::AlignCenter, i18n("Risque aqui"));
@@ -288,14 +288,11 @@ protected:
         g.setRenderHint(QPainter::Antialiasing);
         g.setPen(Qt::NoPen);
         if (isChecked()) {
-            QLinearGradient grad(0, 0, width(), 0);
-            grad.setColorAt(0, NanquimTheme::palette().accent);
-            grad.setColorAt(1, NanquimTheme::palette().accentLight);
-            g.setBrush(grad);
+            g.setBrush(NanquimTheme::palette().accent);
         } else {
             g.setBrush(NanquimTheme::palette().border3);
         }
-        g.drawRoundedRect(rect(), 16, 16);
+        g.drawRoundedRect(rect(), 16, 16); // pílula
         g.setBrush(isChecked() ? QColor(0x13, 0x23, 0x20) : NanquimTheme::palette().text);
         g.drawEllipse(QRectF(isChecked() ? 24 : 4, 4, 24, 24));
     }

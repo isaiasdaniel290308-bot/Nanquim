@@ -21,7 +21,7 @@ const char *THUMB_STYLE =
     "QFrame#nanquimThumbDock QToolButton:pressed { background: #4a4842; }"
     "QFrame#nanquimThumbDock QToolButton:checked { background: #2f4a43; border: 1px solid #3e8e7e; }"
     "QFrame#nanquimThumbDock QToolButton:checked:pressed { background: #253430; }"
-    "QFrame#nanquimThumbDock QToolButton#nanquimSpringEraser:checked { background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #e5484d, stop:1 #ff6b8b); border: 1px solid #ff9eb5; }"
+    "QFrame#nanquimThumbDock QToolButton#nanquimSpringEraser:checked { background: #4a2933; border: 1px solid #ff6b8b; }"
     "QFrame#nanquimThumbDock QToolButton[nanquimHover=\"true\"]:!checked { background: rgba(255,255,255,0.08); }"
     "QToolButton#nanquimSwatch { border: none; background: transparent; padding: 0; }";
 
@@ -434,7 +434,7 @@ void animateChrome(KisMainWindow *mw, bool entering)
             g.drawPixmap(base + off, pc.shot);
         }
     });
-    runOverlay(s_chromeOverlay, o, 180, QEasingCurve::Linear, {}, QStringLiteral("Barras aparecendo/sumindo"));
+    runOverlay(s_chromeOverlay, o, NanquimTheme::Ui::MotionFast, QEasingCurve::Linear, {}, QStringLiteral("Barras aparecendo/sumindo"));
 }
 
 // troca animada dock do polegar <-> cápsula da tela cheia: um se guarda para o
@@ -683,7 +683,7 @@ void setThumbDockVisible(KisMainWindow *mw, bool visible)
     });
     QPointer<QWidget> inGuard(inW);
     QPointer<KisMainWindow> mwGuard(mw);
-    runOverlay(s_focusSwapOverlay, o, reducedMotionEnabled() ? 100 : 180, QEasingCurve::Linear, [inGuard, mwGuard]() {
+    runOverlay(s_focusSwapOverlay, o, NanquimTheme::Ui::MotionFast, QEasingCurve::Linear, [inGuard, mwGuard]() {
         s_focusSwapPending.clear();
         if (!inGuard || !mwGuard) return;
         QWidget *sw = mwGuard->findChild<QWidget*>(SWATCH_ID);

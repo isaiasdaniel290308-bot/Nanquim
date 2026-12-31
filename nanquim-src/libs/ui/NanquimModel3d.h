@@ -2275,7 +2275,7 @@ protected:
 
         g.setPen(QPen(pal.line, 1.0));
         g.setBrush(pal.bg);
-        g.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 12, 12);
+        g.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 14, 14);
 
         // Esfera sombreada
         QRadialGradient rg(c + QPointF(lightDir.x() * R * 0.55, -lightDir.y() * R * 0.55), R * 1.45);
@@ -4170,7 +4170,7 @@ protected:
             bg.setAlpha(228);
             g.setPen(QPen(pal.line, 1.0));
             g.setBrush(bg);
-            g.drawRoundedRect(pill, 8, 8);
+            g.drawRoundedRect(pill, 6, 6);
             g.setPen(QColor(0xee, 0xea, 0xe0));
             g.drawText(pill, Qt::AlignCenter, badge);
         }
@@ -4525,7 +4525,7 @@ private:
             if (pill.top() < 8) pill.moveTop(m_jointScreen[sj].y() + 24);
             g.setPen(Qt::NoPen);
             g.setBrush(QColor(0x1b, 0x1a, 0x17, 225));
-            g.drawRoundedRect(pill, 16, 16);
+            g.drawRoundedRect(pill, 16, 16); // pílula
             g.setPen(QColor(0xf4, 0xf1, 0xea));
             g.drawText(pill.adjusted(14, 0, 0, 0), Qt::AlignVCenter | Qt::AlignLeft, name);
             if (!val.isEmpty()) {
@@ -4546,7 +4546,7 @@ private:
         bg.setAlpha(232);
         g.setPen(QPen(pal.line, 1.0));
         g.setBrush(bg);
-        g.drawRoundedRect(box, 12, 12);
+        g.drawRoundedRect(box, 14, 14);
         const char *labels[3] = {"Centro do corpo", "Lado esquerdo", "Lado direito"};
         const int sample[3] = {JPelvis, JClavL, JClavR};
         for (int i = 0; i < 3; ++i) {

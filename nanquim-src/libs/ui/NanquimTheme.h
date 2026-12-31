@@ -122,6 +122,7 @@ constexpr int Space4 = 16;
 constexpr int Space6 = 24;
 
 // Movimento (ms)
+constexpr int MotionPress = 85;    // resposta ao toque: o botão afunda
 constexpr int MotionFast = 120;    // menus, toques, avisos
 constexpr int MotionMedium = 260;  // painéis, gavetas, troca de página (260 aprovado no protótipo)
 constexpr int MotionSlow = 320;    // telas inteiras
@@ -647,19 +648,29 @@ inline QString inkStyle(const QString &qss)
     return out;
 }
 
-// Visto da caixinha e ponto da opção: sem eles, marcado e desmarcado só mudavam de cor
-inline QString checkImage(bool dot)
+// Desenhinhos dos controles, na cor do tema: visto, ponto e as setas de lista e de número
+// (com o campo arredondado, o Qt desenhava a seta dele num quadrado por cima da borda)
+enum class Mark { Check, Dot, Down, Up };
+inline QString markImage(Mark m)
 {
     ensureLoaded();
-    const QString color = isSumieBase(state().s) ? QStringLiteral("#151311") : isInkBase(state().s) ? QStringLiteral("#15171a") : QStringLiteral("#ffffff");
-    const QString path = QDir(themeDataDir()).filePath(QStringLiteral("%1-%2.svg").arg(dot ? QStringLiteral("ponto") : QStringLiteral("visto"), color.mid(1)));
+    const bool arrow = m == Mark::Down || m == Mark::Up;
+    const QString color = arrow ? state().pal.textMuted.name()
+                                : isSumieBase(state().s) ? QStringLiteral("#151311")
+                                : isInkBase(state().s) ? QStringLiteral("#15171a") : QStringLiteral("#ffffff");
+    const char *names[] = {"visto", "ponto", "desce", "sobe"};
+    const char *shapes[] = {
+        "<path d=\"M5 11.6 9.2 15.8 17 6.9\" fill=\"none\" stroke=\"%1\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>",
+        "<circle cx=\"11\" cy=\"11\" r=\"4.5\" fill=\"%1\"/>",
+        "<path d=\"M5 8 11 14 17 8\" fill=\"none\" stroke=\"%1\" stroke-width=\"2.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>",
+        "<path d=\"M5 14 11 8 17 14\" fill=\"none\" stroke=\"%1\" stroke-width=\"2.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"};
+    const int i = int(m);
+    const QString path = QDir(themeDataDir()).filePath(QStringLiteral("%1-%2.svg").arg(QLatin1String(names[i]), color.mid(1)));
     if (!QFileInfo::exists(path)) {
         QSaveFile f(path);
         if (f.open(QIODevice::WriteOnly)) {
             f.write(QStringLiteral("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"22\" height=\"22\" viewBox=\"0 0 22 22\">%1</svg>")
-                    .arg(dot ? QStringLiteral("<circle cx=\"11\" cy=\"11\" r=\"4.5\" fill=\"%1\"/>").arg(color)
-                             : QStringLiteral("<path d=\"M5 11.6 9.2 15.8 17 6.9\" fill=\"none\" stroke=\"%1\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>").arg(color))
-                    .toUtf8());
+                    .arg(QString::fromLatin1(shapes[i]).arg(color)).toUtf8());
             f.commit();
         }
     }
@@ -725,8 +736,11 @@ inline QString recolorStyle(const QString &qssIn)
     for (const Map &m : maps) {
         out.replace(QLatin1String(m.tok), m.to);
     }
-    if (out.contains(QLatin1String("nq-visto"))) out.replace(QLatin1String("nq-visto"), checkImage(false));
-    if (out.contains(QLatin1String("nq-ponto"))) out.replace(QLatin1String("nq-ponto"), checkImage(true));
+    const QPair<const char*, Mark> marks[] = {{"nq-visto", Mark::Check}, {"nq-ponto", Mark::Dot},
+                                              {"nq-desce", Mark::Down}, {"nq-sobe", Mark::Up}};
+    for (const auto &m : marks) {
+        if (out.contains(QLatin1String(m.first))) out.replace(QLatin1String(m.first), markImage(m.second));
+    }
     return out;
 }
 
@@ -752,7 +766,7 @@ inline QString unifiedMenuStyle()
     return QStringLiteral(
         "QMenu { background: %1; color: %2; border: 1px solid %3; border-radius: 10px; padding: 6px; }"
         "QMenu::item { background: transparent; color: %2; padding: 10px 18px; min-height: 20px;"
-        "  border-radius: 8px; font-size: 14px; font-weight: 500; }"
+        "  border-radius: 6px; font-size: 14px; font-weight: 600; }"
         "QMenu::item:selected { background: %4; color: %2; }"
         "QMenu::item:disabled { color: %5; background: transparent; }"
         "QMenu::icon { padding-left: 8px; }"
@@ -769,8 +783,27 @@ inline QString tooltipStyle()
     const Palette &p = state().pal;
     return QStringLiteral(
         "QToolTip { background: %1; color: %2; border: 1px solid %3;"
-        "  border-radius: 8px; padding: 6px 10px; font-size: 12px; }")
+        "  border-radius: 6px; padding: 6px 10px; font-size: 12px; }")
         .arg(p.surface.name(), p.text.name(), p.border2.name());
+}
+
+// Barra de rolagem: uma só no aplicativo inteiro, fina e sem setas (quem põe é o MessageStyler,
+// em cada barra que nasce sem estilo próprio). O vão do lado de dentro afasta do conteúdo.
+inline QString scrollBarStyle()
+{
+    ensureLoaded();
+    const Palette &p = state().pal;
+    return QStringLiteral(
+        "QScrollBar { background: transparent; border: none; }"
+        "QScrollBar:vertical { width: 14px; margin: 3px 2px 3px 6px; }"
+        "QScrollBar:horizontal { height: 14px; margin: 6px 3px 2px 3px; }"
+        "QScrollBar::handle { background: %1; border-radius: 3px; }"
+        "QScrollBar::handle:hover, QScrollBar::handle:pressed { background: %2; }"
+        "QScrollBar::handle:vertical { min-height: 32px; }"
+        "QScrollBar::handle:horizontal { min-width: 32px; }"
+        "QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::sub-page"
+        " { background: none; border: none; width: 0; height: 0; }")
+        .arg(p.textFaint.name(), p.textMuted.name());
 }
 
 } // namespace NanquimTheme

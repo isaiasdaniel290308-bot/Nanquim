@@ -301,14 +301,14 @@ public:
             m_grow->setStartValue(0.0);
             m_grow->setEndValue(1.0);
             m_grow->setDuration(GROW_MS);
-            m_grow->setEasingCurve(QEasingCurve::OutQuint);
+            m_grow->setEasingCurve(uiEaseOut());
             QObject::connect(m_grow, &QVariantAnimation::valueChanged, this, [this](const QVariant &v) {
                 m_p = v.toReal();
                 update();
             });
         }
     }
-    static const int GROW_MS = 320;
+    static const int GROW_MS = NanquimTheme::Ui::MotionSlow;
     bool hasGrowth() const { return !m_shot.isNull() && !m_from.isEmpty(); }
     void start() { if (m_grow) m_grow->start(); }
     // some em 180 ms com curva de saída e se apaga (a área de desenho já está por baixo, alinhada)
@@ -320,8 +320,8 @@ public:
         nqTrackAnimation(fade, QStringLiteral("Véu de abertura sumindo"));
         fade->setStartValue(1.0);
         fade->setEndValue(0.0);
-        fade->setDuration(180);
-        fade->setEasingCurve(QEasingCurve::OutCubic);
+        fade->setDuration(NanquimTheme::Ui::MotionFast);
+        fade->setEasingCurve(uiEaseOut());
         QObject::connect(fade, &QVariantAnimation::valueChanged, this, [this](const QVariant &v) {
             m_alpha = v.toReal();
             update();
@@ -365,7 +365,7 @@ protected:
             if (m_p < 1.0) return;   // o aviso só aparece com a página já no lugar
             // "Abrindo…" escrito uma vez, embaixo da página (ou numa pílula sobre ela, se não couber)
             QFont lf = font();
-            lf.setPixelSize(15);
+            lf.setPixelSize(14);
             lf.setWeight(QFont::DemiBold);
             g.setFont(lf);
             const QString label = QFontMetrics(lf).elidedText(m_name, Qt::ElideMiddle, width() - 64);
@@ -374,7 +374,7 @@ protected:
             if (pill.bottom() > height() - 8) pill.moveBottom(target.bottom() - 16);
             g.setPen(Qt::NoPen);
             g.setBrush(nqAlpha(NanquimTheme::palette().bg, 215));
-            g.drawRoundedRect(pill, 17, 17);
+            g.drawRoundedRect(pill, 17, 17); // pílula
             g.setPen(QColor(0xcf, 0xca, 0xbf));
             g.drawText(pill, Qt::AlignCenter, label);
             return;
@@ -382,16 +382,16 @@ protected:
             g.fillRect(rect(), nqAlpha(NanquimTheme::palette().bg, 215));
         }
         QFont f = font();
-        f.setPixelSize(17);
+        f.setPixelSize(16);
         f.setWeight(QFont::DemiBold);
         QFont s = font();
-        s.setPixelSize(13);
+        s.setPixelSize(12);
         const int textW = qMax(QFontMetrics(f).horizontalAdvance(m_name), QFontMetrics(s).horizontalAdvance(m_detail));
         const int w = qMin(width() - 48, textW + 120);
         const QRectF card((width() - w) / 2.0, height() / 2.0 - 44, w, 88);
         g.setPen(QPen(QColor(0x61, 0x5e, 0x56), 1));
         g.setBrush(QColor(0x3d, 0x3c, 0x37));
-        g.drawRoundedRect(card, 18, 18);
+        g.drawRoundedRect(card, 14, 14);
         const QRectF ring(card.left() + 24, card.center().y() - 16, 32, 32);
         g.setPen(QPen(NanquimTheme::palette().border3, 4));
         g.drawEllipse(ring);

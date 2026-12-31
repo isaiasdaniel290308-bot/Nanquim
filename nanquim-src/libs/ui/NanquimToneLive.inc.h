@@ -316,7 +316,7 @@ void showScreentoneSheet(KisMainWindow *mw)
     QPointer<KisMainWindow> guard(mw);
     const auto choice = [&](const QString &title, const QString &info, bool on, void (*go)(KisMainWindow *)) {
         QPushButton *b = nqButton(title, d);
-        b->setStyleSheet(QStringLiteral("min-height: 48px; font-size: 14px;"));
+        b->setStyleSheet(QStringLiteral("min-height: 44px; font-size: 14px;"));
         b->setEnabled(on);
         root->addWidget(b);
         root->addWidget(nqLabel(info, "nqSmall", d, true));

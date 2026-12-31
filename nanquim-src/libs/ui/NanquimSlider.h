@@ -69,7 +69,7 @@ public:
         m_brushPx = brushPreviewPx;
 
         QFont f = font();
-        f.setPixelSize(13);
+        f.setPixelSize(12);
         f.setWeight(QFont::Bold);
         const int textW = QFontMetrics(f).horizontalAdvance(m_text);
         const int dotSpace = (m_brushPx > 0.0) ? 28 : 0;
@@ -116,7 +116,7 @@ protected:
         bg.setAlpha(246);
         g.setPen(QPen(pal.accentLight, 1.4));
         g.setBrush(bg);
-        g.drawRoundedRect(r, 11.0, 11.0);
+        g.drawRoundedRect(r, 10.0, 10.0);
 
         int textLeft = 10;
         if (m_brushPx > 0.0) {
@@ -131,7 +131,7 @@ protected:
         }
 
         QFont f = font();
-        f.setPixelSize(13);
+        f.setPixelSize(12);
         f.setWeight(QFont::Bold);
         g.setFont(f);
         g.setPen(QColor(0xee, 0xea, 0xe0));
@@ -283,7 +283,7 @@ protected:
         const QRectF hdr(PAD_X - 2.0, 2.0, width() - (PAD_X - 2.0) * 2.0, 16.0);
         QFont f = font();
         f.setPixelSize(11);
-        f.setWeight(QFont::Medium);
+        f.setWeight(QFont::DemiBold);
         g.setFont(f);
         g.setPen(QColor(0xa8, 0xa3, 0x98));
         g.drawText(hdr, Qt::AlignLeft | Qt::AlignVCenter, m_label);

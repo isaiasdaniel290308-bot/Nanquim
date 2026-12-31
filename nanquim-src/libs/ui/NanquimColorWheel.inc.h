@@ -381,7 +381,7 @@ QDockWidget *buildColorDock(KisMainWindow *mw)
             selector->slotSetColor(fg);
         }
         const QColor qc = fg.toQColor();
-        current->setStyleSheet(QStringLiteral("background: %1; border-radius: 18px; border: 2px solid %2;").arg(qc.name(), NanquimTheme::palette().text.name()));
+        current->setStyleSheet(QStringLiteral("background: %1; border-radius: 18px; border: 2px solid %2;").arg(qc.name(), NanquimTheme::palette().text.name())); // pílula
         if (!hex->hasFocus()) hex->setText(qc.name());
         {
             // cobertura = quanto a cor escurece o papel

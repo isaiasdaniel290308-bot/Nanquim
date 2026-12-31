@@ -25,23 +25,25 @@ QPixmap renderSvg(const QString &svg, const QSize &logical)
     return QPixmap::fromImage(image);
 }
 
-// Marca Nanquim: Atkinson Hyperlegible Next ExtraBold (o CI baixa; se falhar,
-// Montserrat Bold), em caixa normal, com as letras um pouco mais juntas.
+// Marca Nanquim: Atkinson Hyperlegible Next ExtraBold, em caixa normal, com as letras um pouco
+// mais juntas. As letras saem direto do arquivo da fonte: pedida pelo nome, no Windows ela não era
+// encontrada e a marca aparecia em outra letra.
 QPixmap brandWordmark(int pixelSize, const QColor &color)
 {
-    static QString s_family;
-    if (s_family.isEmpty()) {
-        const int id = QFontDatabase::addApplicationFont(NanquimTheme::bundledFont(QStringLiteral("brand-bold.otf")));
-        const QStringList families = id >= 0 ? QFontDatabase::applicationFontFamilies(id) : QStringList();
-        s_family = families.isEmpty() ? QStringLiteral("Montserrat") : families.first();
-    }
-    QFont f(s_family);
-    f.setPixelSize(pixelSize);
-    f.setWeight(QFont::Bold);
-    f.setLetterSpacing(QFont::PercentageSpacing, 97.0);
     const QString text = QStringLiteral("Nanquim");
     QPainterPath path;
-    path.addText(0, 0, f, text);
+    const QRawFont raw(NanquimTheme::bundledFont(QStringLiteral("brand-bold.otf")), pixelSize);
+    if (raw.isValid()) {
+        const QVector<quint32> glyphs = raw.glyphIndexesForString(text);
+        const QVector<QPointF> steps = raw.advancesForGlyphIndexes(glyphs, QRawFont::KernedAdvances);
+        qreal x = 0;
+        for (int i = 0; i < glyphs.size(); ++i) {
+            path.addPath(raw.pathForGlyph(glyphs[i]).translated(x, 0));
+            x += steps.value(i).x() * 0.97;
+        }
+    } else {
+        path.addText(0, 0, NanquimTheme::uiFont(pixelSize, QFont::Bold), text);
+    }
     const qreal stroke = 0.012 * pixelSize;
     const QRectF box = path.boundingRect().adjusted(-stroke, -stroke, stroke, stroke);
     const qreal dpr = qApp->devicePixelRatio();
@@ -69,51 +71,51 @@ const char *GALLERY_STYLE =
     "QWidget#nanquimGallery, QWidget#nanquimHomePage, QWidget#nanquimChapterPage { background: #24231f; }"
     "QWidget#nanquimGallery QLabel { color: #eeeae0; }"
     "QWidget#nanquimGalleryHeader { background: #24231f; border-bottom: 1px solid #34332e; }"
-    "QLabel#nanquimBrand { font-size: 22px; font-weight: 800; }"
-    "QLabel#nanquimSection { color: #a8a398; font-size: 13px; font-weight: 600; }"
+    "QLabel#nanquimBrand { font-size: 22px; font-weight: 700; }"
+    "QLabel#nanquimSection { color: #a8a398; font-size: 14px; font-weight: 600; }"
     "QLabel#nanquimFooter { color: #7a766d; font-size: 12px; }"
-    "QLabel#nanquimHint { color: #a8a398; font-size: 13px; }"
-    "QLabel#nanquimEmpty { color: #a8a398; font-size: 14px; border: 2px dashed #4a4842; border-radius: 16px; }"
+    "QLabel#nanquimHint { color: #a8a398; font-size: 12px; }"
+    "QLabel#nanquimEmpty { color: #a8a398; font-size: 14px; border: 2px dashed #4a4842; border-radius: 14px; }"
     "QLabel#nanquimKicker { color: #6fbfad; font-size: 12px; font-weight: 600; }"
-    "QLabel#nanquimChapterTitle { font-size: 26px; font-weight: 800; }"
-    "QLabel#nanquimChapterInfo { color: #a8a398; font-size: 13px; }"
-    "QLineEdit#nanquimSearch { min-height: 44px; padding: 0 12px; border-radius: 12px; background: #2e2d29;"
+    "QLabel#nanquimChapterTitle { font-size: 26px; font-weight: 700; }"
+    "QLabel#nanquimChapterInfo { color: #a8a398; font-size: 12px; }"
+    "QLineEdit#nanquimSearch { min-height: 44px; padding: 0 12px; border-radius: 10px; background: #2e2d29;"
     "  border: 1px solid #7a766d; color: #eeeae0; font-size: 14px; }"
     "QLineEdit#nanquimSearch:focus { border: 2px solid #3e8e7e; }"
-    "QPushButton.nanquimGhost, QToolButton.nanquimGhost { min-height: 44px; padding: 0 16px; border-radius: 12px;"
+    "QPushButton.nanquimGhost, QToolButton.nanquimGhost { min-height: 44px; padding: 0 16px; border-radius: 10px;"
     "  border: 1px solid #4a4842; background: #34332e; color: #eeeae0; font-size: 14px; font-weight: 600; }"
     "QToolButton.nanquimGhost::menu-indicator { image: none; width: 0px; }"
     "QPushButton.nanquimGhost:pressed, QToolButton.nanquimGhost:pressed { background: #4a4842; }"
     "QPushButton.nanquimGhost:checked { background: rgba(62, 142, 126, 40); border-color: #3e8e7e; color: #cde9e1; }"
     "QPushButton#nanquimIconButton, QToolButton#nanquimIconButton { min-width: 44px; max-width: 44px; padding: 0; }"
     "QPushButton#nanquimFlatIcon { border: none; background: transparent; min-width: 44px; max-width: 44px; padding: 0; }"
-    "QPushButton#nanquimBackToDrawing { min-height: 44px; padding: 0 16px; border-radius: 12px;"
+    "QPushButton#nanquimBackToDrawing { min-height: 44px; padding: 0 16px; border-radius: 10px;"
     "  border: 1px solid rgba(62, 142, 126, 115); background: rgba(62, 142, 126, 30); color: #6fbfad;"
     "  font-size: 14px; font-weight: 600; }"
     "QPushButton#nanquimBackToDrawing:pressed { background: rgba(62, 142, 126, 60); }"
-    "QPushButton#nanquimPrimary { min-height: 44px; padding: 0 20px; border-radius: 12px; border: none; color: #ffffff;"
+    "QPushButton#nanquimPrimary { min-height: 44px; padding: 0 20px; border-radius: 10px; border: none; color: #ffffff;"
     "  font-size: 14px; font-weight: 700; background: #2f7568; }"
-    "QPushButton.nanquimChip { min-height: 40px; padding: 0 16px; border-radius: 20px; border: 1px solid #4a4842;"
-    "  background: #34332e; color: #cfcabf; font-size: 13px; font-weight: 600; }"
+    "QPushButton.nanquimChip { min-height: 36px; padding: 0 16px; border-radius: 18px; border: 1px solid #4a4842;"
+    "  background: #34332e; color: #cfcabf; font-size: 14px; font-weight: 600; }"
     "QPushButton.nanquimChip:checked { background: rgba(62, 142, 126, 40); color: #cde9e1; border-color: rgba(62, 142, 126, 128); }"
     "QListView#nanquimRecents { background: transparent; border: none; }"
-    "QLabel#nanquimH2 { font-size: 18px; font-weight: 700; }"
-    "QFrame#nanquimContinue { background: #2e2d29; border: 1px solid #524f48; border-radius: 16px; }"
+    "QLabel#nanquimH2 { font-size: 20px; font-weight: 700; }"
+    "QFrame#nanquimContinue { background: #2e2d29; border: 1px solid #524f48; border-radius: 14px; }"
     "QLabel#nanquimContinueTitle { font-size: 28px; font-weight: 700; }"
-    "QLabel#nanquimContinueSub { color: #a8a398; font-size: 15px; }"
+    "QLabel#nanquimContinueSub { color: #a8a398; font-size: 14px; }"
     "QLabel#nanquimContinueInfo { color: #a8a398; font-size: 14px; }"
-    "QPushButton#nanquimContinueGo { min-height: 56px; border-radius: 12px; border: none; color: #ffffff;"
-    "  font-size: 17px; font-weight: 700; background: #2f7568; }"
+    "QPushButton#nanquimContinueGo { min-height: 52px; border-radius: 10px; border: none; color: #ffffff;"
+    "  font-size: 16px; font-weight: 700; background: #2f7568; }"
     "QPushButton#nanquimContinueGo:pressed { background: #2f7568; }"
-    "QPushButton#nanquimContinueChapter { min-height: 48px; border-radius: 12px; border: 1px solid #5a574f;"
-    "  background: transparent; color: #eeeae0; font-size: 15px; font-weight: 600; }"
+    "QPushButton#nanquimContinueChapter { min-height: 44px; border-radius: 10px; border: 1px solid #5a574f;"
+    "  background: transparent; color: #eeeae0; font-size: 14px; font-weight: 600; }"
     "QPushButton#nanquimContinueChapter:pressed { background: #4a4842; }"
     "QPushButton#nanquimLink { min-height: 44px; padding: 0 8px; border: none; background: transparent; color: #6fbfad;"
-    "  font-size: 15px; font-weight: 600; }"
-    "QPushButton#nanquimLink:pressed { color: #8fd3c3; }"
+    "  font-size: 14px; font-weight: 600; }"
+    "QPushButton#nanquimLink:pressed { color: #cde9e1; }"
     "QWidget#nanquimNewStrip { background: #2e2d29; border-top: 1px solid #524f48; }"
     "QScrollArea#nanquimHomeScroll { background: transparent; border: none; }"
-    "QPushButton#nanquimHomeContinue { min-height: 44px; padding: 0 16px; border-radius: 12px; text-align: left;"
+    "QPushButton#nanquimHomeContinue { min-height: 44px; padding: 0 16px; border-radius: 10px; text-align: left;"
     "  border: 1px solid rgba(111, 191, 173, 110); color: #eeeae0; font-size: 14px; font-weight: 600;"
     "  background: #34332e; }"
     "QPushButton#nanquimHomeContinue:pressed { background: #2a3d38; }"
@@ -134,7 +136,9 @@ QPixmap trimmedThumb(const QIcon &icon)
     if (it != cache.constEnd()) return it.value();
     const QPixmap pm = icon.pixmap(QSize(512, 512));
     if (pm.isNull()) return QPixmap();
-    const QImage img = pm.toImage().convertToFormat(QImage::Format_ARGB32);
+    // o Krita desenha uma moldura de 1 px em volta do quadrado: ela sai antes, senão esconde as faixas
+    const QImage img = pm.toImage().convertToFormat(QImage::Format_ARGB32).copy(QRect(QPoint(0, 0), pm.size()).adjusted(1, 1, -1, -1));
+    if (img.width() < 16 || img.height() < 16) return pm;
     const int w = img.width();
     const int h = img.height();
     const QColor text = qApp->palette().color(QPalette::Text);
@@ -174,13 +178,14 @@ QPixmap trimmedThumb(const QIcon &icon)
     return out;
 }
 
-// onde a página cabe dentro de 'box', centralizada e encostada embaixo
-QRect fitPage(const QSize &content, const QRect &box)
+// onde a página cabe dentro de 'box', centralizada: encostada embaixo, como numa estante, ou no meio
+QRect fitPage(const QSize &content, const QRect &box, bool middle = false)
 {
     QSize sz = content.isEmpty() ? QSize(707, 1000) : content;
     sz.scale(box.size(), Qt::KeepAspectRatio);
     sz = sz.expandedTo(QSize(8, 8));
-    return QRect(box.left() + (box.width() - sz.width()) / 2, box.bottom() - sz.height() + 1, sz.width(), sz.height());
+    const int below = middle ? (box.height() - sz.height()) / 2 : 0;
+    return QRect(box.left() + (box.width() - sz.width()) / 2, box.bottom() - sz.height() + 1 - below, sz.width(), sz.height());
 }
 
 // papel com sombra e a miniatura por cima
@@ -266,7 +271,7 @@ public:
         if (option.state & QStyle::State_Selected) {
             g->setPen(QPen(C_ACCENT, 2));
             g->setBrush(Qt::NoBrush);
-            g->drawRoundedRect(paper, 8, 8);
+            g->drawRoundedRect(paper, 6, 6);
         }
         const bool chapterView = option.widget && option.widget->property("nanquimChapterView").toBool();
         if (option.widget && option.widget->property("nanquimAddMode").toBool()) {
@@ -300,7 +305,7 @@ public:
             const QRectF pill(paper.left() + 6, paper.top() + 6, QFontMetrics(nf).horizontalAdvance(num) + 14, 22);
             g->setPen(Qt::NoPen);
             g->setBrush(nqAlpha(NanquimTheme::palette().bg, 230));
-            g->drawRoundedRect(pill, 11, 11);
+            g->drawRoundedRect(pill, 11, 11); // pílula
             g->setFont(nf);
             g->setPen(C_TEXT);
             g->drawText(pill, Qt::AlignCenter, num);
@@ -317,7 +322,7 @@ public:
             const QRectF pill(paper.left() + 8, paper.bottom() - 30, pw, 22);
             g->setPen(QPen(QColor(dot.red(), dot.green(), dot.blue(), 110), 1));
             g->setBrush(nqAlpha(NanquimTheme::palette().surface, 232));
-            g->drawRoundedRect(pill, 11, 11);
+            g->drawRoundedRect(pill, 11, 11); // pílula
             g->setPen(Qt::NoPen);
             g->setBrush(dot);
             g->drawEllipse(QPointF(pill.left() + 11, pill.center().y()), 4, 4);
@@ -338,7 +343,7 @@ public:
         QString name = index.data(Qt::DisplayRole).toString();
         if (name.endsWith(QLatin1String(".kra"), Qt::CaseInsensitive)) name.chop(4);
         QFont f = option.font;
-        f.setPixelSize(13);
+        f.setPixelSize(14);
         f.setWeight(QFont::DemiBold);
         g->setFont(f);
         g->setPen(C_TEXT);
@@ -392,10 +397,10 @@ protected:
         const bool down = isDown();
         g.setPen(QPen(on || down ? C_ACCENT : NanquimTheme::palette().line, on ? 2 : 1));
         g.setBrush(on ? NanquimTheme::palette().accentTint : down ? NanquimTheme::palette().elevated : NanquimTheme::palette().elevated);
-        g.drawRoundedRect(r, 15, 15);
+        g.drawRoundedRect(r, 14, 14);
 
         QFont nf = font();
-        nf.setPixelSize(m_centered ? 14 : 15);
+        nf.setPixelSize(14);
         nf.setWeight(QFont::Bold);
         QFont df = font();
         df.setPixelSize(12);
@@ -404,7 +409,7 @@ protected:
         if (m_centered) box = QRectF(r.left() + 12, r.top() + 14, r.width() - 24, r.height() - 14 - 62);
         else box = QRectF(r.left() + 16, r.top() + 16, r.width() - 32, 56);
         qreal pw, ph;
-        if (m_ratio >= 1.0) { pw = qMin(maxW, box.width()); ph = pw / m_ratio; }
+        if (m_ratio >= 1.0) { pw = qMin(qMin(maxW, box.width()), box.height() * m_ratio); ph = pw / m_ratio; }
         else { ph = box.height(); pw = qMax(10.0, ph * m_ratio); }
         const QRectF paper(m_centered ? box.center().x() - pw / 2 : box.left(),
                            m_centered ? box.center().y() - ph / 2 : box.bottom() - ph, pw, ph);
@@ -428,48 +433,6 @@ private:
     QString m_name, m_detail;
     qreal m_ratio;
     bool m_centered;
-};
-
-class NewPageTile : public QAbstractButton
-{
-public:
-    explicit NewPageTile(QWidget *parent) : QAbstractButton(parent)
-    {
-        setFocusPolicy(Qt::NoFocus);
-        setFixedSize(236, 150);
-        setToolTip(i18n("Nova página"));
-    }
-protected:
-    void paintEvent(QPaintEvent *) override
-    {
-        QPainter g(this);
-        g.setRenderHint(QPainter::Antialiasing);
-        const QRectF r = QRectF(rect()).adjusted(1, 1, -1, -1);
-        QLinearGradient grad(r.topLeft(), r.bottomRight());
-        grad.setColorAt(0, isDown() ? NanquimTheme::palette().accentDark : C_ACCENT);
-        grad.setColorAt(1, isDown() ? NanquimTheme::mixColor(NanquimTheme::palette().accent, NanquimTheme::palette().accentLight, 0.5) : NanquimTheme::palette().accentLight);
-        g.setPen(Qt::NoPen);
-        g.setBrush(grad);
-        g.drawRoundedRect(r, 16, 16);
-        const QPointF c(r.left() + 18 + 26, r.top() + 18 + 26);
-        g.setBrush(QColor(255, 255, 255, 235));
-        g.drawEllipse(c, 26, 26);
-        g.setPen(QPen(NanquimTheme::palette().accentDark, 3, Qt::SolidLine, Qt::RoundCap));
-        g.drawLine(c + QPointF(-10, 0), c + QPointF(10, 0));
-        g.drawLine(c + QPointF(0, -10), c + QPointF(0, 10));
-        QFont f = font();
-        f.setPixelSize(19);
-        f.setWeight(QFont::ExtraBold);
-        g.setFont(f);
-        g.setPen(QColor(0x13, 0x23, 0x20));
-        g.drawText(QRectF(r.left() + 18, r.bottom() - 58, r.width() - 36, 26), Qt::AlignLeft | Qt::AlignVCenter, i18n("Nova página"));
-        f.setPixelSize(12);
-        f.setWeight(QFont::DemiBold);
-        g.setFont(f);
-        g.setPen(QColor(0x13, 0x23, 0x20, 200));
-        g.drawText(QRectF(r.left() + 18, r.bottom() - 32, r.width() - 36, 18), Qt::AlignLeft | Qt::AlignVCenter,
-                   i18n("Escolher formato e tamanho"));
-    }
 };
 
 // barra de progresso do capítulo, com a legenda ao lado
@@ -557,7 +520,7 @@ protected:
         g.setClipping(false);
         g.fillRect(m_grid, NanquimTheme::palette().bg);
         const qreal dpr = m_chapter.devicePixelRatio();
-        const QEasingCurve ease(QEasingCurve::OutCubic);
+        const QEasingCurve ease = uiEaseOut();
         for (int i = m_cells.size() - 1; i >= 0; --i) {
             const qreal delay = qMin(i, 10) * 0.03;
             const qreal local = qBound(0.0, (m_t - delay) / 0.7, 1.0);

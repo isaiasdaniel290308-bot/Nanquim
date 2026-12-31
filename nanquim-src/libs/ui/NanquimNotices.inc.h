@@ -17,9 +17,9 @@ void showToast(KisMainWindow *mw, const QString &text)
     toast->setAttribute(Qt::WA_TransparentForMouseEvents);
     toast->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral(
         "QFrame#nanquimToast { background: rgba(46,45,41,0.92);"
-        "  border: 1px solid #524f48; border-radius: 15px; }"
+        "  border: 1px solid #524f48; border-radius: 14px; }"
         "QFrame#nanquimToastDot { background: #6fbfad; border-radius: 3px; }"
-        "QLabel { color: #eeeae0; font-size: 13px; font-weight: 600; background: transparent; }")));
+        "QLabel { color: #eeeae0; font-size: 14px; font-weight: 600; background: transparent; }")));
     QHBoxLayout *l = new QHBoxLayout(toast);
     l->setContentsMargins(12, 6, 14, 6);
     l->setSpacing(8);
@@ -50,7 +50,7 @@ void showToast(KisMainWindow *mw, const QString &text)
     if (!reduced) {
         QPropertyAnimation *in = new QPropertyAnimation(toast, "pos", toast);
         nqTrackAnimation(in, QStringLiteral("Aviso entrando"));
-        in->setDuration(180);
+        in->setDuration(NanquimTheme::Ui::MotionFast);
         in->setStartValue(QPoint(x, yStart));
         in->setEndValue(QPoint(x, yEnd));
         in->setEasingCurve(uiEaseOut());
@@ -65,7 +65,7 @@ void showToast(KisMainWindow *mw, const QString &text)
         }
         QPropertyAnimation *out = new QPropertyAnimation(guard, "pos", guard);
         nqTrackAnimation(out, QStringLiteral("Aviso saindo"));
-        out->setDuration(140);
+        out->setDuration(NanquimTheme::Ui::MotionFast);
         out->setStartValue(QPoint(x, yEnd));
         out->setEndValue(QPoint(x, yStart - 6));
         out->setEasingCurve(uiEaseOut());
@@ -101,7 +101,7 @@ public:
         QObject::connect(&m_hide, &QTimer::timeout, this, [this]() { slideOut(); });
         m_pop.setStartValue(0.0);
         m_pop.setEndValue(1.0);
-        m_pop.setDuration(200);
+        m_pop.setDuration(NanquimTheme::Ui::MotionMedium);
         m_pop.setEasingCurve(uiEaseOut());
         QObject::connect(&m_pop, &QVariantAnimation::valueChanged, this, [this](const QVariant &v) {
             m_popValue = v.toReal();
@@ -235,7 +235,7 @@ private:
             nqTrackAnimation(m_slide, QStringLiteral("Selo de salvamento"));
         }
         m_slide->stop();
-        m_slide->setDuration(180);
+        m_slide->setDuration(NanquimTheme::Ui::MotionFast);
         m_slide->setStartValue(m_rest + QPoint(0, 26));
         m_slide->setEndValue(m_rest);
         m_slide->setEasingCurve(uiEaseOut());
@@ -257,7 +257,7 @@ private:
             nqTrackAnimation(m_slide, QStringLiteral("Selo de salvamento"));
         }
         m_slide->stop();
-        m_slide->setDuration(140);
+        m_slide->setDuration(NanquimTheme::Ui::MotionFast);
         m_slide->setStartValue(pos());
         m_slide->setEndValue(pos() + QPoint(0, 32));
         m_slide->setEasingCurve(uiEaseOut());
@@ -303,22 +303,22 @@ void showSaveState(KisMainWindow *mw, int state, const QString &title, const QSt
 // Qt entregava essas perguntas para o próprio sistema desenhar (a caixa cinza
 // com "YES/NO"); o Nanquim pede ao Qt que as desenhe, e aqui elas ganham o estilo.
 const char *MESSAGE_STYLE =
-    "QMessageBox, QInputDialog { background: #2e2d29; border: 1px solid #4a4842; }"
-    "QMessageBox QLabel, QInputDialog QLabel { color: #eeeae0; font-size: 15px; background: transparent; }"
+    "QMessageBox, QInputDialog { background: #2e2d29; border: 1px solid #4a4842; border-radius: 14px; }"
+    "QMessageBox QLabel, QInputDialog QLabel { color: #eeeae0; font-size: 14px; background: transparent; }"
     "QMessageBox QLabel#qt_msgbox_label { font-size: 16px; font-weight: 600; min-width: 320px; }"
     "QMessageBox QLabel#qt_msgbox_informativelabel { color: #a8a398; font-size: 14px; }"
-    "QMessageBox QPushButton, QInputDialog QPushButton { min-height: 44px; min-width: 104px; padding: 0 18px; border-radius: 12px;"
+    "QMessageBox QPushButton, QInputDialog QPushButton { min-height: 44px; min-width: 104px; padding: 0 18px; border-radius: 10px;"
     "  border: 1px solid #4a4842; background: #34332e; color: #eeeae0; font-size: 14px; font-weight: 600; }"
     "QMessageBox QPushButton:pressed, QInputDialog QPushButton:pressed { background: #4a4842; border-color: #3e8e7e; }"
     "QMessageBox QPushButton:default, QInputDialog QPushButton:default { border: none; color: #ffffff; font-weight: 700;"
     "  background: #2f7568; }"
-    "QMessageBox QPushButton#nqDanger { color: #ff8585; background: transparent; border: 1px solid #4a2c31; }"
+    "QMessageBox QPushButton#nqDanger { color: #ff6b8b; background: transparent; border: 1px solid #4a2933; }"
     "QMessageBox QCheckBox { color: #cfcabf; font-size: 14px; }"
     "QMessageBox QTextEdit { background: #2e2d29; color: #cfcabf; border: 1px solid #4a4842; border-radius: 10px; }"
     "QInputDialog QLineEdit, QInputDialog QComboBox, QInputDialog QSpinBox, QInputDialog QDoubleSpinBox {"
-    "  min-height: 44px; padding: 0 12px; border-radius: 12px; border: 1.5px solid #3e8e7e; background: #24231f;"
-    "  color: #eeeae0; font-size: 15px; }"
-    "QInputDialog QListView { background: #2e2d29; color: #eeeae0; border: 1px solid #4a4842; border-radius: 12px; font-size: 15px; }"
+    "  min-height: 44px; padding: 0 12px; border-radius: 10px; border: 1.5px solid #3e8e7e; background: #24231f;"
+    "  color: #eeeae0; font-size: 14px; }"
+    "QInputDialog QListView { background: #2e2d29; color: #eeeae0; border: 1px solid #4a4842; border-radius: 10px; font-size: 14px; }"
     "QInputDialog QListView::item { min-height: 44px; padding: 0 12px; }"
     "QInputDialog QListView::item:selected { background: #2a3d38; color: #ffffff; }";
 
@@ -455,7 +455,7 @@ void replaceMessageBox(QPointer<QMessageBox> mb, QPointer<KisMainWindow> mw)
         const bool isDanger = (src->objectName() == QLatin1String("nqDanger"));
         const bool primary = !isDanger && ((src == def) || buttons.size() == 1);
         QPushButton *b = nqButton(src->text().remove(QLatin1Char('&')), d, primary ? "nqPrimary" : nullptr);
-        if (isDanger) b->setStyleSheet(QStringLiteral("color: #ff8585; border-color: #593533;"));
+        if (isDanger) b->setStyleSheet(QStringLiteral("color: #ff6b8b; border-color: #4a2933;"));
         QPointer<QAbstractButton> srcGuard(src);
         QObject::connect(b, &QPushButton::clicked, d, [d, chosen, srcGuard]() {
             *chosen = srcGuard;
@@ -492,21 +492,25 @@ const char *KRITA_DIALOG_STYLE =
     "QDialog QPushButton#nqPrimary, QDialog QPushButton:default { border: none; color: #ffffff; font-weight: 700; background: #2f7568; }"
     "QDialog QRadioButton, QDialog QCheckBox { color: #eeeae0; font-size: 14px; spacing: 10px; padding: 6px 4px; }"
     "QDialog QRadioButton::indicator { width: 20px; height: 20px; border-radius: 10px; border: 2px solid #7a766d; background: #24231f; }"
-    "QDialog QRadioButton::indicator:checked { background: #2f7568; border-color: #6fbfad; }"
+    "QDialog QRadioButton::indicator:checked { background: #2f7568; border-color: #6fbfad; image: nq-ponto; }"
     "QDialog QCheckBox::indicator { width: 20px; height: 20px; border-radius: 6px; border: 2px solid #7a766d; background: #24231f; }"
-    "QDialog QCheckBox::indicator:checked { background: #2f7568; border-color: #6fbfad; }"
+    "QDialog QCheckBox::indicator:checked { background: #2f7568; border-color: #6fbfad; image: nq-visto; }"
     "QDialog QLineEdit, QDialog QSpinBox, QDialog QDoubleSpinBox, QDialog QComboBox, QDialog QPlainTextEdit, QDialog QTextEdit {"
-    "  min-height: 40px; padding: 4px 10px; border-radius: 10px; border: 1px solid #524f48; background: #24231f; color: #eeeae0; font-size: 14px; }"
+    "  min-height: 44px; padding: 4px 8px; border-radius: 10px; border: 1px solid #524f48; background: #24231f; color: #eeeae0; font-size: 14px; }"
     "QDialog QLineEdit:focus, QDialog QSpinBox:focus, QDialog QDoubleSpinBox:focus { border: 2px solid #3e8e7e; }"
+    "QDialog QComboBox::drop-down { border: none; width: 28px; }"
+    "QDialog QComboBox::down-arrow { image: nq-desce; width: 12px; height: 12px; }"
+    "QDialog QSpinBox, QDialog QDoubleSpinBox { padding: 4px 0 4px 8px; }"
+    "QDialog QAbstractSpinBox::up-button { subcontrol-origin: border; subcontrol-position: top right; width: 18px; height: 22px; border: none; background: transparent; }"
+    "QDialog QAbstractSpinBox::down-button { subcontrol-origin: border; subcontrol-position: bottom right; width: 18px; height: 22px; border: none; background: transparent; }"
+    "QDialog QAbstractSpinBox::up-arrow { image: nq-sobe; width: 10px; height: 10px; }"
+    "QDialog QAbstractSpinBox::down-arrow { image: nq-desce; width: 10px; height: 10px; }"
     "QDialog QAbstractItemView { background: #24231f; alternate-background-color: #2e2d29; border: 1px solid #4a4842; border-radius: 10px; color: #eeeae0; outline: 0; }"
-    "QDialog QAbstractItemView::item { padding: 8px 10px; border-radius: 8px; color: #eeeae0; }"
+    "QDialog QAbstractItemView::item { padding: 8px 10px; border-radius: 6px; color: #eeeae0; }"
     "QDialog QGroupBox { border: 1px solid #4a4842; border-radius: 10px; margin-top: 18px; padding: 10px 8px 8px; }"
     "QDialog QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 4px; color: #a8a398; font-weight: 600; }"
     "QDialog QTabBar::tab { background: transparent; color: #a8a398; padding: 8px 14px; border: none; font-weight: 600; }"
-    "QDialog QTabBar::tab:selected { color: #eeeae0; border-bottom: 2px solid #3e8e7e; }"
-    "QDialog QScrollBar:vertical { background: transparent; width: 8px; margin: 2px; }"
-    "QDialog QScrollBar::handle:vertical { background: #7a766d; border-radius: 4px; min-height: 30px; }"
-    "QDialog QScrollBar::add-line, QDialog QScrollBar::sub-line, QDialog QScrollBar::add-page, QDialog QScrollBar::sub-page { background: none; border: none; }";
+    "QDialog QTabBar::tab:selected { color: #eeeae0; border-bottom: 2px solid #3e8e7e; }";
 
 // Reescreve textos engessados ou em português de Portugal das janelas do Krita
 // para a voz direta do Nanquim.
@@ -640,6 +644,27 @@ protected:
             return false;
         }
         if (e->type() == QEvent::StyleChange) return false;
+        // menus e dicas já nascem com o estilo do aplicativo e o canto limpo
+        if (e->type() == QEvent::Polish && (w->inherits("QMenu") || w->inherits("QTipLabel"))) {
+            if (w->testAttribute(Qt::WA_WState_Created) || w->property("nanquimRound").toBool()) return false;
+            w->setProperty("nanquimRound", true);
+            w->setWindowFlag(Qt::NoDropShadowWindowHint); // a sombra do Windows é quadrada
+            RoundWindow::on(w, true);
+            if (w->inherits("QMenu")) {
+                w->setProperty("nanquimMenuGen", NanquimTheme::state().generation);
+                w->setStyleSheet(NanquimTheme::unifiedMenuStyle());
+                w->setFont(NanquimTheme::uiFont());
+            }
+            return false;
+        }
+        // o Show pega as barras que nasceram antes deste filtro (painel de pincéis)
+        if (w->inherits("QScrollBar")) {
+            if (w->styleSheet().isEmpty()) {
+                w->setProperty("nanquimScrollBar", true);
+                w->setStyleSheet(NanquimTheme::scrollBarStyle());
+            }
+            return false;
+        }
         // Esconde o banner cru do Krita com caminho /storage/emulated/0/... durante autosave
         // (a barra do topo do Nanquim já mostra "Salvando, pode continuar desenhando").
         if (e->type() == QEvent::Show && !isClassicMode() && w->inherits("KisFloatingMessage")) {
@@ -667,6 +692,13 @@ protected:
             w->setProperty("nanquimStyled", true);
 #if NANQUIM_HAS_KACCEL
             KAcceleratorManager::setNoAccel(w);
+#endif
+            // Canto redondo de verdade. Aqui a janela já foi criada, tarde para o fundo transparente:
+            // ela é recortada. No Android, que não recorta, as perguntas pintam sobre fundo transparente.
+#ifdef Q_OS_ANDROID
+            if (!genericDlg) RoundWindow::on(w);
+#else
+            if (!genericDlg || w->styleSheet().isEmpty()) cutSheetCorners(static_cast<QDialog*>(w));
 #endif
             // sem a moldura branca do sistema em volta (mesmo se o Krita já criou o winId antes do Polish)
             if (!w->isVisible() && !(w->windowFlags() & Qt::FramelessWindowHint)) {
@@ -709,6 +741,7 @@ protected:
         } else if (QInputDialog *in = qobject_cast<QInputDialog*>(w)) {
             const QString cancel = in->cancelButtonText().remove(QLatin1Char('&'));
             if (cancel.compare(QLatin1String("Cancel"), Qt::CaseInsensitive) == 0) in->setCancelButtonText(i18n("Cancelar"));
+            Q_FOREACH (QAbstractButton *b, in->findChildren<QAbstractButton*>()) b->setIcon(QIcon());
             if (in->labelText() == QLatin1String("Save As:")) in->setLabelText(i18n("Salvar como:"));
         } else if (genericDlg) {
             KisMainWindow *mw = qobject_cast<KisMainWindow*>(parent());
@@ -763,7 +796,7 @@ void showMemoryWarning(KisMainWindow *mw, KisView *view)
     bar->setTextVisible(false);
     bar->setFixedHeight(10);
     bar->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral("QProgressBar { background: #4a4842; border: none; border-radius: 5px; }"
-                                      "QProgressBar::chunk { background: #ffb020; border-radius: 5px; }")));
+                                      "QProgressBar::chunk { background: #e6b45a; border-radius: 5px; }")));
     root->addWidget(bar);
     QHBoxLayout *actions = new QHBoxLayout();
     actions->setSpacing(8);
@@ -934,19 +967,23 @@ void showAbout(KisMainWindow *mw)
 {
     QDialog *d = makeSheet(mw, 940, 580);
     QHBoxLayout *root = new QHBoxLayout(d);
-    root->setContentsMargins(0, 0, 0, 0);
+    root->setContentsMargins(1, 1, 1, 1);
     root->setSpacing(0);
 
     // arte do Krita (a mesma da abertura), cortada para a coluna
     const int artW = qMin(400, d->width() / 2 - 40);
-    const int artH = d->height();
+    const int artH = d->height() - 2;
     QLabel *art = new QLabel(d);
     art->setFixedSize(artW, artH);
     QPixmap src(QStringLiteral(":/splash/hd.jpg"));
     QPixmap canvas(artW, artH);
-    canvas.fill(NanquimTheme::palette().bg);
+    canvas.fill(Qt::transparent);
     {
         QPainter g(&canvas);
+        QPainterPath shape; // acompanha os dois cantos da esquerda da janela
+        shape.addRoundedRect(QRectF(0, 0, artW + 20, artH), 13, 13);
+        g.setClipPath(shape);
+        g.fillRect(canvas.rect(), NanquimTheme::palette().bg);
         g.setRenderHint(QPainter::SmoothPixmapTransform);
         g.setRenderHint(QPainter::Antialiasing);
         if (!src.isNull()) {
@@ -959,15 +996,9 @@ void showAbout(KisMainWindow *mw)
         fade.setColorAt(1, nqAlpha(NanquimTheme::palette().bg, 235));
         g.fillRect(QRect(0, 0, artW, artH), fade);
         g.drawPixmap(28, artH - 116, renderSvg(QLatin1String(DROP_SVG), QSize(56, 56)));
-        QFont f = g.font();
-        f.setPixelSize(30);
-        f.setWeight(QFont::Black);
-        f.setLetterSpacing(QFont::PercentageSpacing, 122);   // marca: NANQUIM em maiúsculas, espaçada
-        g.setFont(f);
-        g.setPen(NanquimTheme::palette().text);
-        g.drawText(QRect(96, artH - 118, artW - 110, 44), Qt::AlignLeft | Qt::AlignVCenter, QStringLiteral("NANQUIM"));
-        f.setLetterSpacing(QFont::PercentageSpacing, 100);
-        f.setPixelSize(13);
+        g.drawPixmap(96, artH - 113, brandWordmark(32, NanquimTheme::palette().text)); // a mesma marca da galeria
+        QFont f = NanquimTheme::uiFont();
+        f.setPixelSize(12);
         f.setWeight(QFont::Normal);
         g.setFont(f);
         g.setPen(NanquimTheme::palette().textMuted);
@@ -978,7 +1009,7 @@ void showAbout(KisMainWindow *mw)
         g.drawText(QRect(28, artH - 40, artW - 40, 20), Qt::AlignLeft | Qt::AlignVCenter, i18n("Arte: Tyson Tan · CC BY-SA"));
     }
     art->setPixmap(canvas);
-    root->addWidget(art);
+    root->addWidget(art, 0, Qt::AlignTop);
 
     QWidget *right = new QWidget(d);
     QVBoxLayout *rl = new QVBoxLayout(right);
@@ -1004,6 +1035,8 @@ void showAbout(KisMainWindow *mw)
     scroll->setStyleSheet(QStringLiteral("QScrollArea { background: transparent; border: none; }"));
     scroll->viewport()->setAutoFillBackground(false);
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Ignored); // rola só a lista; a altura dela não pede uma janela maior
+    scroll->setMinimumHeight(120);
     KisKineticScroller::createPreconfiguredScroller(scroll);
     QWidget *listHost = new QWidget(scroll);
     listHost->setAutoFillBackground(false);
@@ -1011,7 +1044,7 @@ void showAbout(KisMainWindow *mw)
     ll->setContentsMargins(0, 0, 8, 0);
     ll->setSpacing(6);
     const NanquimTheme::Palette &tp = NanquimTheme::palette();
-    const QString badgeStyle = QStringLiteral("background: %1; border-radius: 12px; color: %2; font-size: 14px; font-weight: 800;")
+    const QString badgeStyle = QStringLiteral("background: %1; border-radius: 10px; color: %2; font-size: 14px; font-weight: 700;")
                                .arg(tp.elevated.name(), tp.accentLight.name());
     for (const Credit &c : credits) {
         QWidget *row = new QWidget(listHost);

@@ -2613,7 +2613,7 @@ protected:
                 const double rad = active ? 11.5 : 9.5;
                 g.drawEllipse(b, rad, rad);
                 QFont gf = font();
-                gf.setPixelSize(10);
+                gf.setPixelSize(11);
                 gf.setWeight(QFont::Bold);
                 g.setFont(gf);
                 if (id == GizmoRotY) {
@@ -2671,7 +2671,7 @@ protected:
         QColor bg(NanquimTheme::palette().surface);
         bg.setAlpha(225);
         g.setBrush(bg);
-        g.drawRoundedRect(pill, 8, 8);
+        g.drawRoundedRect(pill, 6, 6);
         g.setPen(QColor(0xee, 0xea, 0xe0));
         g.drawText(pill, Qt::AlignCenter, badge);
     }

@@ -345,7 +345,7 @@ void showScene3dSheet(KisMainWindow *mw)
     const BldHeightQuick bldQuicks[] = {{"Sobrado 2a", 2}, {"Médio 6a", 6}, {"Torre 16a", 16}, {"Arranha 28a", 28}};
     for (const BldHeightQuick &bq : bldQuicks) {
         QPushButton *qb = nqButton(QString::fromUtf8(bq.lbl), buildingBox);
-        qb->setStyleSheet(QStringLiteral("min-height: 32px; padding: 0 4px; font-size: 11px;"));
+        qb->setStyleSheet(QStringLiteral("min-height: 36px; padding: 0 4px; font-size: 12px;"));
         const int targetFl = bq.fl;
         QObject::connect(qb, &QPushButton::clicked, d, [vp, targetFl, syncInspector]() {
             if (vp->selectedIndex < 0 || vp->selectedIndex >= vp->objects.size()) return;
@@ -368,7 +368,7 @@ void showScene3dSheet(KisMainWindow *mw)
         grid->setSpacing(5);
         for (int i = 0; i < chips.size(); ++i) {
             QPushButton *sb = nqChip(i18n(chips[i].label), buildingBox, bldStyleGroup, chips[i].id);
-            sb->setStyleSheet(QStringLiteral("min-height: 32px; padding: 0 4px; font-size: 11px;"));
+            sb->setStyleSheet(QStringLiteral("min-height: 36px; padding: 0 4px; font-size: 12px;"));
             grid->addWidget(sb, i / 4, i % 4);
         }
         bldLay->addLayout(grid);
@@ -387,7 +387,7 @@ void showScene3dSheet(KisMainWindow *mw)
     };
     for (int i = 0; i < bldRoofLabels.size(); ++i) {
         QPushButton *rb = nqChip(bldRoofLabels[i], buildingBox, bldRoofGroup, i);
-        rb->setStyleSheet(QStringLiteral("min-height: 32px; padding: 0 4px; font-size: 11px;"));
+        rb->setStyleSheet(QStringLiteral("min-height: 36px; padding: 0 4px; font-size: 12px;"));
         bldRoofGrid->addWidget(rb, i / 3, i % 3);
     }
     bldLay->addLayout(bldRoofGrid);
@@ -420,7 +420,7 @@ void showScene3dSheet(KisMainWindow *mw)
     const HPreset hPresets[] = {{"1,30 m", 1.30}, {"1,60 m", 1.60}, {"1,70 m", 1.70}, {"1,85 m", 1.85}};
     for (const HPreset &hp : hPresets) {
         QPushButton *hb = nqButton(QString::fromUtf8(hp.lbl), humanBox);
-        hb->setStyleSheet(QStringLiteral("min-height: 32px; padding: 0 6px; font-size: 12px;"));
+        hb->setStyleSheet(QStringLiteral("min-height: 36px; padding: 0 6px; font-size: 12px;"));
         const double targetH = hp.h;
         QObject::connect(hb, &QPushButton::clicked, d, [vp, targetH, syncInspector]() {
             if (vp->selectedIndex < 0 || vp->selectedIndex >= vp->objects.size()) return;
@@ -470,7 +470,7 @@ void showScene3dSheet(KisMainWindow *mw)
             for (int c = 0; c < 4; ++c) grid->setColumnStretch(c, 1);
             for (int i = 0; i < sections[k].chips.size(); ++i) {
                 QPushButton *chip = nqChip(i18n(sections[k].chips[i].label), box, group, sections[k].chips[i].id);
-                chip->setStyleSheet(QStringLiteral("min-height: 32px; padding: 0 4px; font-size: 11px;"));
+                chip->setStyleSheet(QStringLiteral("min-height: 36px; padding: 0 4px; font-size: 12px;"));
                 grid->addWidget(chip, i / 4, i % 4);
             }
             lay->addLayout(grid);
@@ -528,7 +528,7 @@ void showScene3dSheet(KisMainWindow *mw)
     const QStringList wallFinLabels = {i18n("Reboco"), i18n("Tijolo"), i18n("Azulejo"), i18n("Lambri")};
     for (int i = 0; i < wallFinLabels.size(); ++i) {
         QPushButton *chip = nqChip(wallFinLabels[i], wallBox, wallFinGroup, i);
-        chip->setStyleSheet(QStringLiteral("min-height: 32px; padding: 0 4px; font-size: 11px;"));
+        chip->setStyleSheet(QStringLiteral("min-height: 36px; padding: 0 4px; font-size: 12px;"));
         wallFinGrid->addWidget(chip, 0, i);
         wallFinGrid->setColumnStretch(i, 1);
     }
@@ -746,7 +746,7 @@ void showScene3dSheet(KisMainWindow *mw)
     QLabel *vlFocal = nullptr, *vlFish = nullptr, *vlRoll = nullptr;
     for (int mm : quickLenses) {
         QPushButton *lb = nqButton(QStringLiteral("%1mm").arg(mm), camHost);
-        lb->setStyleSheet(QStringLiteral("min-height: 32px; padding: 0 4px; font-size: 12px;"));
+        lb->setStyleSheet(QStringLiteral("min-height: 36px; padding: 0 4px; font-size: 12px;"));
         QObject::connect(lb, &QPushButton::clicked, d, [vp, mm, syncCameraUi]() {
             vp->camera.focalMm = mm;
             vp->update();
@@ -760,7 +760,7 @@ void showScene3dSheet(KisMainWindow *mw)
     makeSliderRow(camHost, camLay, i18n("Holandês"),     -45,  45, QStringLiteral("0°"),    QStringLiteral("°"),   0.0, slRoll,  vlRoll);
 
     QPushButton *resetRollBtn = nqButton(i18n("Nivelar horizonte (0° e sem olho de peixe)"), camHost);
-    resetRollBtn->setStyleSheet(QStringLiteral("min-height: 32px; font-size: 12px;"));
+    resetRollBtn->setStyleSheet(QStringLiteral("min-height: 36px; font-size: 12px;"));
     QObject::connect(resetRollBtn, &QPushButton::clicked, d, [vp, syncCameraUi]() {
         vp->camera.rollDeg = 0.0;
         vp->camera.fisheye = 0.0;

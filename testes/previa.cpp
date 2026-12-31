@@ -45,6 +45,7 @@ static QImage direta(const Visor &v)
     g.setFont(v.font());
     paintScene(g, QRectF(QPointF(), QSizeF(sz)), v.camera, v.objects, ro);
     g.end();
+    if (v.look != LookColor) toGray(img); // o visor abre em cinza
     return img.copy(QRect(QPoint(), sz).adjusted(0, 0, 0, -60));
 }
 

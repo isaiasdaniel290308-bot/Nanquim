@@ -190,6 +190,8 @@
 #include <QStyle>
 #include <QFile>
 #include <QPainterPath>
+#include <QRawFont>
+#include <QTextLayout>
 #include <QFontDatabase>
 #include <QRandomGenerator>
 #include <QUrl>

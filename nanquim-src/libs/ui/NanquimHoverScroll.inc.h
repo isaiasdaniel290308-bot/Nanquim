@@ -35,7 +35,7 @@ public:
         setFocusPolicy(Qt::NoFocus);
         m_anim = new QVariantAnimation(this);
         nqTrackAnimation(m_anim, QStringLiteral("Halo da caneta"));
-        m_anim->setEasingCurve(QEasingCurve::OutCubic);
+        m_anim->setEasingCurve(uiEaseOut());
         QObject::connect(m_anim, &QVariantAnimation::valueChanged, this, [this](const QVariant &v) {
             m_level = v.toReal();
             update();
@@ -44,10 +44,10 @@ public:
 
         m_slide = new QVariantAnimation(this);
         nqTrackAnimation(m_slide, QStringLiteral("Halo da caneta deslizando"));
-        m_slide->setDuration(135);
+        m_slide->setDuration(NanquimTheme::Ui::MotionFast);
         m_slide->setStartValue(0.0);
         m_slide->setEndValue(1.0);
-        m_slide->setEasingCurve(QEasingCurve::OutCubic);
+        m_slide->setEasingCurve(uiEaseOut());
         QObject::connect(m_slide, &QVariantAnimation::valueChanged, this, [this](const QVariant &v) {
             const qreal t = v.toReal();
             const int x = qRound(m_fromRect.x() + (m_toRect.x() - m_fromRect.x()) * t);
@@ -216,7 +216,7 @@ public:
         move(m_targetPos + QPoint(m_slideX, m_slideY));
         show();
         raise();
-        m_anim->setDuration(125);
+        m_anim->setDuration(NanquimTheme::Ui::MotionFast);
         m_anim->setStartValue(0.0);
         m_anim->setEndValue(1.0);
         m_anim->setEasingCurve(uiEaseOut());
@@ -233,7 +233,7 @@ public:
     {
         if (!isVisible()) return;
         m_anim->stop();
-        m_anim->setDuration(95);
+        m_anim->setDuration(NanquimTheme::Ui::MotionFast);
         m_anim->setStartValue(m_t);
         m_anim->setEndValue(0.0);
         m_anim->setEasingCurve(uiEaseOut());
@@ -253,7 +253,7 @@ protected:
         bd.setAlpha(235);
         g.setBrush(bg);
         g.setPen(QPen(bd, 1.0));
-        g.drawRoundedRect(box, 13.0, 13.0);
+        g.drawRoundedRect(box, 14.0, 14.0);
 
         g.setPen(Qt::NoPen);
         g.setBrush(m_dot);
@@ -335,7 +335,7 @@ public:
         setFocusPolicy(Qt::NoFocus);
         m_anim = new QVariantAnimation(this);
         nqTrackAnimation(m_anim, QStringLiteral("Onda do toque"));
-        m_anim->setDuration(150);
+        m_anim->setDuration(NanquimTheme::Ui::MotionFast);
         m_anim->setStartValue(0.0);
         m_anim->setEndValue(1.0);
         m_anim->setEasingCurve(uiEaseOut());
@@ -457,7 +457,7 @@ protected:
                 if (QToolButton *b = buttonAt(pressPos(e))) {
                     if (iconGrows(b) && b != m_pressed) {
                         m_pressed = b;
-                        animateIconScale(b, 0.94, 85, uiEaseOut());
+                        animateIconScale(b, 0.94, NanquimTheme::Ui::MotionPress, uiEaseOut());
                     }
                 }
             }
@@ -465,7 +465,7 @@ protected:
         }
         if (t == QEvent::TabletRelease || t == QEvent::MouseButtonRelease || t == QEvent::TouchEnd
                 || t == QEvent::TouchCancel) {
-            if (m_pressed) animateIconScale(m_pressed, 1.0, 120, uiEaseOut());
+            if (m_pressed) animateIconScale(m_pressed, 1.0, NanquimTheme::Ui::MotionFast, uiEaseOut());
             m_pressed = nullptr;
             return false;
         }

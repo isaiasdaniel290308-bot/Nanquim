@@ -24,7 +24,7 @@ const char *NAV_STYLE =
     "QToolBar#nanquimTools QSlider::groove:vertical { width: 4px; border-radius: 2px; background: #4a4842; }"
     "QToolBar#nanquimTools QSlider::add-page:vertical { width: 4px; border-radius: 2px; background: #6fbfad; }"
     "QToolBar#nanquimTools QSlider::sub-page:vertical { width: 4px; border-radius: 2px; background: #4a4842; }"
-    "QToolBar#nanquimTools QSlider::handle:vertical { background: #f4f1e8; border: none; height: 20px; width: 20px;"
+    "QToolBar#nanquimTools QSlider::handle:vertical { background: #eeeae0; border: none; height: 20px; width: 20px;"
     "  margin: 0 -8px; border-radius: 10px; }";
 
 QString navStyle()
@@ -44,10 +44,10 @@ QString expandTabStyle()
 {
     const QString base = railOnRight()
         ? QStringLiteral("QToolButton { background: rgba(46,45,41,0.96); border: 1px solid #4a4842;"
-                         " border-right: none; border-top-left-radius: 12px; border-bottom-left-radius: 12px;"
+                         " border-right: none; border-top-left-radius: 14px; border-bottom-left-radius: 14px;"
                          " padding: 14px 6px; }")
         : QStringLiteral("QToolButton { background: rgba(46,45,41,0.96); border: 1px solid #4a4842;"
-                         " border-left: none; border-top-right-radius: 12px; border-bottom-right-radius: 12px;"
+                         " border-left: none; border-top-right-radius: 14px; border-bottom-right-radius: 14px;"
                          " padding: 14px 6px; }");
     return NanquimTheme::recolorStyle(base);
 }
@@ -185,7 +185,7 @@ void setFlyoutVisible(KisMainWindow *mw, bool visible)
             g.setOpacity(p);
             g.drawPixmap(QPointF(0, -(1.0 - p) * 8.0), shot);
         });
-        runOverlay(s_flyoutOverlay, o, 120, uiEaseOut(), [guard]() {
+        runOverlay(s_flyoutOverlay, o, NanquimTheme::Ui::MotionFast, uiEaseOut(), [guard]() {
             if (guard) {
                 guard->show();
                 guard->raise();
@@ -385,7 +385,7 @@ protected:
                 }
                 QPropertyAnimation *anim = new QPropertyAnimation(guard, "pos", guard);
                 nqTrackAnimation(anim, QStringLiteral("Ajustes do pincel entrando"));
-                anim->setDuration(160);
+                anim->setDuration(NanquimTheme::Ui::MotionFast);
                 anim->setStartValue(end + QPoint(0, -10));
                 anim->setEndValue(end);
                 anim->setEasingCurve(uiEaseOut());
@@ -426,7 +426,7 @@ protected:
         const QPoint end = w->pos();
         QPropertyAnimation *anim = new QPropertyAnimation(w, "pos", w);
         nqTrackAnimation(anim, QStringLiteral("Menu entrando"));
-        anim->setDuration(145);
+        anim->setDuration(NanquimTheme::Ui::MotionFast);
         anim->setStartValue(end + QPoint(0, -8));
         anim->setEndValue(end);
         anim->setEasingCurve(uiEaseOut());
@@ -454,7 +454,7 @@ public:
         QObject::connect(&m_hideTimer, &QTimer::timeout, this, &QWidget::hide);
         m_pulse = new QVariantAnimation(this);
         nqTrackAnimation(m_pulse, QStringLiteral("Indicador do pincel"));
-        m_pulse->setDuration(110);
+        m_pulse->setDuration(NanquimTheme::Ui::MotionFast);
         m_pulse->setEasingCurve(uiEaseOut());
         QObject::connect(m_pulse, &QVariantAnimation::valueChanged, this, [this](const QVariant &v) {
             m_scale = v.toReal();

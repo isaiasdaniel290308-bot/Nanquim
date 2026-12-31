@@ -117,7 +117,7 @@ void showWebtoonToolsSheet(KisMainWindow *mw, int initialTab)
     phone->setFixedWidth(292);
     phone->setMinimumHeight(240);
     phone->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral(
-        "QFrame { background: #24231f; border: 3px solid #524f48; border-radius: 26px; }")));
+        "QFrame { background: #24231f; border: 3px solid #524f48; border-radius: 14px; }")));
     QVBoxLayout *phl = new QVBoxLayout(phone);
     phl->setContentsMargins(8, 12, 8, 12);
     phl->setSpacing(0);
@@ -126,7 +126,7 @@ void showWebtoonToolsSheet(KisMainWindow *mw, int initialTab)
     scroll->setWidgetResizable(false);
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    scroll->setStyleSheet(QStringLiteral("QScrollArea { background: #ffffff; border: none; border-radius: 16px; }"));
+    scroll->setStyleSheet(QStringLiteral("QScrollArea { background: #ffffff; border: none; border-radius: 10px; }"));
     scroll->setProperty("nanquimSmooth", true);
     tuneSmoothScroller(KisKineticScroller::createPreconfiguredScroller(scroll));
 
@@ -173,7 +173,7 @@ void showWebtoonToolsSheet(KisMainWindow *mw, int initialTab)
             QPen dash(nqAlpha(NanquimTheme::palette().accent, 220), 1.5, Qt::DashLine);
             p.setPen(dash);
             QFont f = p.font();
-            f.setPixelSize(10);
+            f.setPixelSize(11);
             f.setWeight(QFont::Bold);
             p.setFont(f);
             int idx = 1;

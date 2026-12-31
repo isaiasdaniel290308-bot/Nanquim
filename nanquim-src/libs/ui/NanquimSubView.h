@@ -276,7 +276,7 @@ protected:
             g.setBrush(Qt::NoBrush);
             g.drawRoundedRect(box.adjusted(10, 10, -10, -10), 10.0, 10.0);
             QFont f = font();
-            f.setPixelSize(13);
+            f.setPixelSize(12);
             f.setWeight(QFont::DemiBold);
             g.setFont(f);
             g.setPen(QColor(0xa8, 0xa3, 0x98));
@@ -338,7 +338,7 @@ public:
         QHBoxLayout *head = new QHBoxLayout();
         head->setSpacing(4);
         m_title = new QLabel(QStringLiteral("Referência"), this);
-        m_title->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral("font-size: 13px; font-weight: 700; color: #eeeae0; background: transparent;")));
+        m_title->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral("font-size: 14px; font-weight: 700; color: #eeeae0; background: transparent;")));
         m_title->setAttribute(Qt::WA_TransparentForMouseEvents, true);
         head->addWidget(m_title, 1);
 
@@ -458,12 +458,12 @@ public:
     void refreshTheme()
     {
         const QString qss = NanquimTheme::recolorStyle(QStringLiteral(
-            "QFrame#nanquimSubView { background: #2e2d29; border: 1px solid #524f48; border-radius: 16px; }"
-            "QToolButton { background: transparent; border: none; border-radius: 8px; color: #eeeae0;"
-            "  min-width: 32px; max-width: 32px; min-height: 32px; max-height: 32px; font-size: 15px; font-weight: 700; }"
+            "QFrame#nanquimSubView { background: #2e2d29; border: 1px solid #524f48; border-radius: 14px; }"
+            "QToolButton { background: transparent; border: none; border-radius: 10px; color: #eeeae0;"
+            "  min-width: 36px; max-width: 36px; min-height: 36px; max-height: 36px; font-size: 16px; font-weight: 700; }"
             "QToolButton:pressed { background: #4a4842; }"
-            "QPushButton { background: #34332e; border: 1px solid #4a4842; border-radius: 8px; color: #eeeae0;"
-            "  min-height: 32px; max-height: 32px; padding: 0 8px; font-size: 12px; font-weight: 600; }"
+            "QPushButton { background: #34332e; border: 1px solid #4a4842; border-radius: 10px; color: #eeeae0;"
+            "  min-height: 36px; max-height: 36px; padding: 0 8px; font-size: 12px; font-weight: 600; }"
             "QPushButton:checked { background: #2f7568; border-color: #6fbfad; color: #ffffff; }"
             "QPushButton:pressed { background: #4a4842; }"))
             + NanquimTheme::panelTextureRule(QStringLiteral("QFrame#nanquimSubView"));

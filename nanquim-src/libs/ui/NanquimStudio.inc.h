@@ -21,16 +21,16 @@ const int STUDIO_LAYER_MAX = 6;  // miniaturas de camada na faixa
 
 const char *STUDIO_STYLE =
     "QFrame#nanquimStudioTitle, QFrame#nanquimStudioTools, QFrame#nanquimStudioPages {"
-    "  background: rgba(36,35,31,0.94); border: 1px solid rgba(238,234,224,0.08); border-radius: 18px; }"
+    "  background: rgba(36,35,31,0.94); border: 1px solid rgba(238,234,224,0.08); border-radius: 14px; }"
     "QFrame#nanquimStudioRail, QFrame#nanquimStudioLayers {"
-    "  background: rgba(46,45,41,0.96); border: 1px solid rgba(238,234,224,0.08); border-radius: 22px; }"
-    "QToolButton { border: none; border-radius: 12px; background: transparent; color: #eeeae0; padding: 0px; }"
+    "  background: rgba(46,45,41,0.96); border: 1px solid rgba(238,234,224,0.08); border-radius: 14px; }"
+    "QToolButton { border: none; border-radius: 10px; background: transparent; color: #eeeae0; padding: 0px; }"
     "QToolButton:pressed { background: #3a3934; }"
     "QToolButton:checked { background: #2f7568; }"
     "QToolButton:disabled { background: transparent; }"
     "QToolButton::menu-indicator { image: none; width: 0px; }"
     "QLabel { background: transparent; }"
-    "QLabel#nanquimStudioName { color: #eeeae0; font-size: 15px; font-weight: 600; }"
+    "QLabel#nanquimStudioName { color: #eeeae0; font-size: 14px; font-weight: 600; }"
     "QLabel#nanquimStudioSub { color: #a8a398; font-size: 12px; }"
     "QLabel#nanquimStudioValue { color: #a8a398; font-size: 12px; }"
     "QLabel#nanquimStudioPage { color: #eeeae0; font-size: 14px; padding: 0px 8px; }"
@@ -39,7 +39,7 @@ const char *STUDIO_STYLE =
     "QSlider::groove:vertical { width: 6px; border-radius: 3px; background: #4a4842; }"
     "QSlider::add-page:vertical { width: 6px; border-radius: 3px; background: #6fbfad; }"
     "QSlider::sub-page:vertical { width: 6px; border-radius: 3px; background: #4a4842; }"
-    "QSlider::handle:vertical { height: 24px; width: 24px; margin: 0px -10px; border-radius: 13px; background: #f4f1e8; border: 2px solid #2f7568; }";
+    "QSlider::handle:vertical { height: 24px; width: 24px; margin: 0px -10px; border-radius: 12px; background: #eeeae0; border: 2px solid #2f7568; }";
 
 // ícone das peças do estúdio: claro quando solto, branco sobre o verdete quando ativo
 QIcon studioIcon(const char *body, int size = 22)
@@ -185,11 +185,11 @@ protected:
         if (isChecked()) {
             g.setPen(QPen(NanquimTheme::palette().accentLight, 2));
             g.setBrush(NanquimTheme::palette().surface2);
-            g.drawRoundedRect(r.adjusted(1, 1, -1, -1), 12, 12);
+            g.drawRoundedRect(r.adjusted(1, 1, -1, -1), 10, 10);
         } else if (isDown()) {
             g.setPen(Qt::NoPen);
             g.setBrush(NanquimTheme::palette().surface2);
-            g.drawRoundedRect(r, 12, 12);
+            g.drawRoundedRect(r, 10, 10);
         }
         if (!m_preset) return;
         const QRectF strokeRect = r.adjusted(4, 6, -4, -6);

@@ -72,8 +72,9 @@ Nota geral: **55 de 100**. A base é boa, mas cada tela foi escolhendo os própr
 **Proposta:**
 - **Três durações:**
   - Rápida, 120 ms: menus, toques e avisos.
+  - Toque, 85 ms: afundar e voltar de um botão (`MotionPress`).
   - Média, 260 ms: painéis, gavetas e trocas de página (aprovada no protótipo em 21/12; a lenta passou a 320 ms).
-  - Lenta, 260 ms: telas inteiras.
+  - Lenta, 320 ms: telas inteiras.
 - **Duas curvas:** `uiEaseOut` para entrar e uma curva de saída que acelera, para sair. A `softSpring` continua reservada para os raros feedbacks de conclusão.
 - **Constantes em um lugar só**, no `NanquimUiBase`.
 
@@ -94,5 +95,6 @@ Pontos que podem engasgar, do mais provável para o menos provável:
 2. **Feito:** **Medidor de quadros:** uma build só para medir.
 3. **Cor de destaque (feito):** os 37 destaques fixos agora leem `NanquimTheme::palette()`; `Cor::AZUL` e `Cor::CIANO` saíram; o Estúdio 3D recebe a cor ao abrir; `testes/destaque.py` impede que um verdete escrito à mão volte.
 4. **Protótipo do padrão unificado (aprovado em 21/12)** (cantos, alturas, fontes, espaçamento, durações) em algumas telas, para aprovação.
-5. **Aplicação por área (barras e painéis feito; travado por `testes/escala.py`),** uma build por vez: barras e painéis; pincéis; galeria e tela inicial; folhas (configurações, exportar, nova página); Estúdio e Cenário 3D.
+5. **Aplicação por área (feito em 31/12, branch `padrao-visual`):** todas as telas. Os 98 valores que sobravam fora da escala foram a 0, e `testes/escala.py` não deixa nenhum voltar (cantos, fontes, pesos, alturas e durações).
+   - **Achados só vistos na tela:** o quadradinho escuro fora do canto redondo de toda janela, menu e painel; barras de rolagem de três jeitos, duas com setas; a faixa verde das camadas; setas de lista e de número por cima da borda; caixinhas do Krita marcadas sem o visto; miniaturas da galeria com faixas escuras; títulos cortados na Comunidade. No modo Clássico, "Ajustes do pincel" fechava os painéis fixos e a caixa de ferramentas; em "Sobre e créditos" os botões ficavam escondidos.
 6. **Correções de fluidez** na ordem que o medidor mostrar.

@@ -231,7 +231,7 @@ public:
             "QSlider::groove:horizontal { height: 6px; border-radius: 3px; background: #4a4842; }"
             "QSlider::sub-page:horizontal { height: 6px; border-radius: 3px; background: #6fbfad; }"
             "QSlider::handle:horizontal { width: 22px; height: 22px; margin: -8px 0; border-radius: 12px;"
-            "  background: #f4f1e8; border: 2px solid #2f7568; }"))
+            "  background: #eeeae0; border: 2px solid #2f7568; }"))
             + NanquimTheme::panelTextureRule(QStringLiteral("QFrame#nanquimActionRuler"));
         setStyleSheet(qss);
         update();
@@ -403,7 +403,7 @@ private:
     {
         QPushButton *b = new QPushButton(txt, m_controls);
         b->setFocusPolicy(Qt::NoFocus);
-        b->setStyleSheet(QStringLiteral("min-height: 30px; max-height: 30px; padding: 0 8px; font-size: 12px;"));
+        b->setStyleSheet(QStringLiteral("min-height: 36px; max-height: 36px; padding: 0 8px; font-size: 12px;"));
         return b;
     }
 

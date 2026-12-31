@@ -508,7 +508,7 @@ inline QString panelStyle(const QString &id)
         "QLabel#nqTextTitle { font-size: %11px; font-weight: %12; }"
         "QLabel#nqTextHint { color: %6; font-size: %9px; }"
         "QPushButton, QToolButton { background: %7; color: %5; border: 1px solid %3; border-radius: %8px;"
-        "  font-size: %10px; font-weight: 600; min-height: 42px; padding: 0 12px; }"
+        "  font-size: %10px; font-weight: 600; min-height: 44px; padding: 0 12px; }"
         "QToolButton { padding: 0; }")
             .arg(id, p.surface.name(), p.border2.name()).arg(Ui::RadiusCard).arg(p.text.name(), p.textMuted.name(), p.elevated.name())
             .arg(Ui::RadiusControl).arg(Ui::FontSmall).arg(Ui::FontBody).arg(Ui::FontSection).arg(Ui::WeightBold)
@@ -516,12 +516,12 @@ inline QString panelStyle(const QString &id)
         "QPushButton:hover, QToolButton:hover { border-color: %1; }"
         "QPushButton:pressed, QToolButton:pressed { background: %2; }"
         "QPushButton:checked, QToolButton:checked { background: %3; color: %4; border-color: %3; }"
-        "QPushButton#nqTextFont { min-height: 50px; text-align: left; }"
+        "QPushButton#nqTextFont { min-height: 52px; text-align: left; }"
         "QPushButton#nqTextFace { text-align: left; }"
         "QPushButton#nqTextFlat, QToolButton#nqTextFlat { background: transparent; border-color: transparent; }"
         "QPushButton#nqTextFlat:pressed, QToolButton#nqTextFlat:pressed { background: %2; }"
         "QPushButton#nqTextChip { min-height: 34px; padding: 0 12px; font-size: %5px; }"
-        "QLineEdit { background: %6; color: %7; border: 1px solid %8; border-radius: %9px; min-height: 42px; padding: 0 12px; font-size: %10px; }"
+        "QLineEdit { background: %6; color: %7; border: 1px solid %8; border-radius: %9px; min-height: 44px; padding: 0 12px; font-size: %10px; }"
         "QLineEdit:focus { border-color: %3; }"
         "QScrollArea, QListView { border: none; outline: none; }")
             .arg(p.border3.name(), p.surface2.name(), p.accent.name(), p.bg.name()).arg(Ui::FontSmall)
@@ -531,17 +531,6 @@ inline QString panelStyle(const QString &id)
         "QMenu::item { color: %4; font-size: %5px; font-weight: 600; padding: 10px 18px; border-radius: %3px; }"
         "QMenu::item:selected { background: %6; }")
             .arg(p.surface.name(), p.border2.name()).arg(Ui::RadiusControl).arg(p.text.name()).arg(Ui::FontBody).arg(p.surface2.name());
-}
-
-// Barra de rolagem fina. O estilo vai nela mesma: vindo do painel, o Qt o ignora quando a
-// janela em volta também tem folha de estilo.
-inline void thinScrollBar(QAbstractScrollArea *a)
-{
-    a->verticalScrollBar()->setStyleSheet(QStringLiteral(
-        "QScrollBar:vertical { background: transparent; width: 12px; margin: 2px 0 2px 6px; }"
-        "QScrollBar::handle:vertical { background: %1; border-radius: 3px; min-height: 30px; }"
-        "QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::sub-page { background: none; border: none; width: 0; height: 0; }")
-        .arg(NanquimTheme::palette().border3.name()));
 }
 
 // Letra desenhada como o botão age: B grosso, I inclinado, TT, Tt, sublinhado e riscado
@@ -566,13 +555,13 @@ inline QIcon letterIcon(Field f, int extra, const QColor &ink)
         }
         return QIcon(m);
     }
-    font.setPixelSize(17);
+    font.setPixelSize(16);
     font.setWeight(f == Weight ? QFont::Black : QFont::DemiBold);
     font.setItalic(f == Slant);
     font.setUnderline(f == Underline);
     font.setStrikeOut(f == Strike);
     if (f == Caps || f == SmallCaps) {
-        font.setPixelSize(15);
+        font.setPixelSize(14);
         g.setFont(font);
         const int w1 = QFontMetrics(font).horizontalAdvance(QLatin1Char('T'));
         QFont small = font;
@@ -698,7 +687,6 @@ public:
     void refreshTheme()
     {
         setStyleSheet(panelStyle(objectName()));
-        thinScrollBar(list);
     }
 
     QLineEdit *search;
@@ -941,7 +929,6 @@ public:
     void refreshTheme()
     {
         setStyleSheet(panelStyle(objectName()));
-        thinScrollBar(scroll);
         const NanquimTheme::Palette &p = NanquimTheme::palette();
         auto icon = [&p](Field f, int extra) {
             QIcon i;

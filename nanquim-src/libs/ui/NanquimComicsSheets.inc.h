@@ -218,7 +218,7 @@ void showComicHubSheet(KisMainWindow *mw)
     QStackedWidget *stack = new QStackedWidget(d);
     root->addWidget(stack, 1);
 
-    const QString secStyle = QStringLiteral("color: %1; font-size: 13px; font-weight: 700; background: transparent;")
+    const QString secStyle = QStringLiteral("color: %1; font-size: 14px; font-weight: 700; background: transparent;")
                              .arg(tp.accentLight.name());
     const QString cardStyle = QStringLiteral(
         "QPushButton#nqHubCard { background: %1; border: 1px solid %2; border-radius: 10px; text-align: left; }"

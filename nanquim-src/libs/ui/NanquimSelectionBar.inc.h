@@ -87,7 +87,7 @@ void updateContextBar(KisMainWindow *mw, const QString &barId, const char *toolP
             g.setOpacity(qBound(0.0, 1.0 - e, 1.0));
             g.drawPixmap(reduced ? base : (base + QPointF(0, e * dist)), shot);
         });
-        runOverlay(overlay, o, reduced ? 100 : 120, QEasingCurve::Linear, {}, name + QStringLiteral(" saindo"));
+        runOverlay(overlay, o, NanquimTheme::Ui::MotionFast, QEasingCurve::Linear, {}, name + QStringLiteral(" saindo"));
         return;
     }
 
@@ -125,7 +125,7 @@ void updateContextBar(KisMainWindow *mw, const QString &barId, const char *toolP
     });
     QPointer<KisMainWindow> mwGuard(mw);
     QPointer<QFrame> barGuard(bar);
-    runOverlay(overlay, o, reduced ? 105 : 165, QEasingCurve::Linear, [mwGuard, barGuard, barId]() {
+    runOverlay(overlay, o, NanquimTheme::Ui::MotionFast, QEasingCurve::Linear, [mwGuard, barGuard, barId]() {
         if (!mwGuard || !barGuard) return;
         if (barGuard->property("nanquimSelOpen").toBool()) {
             placeContextBar(mwGuard, barId);
@@ -281,10 +281,6 @@ void buildSelectionBar(KisMainWindow *mw)
     // Ações secundárias agrupadas em "Mais" para manter a barra enxuta e com alvos de 44 px
     {
         QMenu *moreMenu = new QMenu(bar);
-        moreMenu->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral(
-            "QMenu { background: #2e2d29; border: 1px solid #4a4842; border-radius: 14px; padding: 6px; }"
-            "QMenu::item { color: #eeeae0; font-size: 14px; font-weight: 600; padding: 10px 18px; border-radius: 10px; }"
-            "QMenu::item:selected { background: #2a3d38; color: #ffffff; }")));
         int added = 0;
         for (const SelAct &sa : secondaryActs) {
             if (QAction *a = act(mw, sa.id)) {

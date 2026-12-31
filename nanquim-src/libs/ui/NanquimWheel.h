@@ -296,14 +296,14 @@ protected:
                 const QRectF box(t.x() - side / 2, t.y() - side / 2, side, side);
                 if (!br.thumb.isNull()) {
                     QPainterPath clip;
-                    clip.addRoundedRect(box, 9, 9);
+                    clip.addRoundedRect(box, 10, 10);
                     g.save();
                     g.setClipPath(clip);
                     g.drawImage(box, br.thumb);
                     g.restore();
                     g.setPen(QPen(active ? QColor(0x13, 0x23, 0x20) : pal.border2, 1.4));
                     g.setBrush(Qt::NoBrush);
-                    g.drawRoundedRect(box, 9, 9);
+                    g.drawRoundedRect(box, 10, 10);
                 } else {
                     QPainterPath wave;
                     wave.moveTo(t + QPointF(-18, 8));
@@ -366,7 +366,7 @@ protected:
 
         // etiqueta acima: pincel ativo (ou o que está sob o dedo) e o tamanho
         QFont lf = font();
-        lf.setPixelSize(15);
+        lf.setPixelSize(14);
         lf.setWeight(QFont::Bold);
         g.setFont(lf);
         QColor pillBg = pal.surface2;
@@ -380,7 +380,7 @@ protected:
             const QRectF r(width() / 2.0 - w / 2, 6, w, 40);
             g.setPen(QPen(pal.accentDark, 1));
             g.setBrush(pillBg);
-            g.drawRoundedRect(r, 20, 20);
+            g.drawRoundedRect(r, 20, 20); // pílula
             g.setPen(QColor(0xee, 0xea, 0xe0));
             g.drawText(r, Qt::AlignCenter, fm.elidedText(text, Qt::ElideRight, int(w - 28)));
         }

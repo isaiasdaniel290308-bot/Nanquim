@@ -308,9 +308,37 @@ private:
     bool m_pending = false;
 };
 
+// O painel do Krita é quadrado e cobria os cantos redondos da moldura; aqui ele é
+// recortado enquanto está nela e volta a ser inteiro quando sai.
+class HostCornerCutter : public QObject
+{
+public:
+    explicit HostCornerCutter(QDockWidget *dw) : QObject(dw) { dw->installEventFilter(this); }
+protected:
+    bool eventFilter(QObject *o, QEvent *e) override
+    {
+        if (e->type() == QEvent::Resize || e->type() == QEvent::ParentChange || e->type() == QEvent::Show) {
+            QWidget *w = static_cast<QWidget*>(o);
+            if (w->parentWidget() && w->parentWidget()->objectName() == PANEL_HOST_ID) {
+                const qreal r = NanquimTheme::Ui::RadiusCard - 1;
+                QPainterPath shape;
+                shape.addRoundedRect(QRectF(w->rect()), r, r);
+                w->setMask(QRegion(shape.toFillPolygon().toPolygon()));
+            } else {
+                w->clearMask();
+            }
+        }
+        return false;
+    }
+};
+
 void showHosted(KisMainWindow *mw, QDockWidget *dw, bool animate)
 {
     QFrame *host = panelHost(mw);
+    if (!dw->property("nanquimCorners").toBool()) {
+        dw->setProperty("nanquimCorners", true);
+        new HostCornerCutter(dw);
+    }
     if (!dw->property("nanquimContentWatch").toBool() && dw->widget()) {
         dw->setProperty("nanquimContentWatch", true);
         HostContentWatcher *watch = new HostContentWatcher(mw, dw);
@@ -350,7 +378,7 @@ void showHosted(KisMainWindow *mw, QDockWidget *dw, bool animate)
                 g.setOpacity(qBound(0.0, p * 1.4, 1.0));
                 g.drawPixmap(reduced ? QPointF(0, 0) : QPointF((1.0 - p) * slideDist, 0), shot);
             });
-            runOverlay(s_hostOverlay, o, reduced ? 105 : NanquimTheme::Ui::MotionMedium,
+            runOverlay(s_hostOverlay, o, reduced ? NanquimTheme::Ui::MotionFast : NanquimTheme::Ui::MotionMedium,
                        drawerEase(), [guard]() {
                 if (guard) {
                     guard->show();
@@ -446,7 +474,7 @@ void closePanel(KisMainWindow *mw, QDockWidget *dw, bool animate)
                 g.setOpacity(qBound(0.0, 1.0 - p, 1.0));
                 g.drawPixmap(reduced ? QPointF(0, 0) : QPointF(p * slideDist, 0), shot);
             });
-            runOverlay(s_hostOverlay, o, reduced ? 105 : NanquimTheme::Ui::MotionFast, uiEaseExit(), {}, QStringLiteral("Gaveta fechando"));
+            runOverlay(s_hostOverlay, o, NanquimTheme::Ui::MotionFast, uiEaseExit(), {}, QStringLiteral("Gaveta fechando"));
             return;
         }
         const int direction = hosted ? 0 : (railOnRight() ? -1 : +1);
@@ -455,7 +483,7 @@ void closePanel(KisMainWindow *mw, QDockWidget *dw, bool animate)
                 g.setOpacity(1.0 - p);
                 g.drawPixmap(QPointF(0, 0), shot);
             });
-            runOverlay(s_hostOverlay, o, 110, uiEaseOut(), {}, QStringLiteral("Painel fechando"));
+            runOverlay(s_hostOverlay, o, NanquimTheme::Ui::MotionFast, uiEaseOut(), {}, QStringLiteral("Painel fechando"));
         } else {
             animateOut(hosted ? s_hostOverlay : s_panelOverlay, mw, geom, shot, direction);
         }
@@ -913,6 +941,8 @@ void togglePanel(KisMainWindow *mw, QDockWidget *dw)
     }
     setBrushPanelVisible(mw, false);
     Q_FOREACH (QDockWidget *other, mw->dockWidgets()) {
+        // no modo Clássico os painéis moram na janela: só sai o que estava solto sobre a página
+        if (isClassicMode() && other != hostedDock(mw)) continue;
         if (other != dw && panelOpen(mw, other)) {
             closePanel(mw, other, false);
         }

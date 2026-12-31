@@ -442,6 +442,26 @@ private:
 // Aba Comunidade da tela inicial (como os Assets do Clip Studio): destaque,
 // grade de pacotes com prévia, painel de detalhes e instalação no próprio app.
 // ---------------------------------------------------------------------------
+// no máximo duas linhas, com reticências no fim da segunda
+QString twoLines(const QString &text, const QFont &font, int width)
+{
+    QTextLayout layout(text, font);
+    QTextOption wrap;
+    wrap.setWrapMode(QTextOption::WordWrap);
+    layout.setTextOption(wrap);
+    layout.beginLayout();
+    int second = -1;
+    for (int n = 0; n < 2; ++n) {
+        QTextLine line = layout.createLine();
+        if (!line.isValid()) break;
+        line.setLineWidth(width);
+        if (n == 1) second = line.textStart();
+    }
+    layout.endLayout();
+    if (second < 0) return text;
+    return text.left(second) + QFontMetrics(font).elidedText(text.mid(second), Qt::ElideRight, width);
+}
+
 QWidget *buildCommunityPage(KisMainWindow *mw, QWidget *parent)
 {
     QWidget *page = new QWidget(parent);
@@ -451,31 +471,31 @@ QWidget *buildCommunityPage(KisMainWindow *mw, QWidget *parent)
         "QWidget#nanquimCommunityPage { background: #24231f; }"
         "QWidget#nqComHost { background: transparent; }"
         "QScrollArea#nqComScroll { background: transparent; border: none; }"
-        "QFrame#nqComCard { background: #2e2d29; border: 1px solid #4a4842; border-radius: 16px; }"
-        "QFrame#nqComFeatured { background: #2a2925; border: 1px solid #3a3934; border-radius: 22px; }"
+        "QFrame#nqComCard { background: #2e2d29; border: 1px solid #4a4842; border-radius: 14px; }"
+        "QFrame#nqComFeatured { background: #2a2925; border: 1px solid #3a3934; border-radius: 14px; }"
         "QFrame#nqComPanel { background: #2a2925; border-left: 1px solid #4a4842; }"
-        "QLabel#nqComKicker { color: #6fbfad; font-size: 12px; font-weight: 800; letter-spacing: 2px; background: transparent; }"
-        "QLabel#nqComTitle { color: #eeeae0; font-size: 15px; font-weight: 800; background: transparent; }"
-        "QLabel#nqComBig { color: #eeeae0; font-size: 24px; font-weight: 800; background: transparent; }"
+        "QLabel#nqComKicker { color: #6fbfad; font-size: 12px; font-weight: 700; background: transparent; }"
+        "QLabel#nqComTitle { color: #eeeae0; font-size: 14px; font-weight: 700; background: transparent; }"
+        "QLabel#nqComBig { color: #eeeae0; font-size: 24px; font-weight: 700; background: transparent; }"
         "QLabel#nqComMeta { color: #a8a398; font-size: 12px; background: transparent; }"
         "QLabel#nqComDesc { color: #cfcabf; font-size: 14px; background: transparent; }"
-        "QLabel#nqComStatus { color: #a8a398; font-size: 13px; background: transparent; }"
-        "QLabel#nqComBadge { background: rgba(29, 28, 25, 215); color: #eeeae0; border-radius: 8px;"
+        "QLabel#nqComStatus { color: #a8a398; font-size: 12px; background: transparent; }"
+        "QLabel#nqComBadge { background: rgba(29, 28, 25, 215); color: #eeeae0; border-radius: 6px;"
         "  padding: 2px 8px; font-size: 12px; font-weight: 700; }"
-        "QLabel#nqComPreview { background: #3a3934; border-radius: 12px; }"
-        "QLabel#nqComEmpty { color: #a8a398; font-size: 14px; border: 2px dashed #4a4842; border-radius: 16px; background: transparent; }"
-        "QPushButton#nqComInstall { min-height: 44px; border-radius: 11px; border: none; background: #2f7568;"
-        "  color: #ffffff; font-size: 14px; font-weight: 800; padding: 0 18px; }"
-        "QPushButton#nqComInstall:pressed { background: #276459; }"
+        "QLabel#nqComPreview { background: #3a3934; border-radius: 10px; }"
+        "QLabel#nqComEmpty { color: #a8a398; font-size: 14px; border: 2px dashed #4a4842; border-radius: 14px; background: transparent; }"
+        "QPushButton#nqComInstall { min-height: 44px; border-radius: 10px; border: none; background: #2f7568;"
+        "  color: #ffffff; font-size: 14px; font-weight: 700; padding: 0 18px; }"
+        "QPushButton#nqComInstall:pressed { background: #253d37; }"
         "QPushButton#nqComInstall:disabled { background: #253d37; color: #6fbfad; border: 1px solid #3e8e7e; }"
-        "QPushButton#nqComGhost { min-height: 44px; border-radius: 11px; border: 1px solid #4a4842; background: transparent;"
+        "QPushButton#nqComGhost { min-height: 44px; border-radius: 10px; border: 1px solid #4a4842; background: transparent;"
         "  color: #eeeae0; font-size: 14px; font-weight: 700; padding: 0 18px; }"
         "QPushButton#nqComGhost:pressed { background: #3a3934; }"
         "QPushButton#nqComOpen { border: none; background: transparent; padding: 0; text-align: left; }"
         "QPushButton#nqComScrim { border: none; background: rgba(12, 12, 10, 160); }"
         "QCheckBox#nqComOnly { color: #cfcabf; font-size: 14px; font-weight: 700; spacing: 10px; background: transparent; }"
-        "QCheckBox#nqComOnly::indicator { width: 22px; height: 22px; border-radius: 7px; border: 1px solid #6b675d; background: #2e2d29; }"
-        "QCheckBox#nqComOnly::indicator:checked { background: #2f7568; border-color: #6fbfad; }")));
+        "QCheckBox#nqComOnly::indicator { width: 22px; height: 22px; border-radius: 6px; border: 1px solid #6b675d; background: #2e2d29; }"
+        "QCheckBox#nqComOnly::indicator:checked { background: #2f7568; border-color: #6fbfad; image: nq-visto; }")));
 
     QVBoxLayout *pl = new QVBoxLayout(page);
     pl->setContentsMargins(32, 14, 26, 0);
@@ -528,6 +548,7 @@ QWidget *buildCommunityPage(KisMainWindow *mw, QWidget *parent)
     scroll->setFrameShape(QFrame::NoFrame);
     scroll->setWidgetResizable(true);
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOn); // a barra entra na conta da largura dos cartões
     scroll->viewport()->setAutoFillBackground(false);
     scroll->setProperty("nanquimSmooth", true);
     tuneSmoothScroller(KisKineticScroller::createPreconfiguredScroller(scroll));
@@ -547,6 +568,7 @@ QWidget *buildCommunityPage(KisMainWindow *mw, QWidget *parent)
         QHash<QString, QImage> previews;
         QSet<QString> pending;
         int cols = 0;
+        int avail = 0;
     };
     auto st = std::make_shared<ComState>();
     Q_FOREACH (const QString &id, KSharedConfig::openConfig()->group("Nanquim").readEntry("installedCatalogIds", QStringList())) {
@@ -701,7 +723,7 @@ QWidget *buildCommunityPage(KisMainWindow *mw, QWidget *parent)
         v->setContentsMargins(24, 20, 24, 24);
         v->setSpacing(14);
         QHBoxLayout *top = new QHBoxLayout();
-        top->addWidget(label(it.category.toUpper(), "nqComKicker", panel, false));
+        top->addWidget(label(it.category, "nqComKicker", panel, false));
         top->addStretch(1);
         QPushButton *close = new QPushButton(QStringLiteral("×"), panel);
         close->setObjectName(QStringLiteral("nqComGhost"));
@@ -737,7 +759,7 @@ QWidget *buildCommunityPage(KisMainWindow *mw, QWidget *parent)
         slide->setDuration(NanquimTheme::Ui::MotionMedium);
         slide->setStartValue(QPoint(page->width(), 0));
         slide->setEndValue(QPoint(page->width() - pw, 0));
-        slide->setEasingCurve(QEasingCurve::OutCubic);
+        slide->setEasingCurve(uiEaseOut());
         slide->start(QAbstractAnimation::DeleteWhenStopped);
     };
 
@@ -786,7 +808,7 @@ QWidget *buildCommunityPage(KisMainWindow *mw, QWidget *parent)
             fl->addWidget(makePreview(f, feat, QSize(380, 214)), 0, Qt::AlignTop);
             QVBoxLayout *fr = new QVBoxLayout();
             fr->setSpacing(8);
-            fr->addWidget(label(i18n("DESTAQUE · O MAIS CURTIDO"), "nqComKicker", f, false));
+            fr->addWidget(label(i18n("O mais curtido"), "nqComKicker", f, false));
             fr->addWidget(label(feat.name, "nqComBig", f, true));
             fr->addWidget(label(metaOf(feat), "nqComMeta", f, true));
             if (!feat.description.isEmpty()) fr->addWidget(label(feat.description, "nqComDesc", f, true));
@@ -822,6 +844,7 @@ QWidget *buildCommunityPage(KisMainWindow *mw, QWidget *parent)
         const int gap = 16;
         const int cols = qBound(2, (avail + gap) / (260 + gap), 5);
         st->cols = cols;
+        st->avail = avail;
         const int cardW = (avail - gap * (cols - 1)) / cols;
         QGridLayout *grid = new QGridLayout();
         grid->setHorizontalSpacing(gap);
@@ -854,7 +877,10 @@ QWidget *buildCommunityPage(KisMainWindow *mw, QWidget *parent)
             tb->setContentsMargins(6, 2, 6, 0);
             tb->setSpacing(4);
             QLabel *title = label(it.name, "nqComTitle", openBtn, true);
-            title->setMaximumHeight(44);
+            title->ensurePolished();
+            title->setText(twoLines(it.name, title->font(), cardW - 32));
+            title->setFixedHeight(QFontMetrics(title->font()).lineSpacing() * 2 + 2);
+            title->setAlignment(Qt::AlignLeft | Qt::AlignTop);
             tb->addWidget(title);
             tb->addWidget(label(metaOf(it), "nqComMeta", openBtn, false));
             ob->addLayout(tb);
@@ -876,8 +902,7 @@ QWidget *buildCommunityPage(KisMainWindow *mw, QWidget *parent)
     // a grade refaz as colunas quando a largura muda (girar o tablet, abrir a tela)
     new NanquimResizeWatcher(scroll->viewport(), [=]() {
         const int avail = qMax(320, scroll->viewport()->width() - 6);
-        const int cols = qBound(2, (avail + 16) / (260 + 16), 5);
-        if (cols != st->cols) (*rebuild)();
+        if (avail != st->avail) (*rebuild)();
         if (QWidget *ov = page->findChild<QWidget*>(QStringLiteral("nqComOverlay"))) ov->deleteLater();
     });
 
@@ -962,8 +987,8 @@ void showCommunityCatalogSheet(KisMainWindow *mw)
     onlyDirectCheck->setFocusPolicy(Qt::NoFocus);
     onlyDirectCheck->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral(
         "QCheckBox { color: #cfcabf; font-size: 12px; font-weight: 600; spacing: 8px; background: transparent; }"
-        "QCheckBox::indicator { width: 22px; height: 22px; border-radius: 7px; border: 1px solid #6b675d; background: #2e2d29; }"
-        "QCheckBox::indicator:checked { background: #2f7568; border-color: #6fbfad; }")));
+        "QCheckBox::indicator { width: 22px; height: 22px; border-radius: 6px; border: 1px solid #6b675d; background: #2e2d29; }"
+        "QCheckBox::indicator:checked { background: #2f7568; border-color: #6fbfad; image: nq-visto; }")));
     filterRow->addWidget(onlyDirectCheck);
     root->addLayout(filterRow);
 
@@ -1247,7 +1272,7 @@ void showCommunityCatalogSheet(KisMainWindow *mw)
                 doneBadge->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
                 doneBadge->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral(
                     "background: #253d37; color: #6fbfad; border: 1px solid #3e8e7e;"
-                    " border-radius: 8px; padding: 2px 8px; font-size: 11px; font-weight: 700;")));
+                    " border-radius: 6px; padding: 2px 8px; font-size: 11px; font-weight: 700;")));
                 head->addWidget(doneBadge, 0, Qt::AlignTop);
             }
 
@@ -1255,7 +1280,7 @@ void showCommunityCatalogSheet(KisMainWindow *mw)
             fmtBadge->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
             fmtBadge->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral(
                 "background: #3a3934; color: #cfcabf; border: 1px solid #524f48;"
-                " border-radius: 8px; padding: 2px 8px; font-size: 11px; font-weight: 600;")));
+                " border-radius: 6px; padding: 2px 8px; font-size: 11px; font-weight: 600;")));
             head->addWidget(fmtBadge, 0, Qt::AlignTop);
             cl->addLayout(head);
 

@@ -257,7 +257,7 @@ void showFocusBarEditorSheet(KisMainWindow *mw)
 
             QPushButton *up = nqButton(QStringLiteral("↑"), row);
             up->setFixedSize(38, 36);
-            up->setStyleSheet(QStringLiteral("padding: 0; font-size: 15px;"));
+            up->setStyleSheet(QStringLiteral("padding: 0; font-size: 16px;"));
             up->setEnabled(i > 0);
             QObject::connect(up, &QPushButton::clicked, row, [currentIds, i, applyAndRefresh]() {
                 if (i > 0 && i < currentIds->size()) {
@@ -268,7 +268,7 @@ void showFocusBarEditorSheet(KisMainWindow *mw)
 
             QPushButton *dn = nqButton(QStringLiteral("↓"), row);
             dn->setFixedSize(38, 36);
-            dn->setStyleSheet(QStringLiteral("padding: 0; font-size: 15px;"));
+            dn->setStyleSheet(QStringLiteral("padding: 0; font-size: 16px;"));
             dn->setEnabled(i + 1 < currentIds->size());
             QObject::connect(dn, &QPushButton::clicked, row, [currentIds, i, applyAndRefresh]() {
                 if (i >= 0 && i + 1 < currentIds->size()) {

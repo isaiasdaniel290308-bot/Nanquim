@@ -1,4 +1,4 @@
-From ebaafc9d21b03db246ca77c3c6a5b7a51337dcfe Mon Sep 17 00:00:00 2001
+From 2c7320b8bcb81728e1a2709764d2ffb08002196d Mon Sep 17 00:00:00 2001
 From: Nanquim <nanquim@local>
 Date: Fri, 27 Nov 2026 22:17:32 +0000
 Subject: [PATCH] Nanquim: ganchos da interface de tablet, tema, fontes e
@@ -11,14 +11,14 @@ Conecta NanquimTabletUi, NanquimSutImport, fontes Satoshi/Montserrat, tema escur
  libs/ui/CMakeLists.txt                       |   4 +
  libs/ui/KisApplication.cpp                   | 120 ++++++++++++++++++-
  libs/ui/KisMainWindow.cpp                    |  46 ++++++-
- libs/ui/KisUiFont.cpp                        |  30 +++++
+ libs/ui/KisUiFont.cpp                        |   5 +
  libs/ui/KisViewManager.cpp                   |  28 +++++
  libs/ui/input/KisPopupWidgetAction.cpp       |   5 +
  libs/widgetutils/KisRecentFilesManager.cpp   |   4 +
  libs/widgetutils/KoFileDialog.cpp            |  22 ++++
  libs/widgetutils/kis_icon_utils.cpp          |  14 +++
- plugins/dockers/layerdocker/NodeDelegate.cpp |  43 +++++++
- 12 files changed, 313 insertions(+), 5 deletions(-)
+ plugins/dockers/layerdocker/NodeDelegate.cpp |  48 ++++++++
+ 12 files changed, 293 insertions(+), 5 deletions(-)
 
 diff --git a/krita/CMakeLists.txt b/krita/CMakeLists.txt
 index e47ec92751..07fa8404d5 100644
@@ -400,43 +400,25 @@ index 60ad820e36..cfbcdf2947 100644
  
  void KisMainWindow::adjustLayoutForWelcomePage()
 diff --git a/libs/ui/KisUiFont.cpp b/libs/ui/KisUiFont.cpp
-index b866d9dd94..67ceaee488 100644
+index b866d9dd94..0279d48efa 100644
 --- a/libs/ui/KisUiFont.cpp
 +++ b/libs/ui/KisUiFont.cpp
-@@ -85,6 +85,36 @@ QFont normalFont()
+@@ -13,6 +13,7 @@
+ #include "KisUiFont.h"
+ 
+ #include <kis_config.h>
++#include "NanquimTheme.h"
+ 
+ #include <boost/optional.hpp>
+ 
+@@ -85,6 +86,10 @@ QFont normalFont()
          font = *userFont;
      } else {
          font = systemDefaultUiFont();
-+#ifdef Q_OS_ANDROID
-+        // Nanquim: fonte da interface embutida no APK. O CI baixa a Satoshi
-+        // (Fontshare, ITF Free Font License) para ui-*.otf; se não conseguir,
-+        // copia a Montserrat (SIL OFL) para os mesmos nomes. O nome da família
-+        // vem do próprio arquivo, então serve qualquer uma das duas.
-+        static bool s_registered = false;
-+        static QString s_family;
-+        if (!s_registered) {
-+            s_registered = true;
-+            for (const char *w : {"regular", "medium", "bold"}) {
-+                const int id = QFontDatabase::addApplicationFont(
-+                            QStringLiteral(":/splash/fonts/ui-%1.otf").arg(QLatin1String(w)));
-+                if (id >= 0 && s_family.isEmpty()) {
-+                    const QStringList families = QFontDatabase::applicationFontFamilies(id);
-+                    if (!families.isEmpty()) {
-+                        s_family = families.first();
-+                    }
-+                }
-+            }
-+            // a Montserrat continua no pacote (balões de texto usam por nome)
-+            for (const char *w : {"Regular", "Medium", "SemiBold", "Bold"}) {
-+                QFontDatabase::addApplicationFont(QStringLiteral(":/splash/fonts/Montserrat-%1.ttf")
-+                                                  .arg(QLatin1String(w)));
-+            }
-+            if (s_family.isEmpty()) {
-+                s_family = QStringLiteral("Montserrat");
-+            }
-+        }
-+        font.setFamily(s_family);
-+#endif
++        // Nanquim: a letra escolhida em Personalizar (a Atkinson, que vem no pacote, se ninguém
++        // escolheu). Sem isto, no PC as barras e os painéis ficavam na letra do sistema.
++        NanquimTheme::registerBundledFonts();
++        font.setFamily(NanquimTheme::uiFontFamily());
      }
  #ifdef Q_OS_WIN
      // XXX: Forces Qt to use full hinting for UI text, otherwise the default
@@ -653,10 +635,10 @@ index 7ec6cc47a0..7ae39ca992 100644
      const char * const prefix = useDarkIcons() ? "dark_" : "light_";
  
 diff --git a/plugins/dockers/layerdocker/NodeDelegate.cpp b/plugins/dockers/layerdocker/NodeDelegate.cpp
-index 99b0251943..e801b4fd2c 100644
+index 99b0251943..524ad5290c 100644
 --- a/plugins/dockers/layerdocker/NodeDelegate.cpp
 +++ b/plugins/dockers/layerdocker/NodeDelegate.cpp
-@@ -37,6 +37,36 @@
+@@ -37,6 +37,41 @@
  typedef KisBaseNode::Property* OptionalProperty;
  
  #include <kis_base_node.h>
@@ -664,10 +646,10 @@ index 99b0251943..e801b4fd2c 100644
 +#include "kis_node_filter_proxy_model.h"
 +
 +namespace {
-+// Nanquim: faixa de cor na ponta de cada camada mostra o tipo dela.
-+// Azul tinta, azul claro vetor e texto, ciano retícula e preenchimento,
-+// âmbar rascunho, cinza grupo (cores de papel fixo do Nanquim).
-+QColor nanquimLayerBand(const QModelIndex &index)
++// Nanquim: faixa na ponta de cada camada mostra o tipo dela. Âmbar é rascunho, cinza é
++// grupo; tinta usa o destaque do tema mais apagado, e vetor, texto, retícula e
++// preenchimento usam o destaque inteiro (Link, posto por NanquimSettings).
++QColor nanquimLayerBand(const QModelIndex &index, const QPalette &pal)
 +{
 +    KisNodeSP node;
 +    if (const KisNodeFilterProxyModel *proxy = qobject_cast<const KisNodeFilterProxyModel*>(index.model())) {
@@ -676,29 +658,34 @@ index 99b0251943..e801b4fd2c 100644
 +        node = model->nodeFromIndex(index);
 +    }
 +    if (!node) return QColor();
++    const QColor strong = pal.color(QPalette::Link);
 +    const QString name = node->name().toLower();
 +    if (name.contains(QStringLiteral("rascunho")) || name.contains(QStringLiteral("sketch"))) {
 +        return QColor(0xe6, 0xb4, 0x5a);
 +    }
 +    if (node->inherits("KisGeneratorLayer") || name.contains(QStringLiteral("retícula"))
 +            || name.contains(QStringLiteral("screentone"))) {
-+        return QColor(0x6f, 0xbf, 0xad);
++        return strong;
 +    }
 +    if (node->inherits("KisGroupLayer")) return QColor(0x7a, 0x76, 0x6d);
-+    if (node->inherits("KisShapeLayer")) return QColor(0x6f, 0xbf, 0xad);
-+    if (node->inherits("KisPaintLayer")) return QColor(0x3e, 0x8e, 0x7e);
++    if (node->inherits("KisShapeLayer")) return strong;
++    if (node->inherits("KisPaintLayer")) {
++        QColor ink = strong;
++        ink.setAlphaF(0.45);
++        return ink;
++    }
 +    return QColor();
 +}
 +}
  
  class NodeDelegate::Private
  {
-@@ -133,6 +163,19 @@ void NodeDelegate::paint(QPainter *p, const QStyleOptionViewItem &o, const QMode
+@@ -133,6 +168,19 @@ void NodeDelegate::paint(QPainter *p, const QStyleOptionViewItem &o, const QMode
          } else {
              p->setFont(option.font);
              drawColorLabel(p, option, index);
 +            {
-+                const QColor band = nanquimLayerBand(index);
++                const QColor band = nanquimLayerBand(index, option.palette);
 +                if (band.isValid()) {
 +                    const int x = option.direction == Qt::RightToLeft ? option.rect.right() - 3 : option.rect.left() + 1;
 +                    const QRectF r(x, option.rect.top() + 4, 3, option.rect.height() - 8);

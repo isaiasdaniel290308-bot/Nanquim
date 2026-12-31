@@ -53,7 +53,7 @@ protected:
         const NanquimTheme::Palette &pal = NanquimTheme::palette();
         g.setPen(Qt::NoPen);
         g.setBrush(pal.bg);
-        g.drawRoundedRect(rect(), 12, 12);
+        g.drawRoundedRect(rect(), 14, 14);
         if (hand >= 0) {
             // a mão por baixo dos pontos: palma e cinco dedos
             const auto at = [this](int finger, int k) { return spot(NanquimModel3d::fingerJoint(hand == 0, finger, k)); };
@@ -136,7 +136,7 @@ void showModel3dStudioSheet(KisMainWindow *mw)
         return;
     }
 
-    QDialog *d = makeSheet(mw, qMin(mw->width() - 28, 1120), qMin(mw->height() - 24, 720));
+    QDialog *d = makeSheet(mw, qMin(mw->width() - 28, 1120), qMin(mw->height() - 24, 720), true);
     QVBoxLayout *root = new QVBoxLayout(d);
     root->setContentsMargins(18, 14, 18, 14);
     root->setSpacing(10);
@@ -170,7 +170,7 @@ void showModel3dStudioSheet(KisMainWindow *mw)
 
     QWidget *modeBar = new QWidget(vpStack);
     modeBar->setObjectName(QStringLiteral("nqModeBar"));
-    modeBar->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral("#nqModeBar { background: rgba(46,45,41,235); border-radius: 22px; }")));
+    modeBar->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral("#nqModeBar { background: rgba(46,45,41,235); border-radius: 22px; }"))); // pílula
     QHBoxLayout *mbl = new QHBoxLayout(modeBar);
     mbl->setContentsMargins(6, 5, 6, 5);
     mbl->setSpacing(6);
@@ -194,7 +194,7 @@ void showModel3dStudioSheet(KisMainWindow *mw)
     QPushButton *undoBtn = nqButton(i18n("Desfazer"), undoBar);
     QPushButton *redoBtn = nqButton(i18n("Refazer"), undoBar);
     for (QPushButton *b : {undoBtn, redoBtn}) {
-        b->setStyleSheet(QStringLiteral("min-height: 40px; min-width: 104px; font-size: 13px;"));
+        b->setStyleSheet(QStringLiteral("min-height: 44px; min-width: 104px; font-size: 14px;"));
         ubl->addWidget(b);
     }
     vpGrid->addWidget(undoBar, 0, 0, Qt::AlignBottom | Qt::AlignRight);
@@ -398,7 +398,7 @@ void showModel3dStudioSheet(KisMainWindow *mw)
         });
 
         QPushButton *openGlbBtn = nqButton(i18n("Abrir arquivo .glb do aparelho…"), host);
-        openGlbBtn->setStyleSheet(QStringLiteral("min-height: 38px; font-size: 12px;"));
+        openGlbBtn->setStyleSheet(QStringLiteral("min-height: 36px; font-size: 12px;"));
         QObject::connect(openGlbBtn, &QPushButton::clicked, d, [mwGuard, vp, syncRigFn, rebuildMine]() {
             if (!mwGuard) return;
             KoFileDialog dlg(mwGuard, KoFileDialog::OpenFile, QStringLiteral("NanquimModel3dFile"));
@@ -589,7 +589,7 @@ void showModel3dStudioSheet(KisMainWindow *mw)
         QPushButton *jZero = nqButton(i18n("Zerar articulação"), jointBox);
         QPushButton *jCopy = nqButton(i18n("Copiar p/ outro lado"), jointBox);
         for (QPushButton *b : {jZero, jCopy}) {
-            b->setStyleSheet(QStringLiteral("min-height: 38px; font-size: 12px;"));
+            b->setStyleSheet(QStringLiteral("min-height: 36px; font-size: 12px;"));
             jActs->addWidget(b, 1);
         }
         jl->addLayout(jActs);
@@ -745,7 +745,7 @@ void showModel3dStudioSheet(KisMainWindow *mw)
         QPushButton *delMode = nqButton(i18n("Apagar…"), poseTabWidget);
         delMode->setCheckable(true);
         delMode->setProperty("class", QStringLiteral("nqChip"));
-        delMode->setStyleSheet(QStringLiteral("padding: 0 10px; min-height: 30px; font-size: 11px;"));
+        delMode->setStyleSheet(QStringLiteral("padding: 0 10px; min-height: 36px; font-size: 12px;"));
         myFoot->addWidget(delMode);
         l->addLayout(myFoot);
 
@@ -779,7 +779,7 @@ void showModel3dStudioSheet(KisMainWindow *mw)
                 tb->setFixedSize(104, 140);
                 tb->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral(
                                                  "QToolButton { background: #24231f; border: 1px solid #4a4842; border-radius: 10px;"
-                                                 " color: #d8d3c8; font-size: 11px; padding: 4px; }"
+                                                 " color: #cfcabf; font-size: 11px; padding: 4px; }"
                                                  "QToolButton:pressed { background: #2f4a43; }")));
                 QObject::connect(tb, &QToolButton::clicked, savedHost, [vp, jsonPath, png, name, delMode, mwGuard, rebuildSaved, syncHandUiFn]() {
                     if (delMode->isChecked()) {
@@ -851,7 +851,7 @@ void showModel3dStudioSheet(KisMainWindow *mw)
         const char *poseNames[6] = {"Neutro", "Em pé", "Corrida", "Soco (escorço)", "Luta", "Sentado"};
         for (int i = 0; i < 6; ++i) {
             QPushButton *pb = nqButton(i18n(poseNames[i]), poseTabWidget);
-            pb->setStyleSheet(QStringLiteral("padding: 0 8px; min-height: 38px; font-size: 12px;"));
+            pb->setStyleSheet(QStringLiteral("padding: 0 8px; min-height: 36px; font-size: 12px;"));
             QObject::connect(pb, &QPushButton::clicked, d, [vp, i, syncHandUiFn, syncLensFn]() {
                 vp->pushUndo();
                 const NanquimModel3d::PoseParams body = vp->pose;
@@ -903,7 +903,7 @@ void showModel3dStudioSheet(KisMainWindow *mw)
         handHdr->addWidget(nqLabel(i18n("Controle das mãos"), "nqItem", poseTabWidget));
         handHdr->addStretch(1);
         QPushButton *copyHandBtn = nqButton(i18n("Copiar p/ outra mão"), poseTabWidget);
-        copyHandBtn->setStyleSheet(QStringLiteral("padding: 0 8px; min-height: 30px; font-size: 11px;"));
+        copyHandBtn->setStyleSheet(QStringLiteral("padding: 0 8px; min-height: 36px; font-size: 12px;"));
         handHdr->addWidget(copyHandBtn);
         l->addLayout(handHdr);
 
@@ -1233,7 +1233,7 @@ void showModel3dStudioSheet(KisMainWindow *mw)
             grid->setSpacing(6);
             for (int i = 0; i < names.size(); ++i) {
                 QPushButton *b = nqButton(names[i], host);
-                b->setStyleSheet(QStringLiteral("padding: 0 8px; min-height: 38px; font-size: 12px;"));
+                b->setStyleSheet(QStringLiteral("padding: 0 8px; min-height: 36px; font-size: 12px;"));
                 QObject::connect(b, &QPushButton::clicked, d, [go, i, syncLensFn]() { go(i); (*syncLensFn)(); });
                 grid->addWidget(b, i / 2, i % 2);
                 made << b;

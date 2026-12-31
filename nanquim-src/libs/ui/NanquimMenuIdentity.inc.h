@@ -106,7 +106,7 @@ const char *CLASSIC_DOCK_STYLE =
     "QDockWidget { color: #cfcabf; font-size: 12px; }"
     "QDockWidget > QWidget { background: #34332e; }"
     "KoDockWidgetTitleBar { background: #34332e; border-top: 1px solid #4a4842; min-height: 26px; }"
-    "KoDockWidgetTitleBar QLabel { color: #cfcabf; font-weight: 600; font-size: 13px; padding-left: 4px; }"
+    "KoDockWidgetTitleBar QLabel { color: #cfcabf; font-weight: 600; font-size: 12px; padding-left: 4px; }"
     "QMenu { background: #2e2d29; border: 1px solid #4a4842; color: #eeeae0; padding: 4px; }"
     "QMenu::item { padding: 6px 18px; border-radius: 6px; }"
     "QMenu::item:selected { background: #2a3d38; }"
@@ -115,7 +115,8 @@ const char *CLASSIC_DOCK_STYLE =
     "QAbstractItemView::item { padding: 4px 6px; border-radius: 6px; color: #eeeae0; }"
     "QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox { background: #2e2d29; border: 1px solid #524f48;"
     "  border-radius: 6px; color: #eeeae0; padding: 3px 8px; min-height: 22px; }"
-    "QComboBox::drop-down { border: none; width: 18px; }"
+    "QComboBox::drop-down { border: none; width: 20px; }"
+    "QComboBox::down-arrow { image: nq-desce; width: 10px; height: 10px; }"
     "QComboBox QAbstractItemView { background: #2e2d29; border: 1px solid #4a4842; color: #eeeae0; }"
     "QPushButton, QToolButton { background: #34332e; border: 1px solid #524f48; border-radius: 6px;"
     "  color: #eeeae0; padding: 3px 8px; min-height: 22px; }"
@@ -132,16 +133,11 @@ const char *CLASSIC_DOCK_STYLE =
     "QCheckBox::indicator:checked { background: #2f7568; border-color: #6fbfad; image: nq-visto; }"
     "QRadioButton::indicator { width: 18px; height: 18px; border-radius: 9px; border: 1.5px solid #7a766d; background: #2e2d29; }"
     "QRadioButton::indicator:checked { background: #2f7568; border-color: #6fbfad; image: nq-ponto; }"
-    "QGroupBox { border: 1px solid #4a4842; border-radius: 8px; margin-top: 18px; padding: 8px 6px 6px; }"
+    "QGroupBox { border: 1px solid #4a4842; border-radius: 10px; margin-top: 18px; padding: 8px 6px 6px; }"
     "QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 4px; color: #a8a398; }"
     "QSlider::groove:horizontal { height: 4px; border-radius: 2px; background: #4a4842; }"
     "QSlider::sub-page:horizontal { height: 4px; border-radius: 2px; background: #6fbfad; }"
-    "QSlider::handle:horizontal { background: #f4f1e8; width: 18px; height: 18px; margin: -7px 0; border-radius: 9px; }"
-    "QScrollBar:vertical { background: transparent; width: 8px; margin: 2px; }"
-    "QScrollBar::handle:vertical { background: #7a766d; border-radius: 3px; min-height: 30px; }"
-    "QScrollBar:horizontal { background: transparent; height: 8px; margin: 2px; }"
-    "QScrollBar::handle:horizontal { background: #7a766d; border-radius: 3px; min-width: 30px; }"
-    "QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::sub-page { background: none; border: none; width: 0; height: 0; }";
+    "QSlider::handle:horizontal { background: #eeeae0; width: 18px; height: 18px; margin: -7px 0; border-radius: 9px; }";
 
 void styleClassicDocks(KisMainWindow *mw, bool force = false)
 {
@@ -283,7 +279,7 @@ void arrangeClassic(KisMainWindow *mw)
 // Folha de estilo comum às janelas do Nanquim: fundo #2e2d29, títulos de seção
 // em maiúsculas espaçadas, botão principal com o degradê da gota, chips em pílula.
 const char *SHEET_STYLE =
-    "QDialog#nanquimSheet { background: " NQ_RELEVO3_BG "; border: 1px solid " NQ_RELEVO3_BORDA "; border-radius: 16px; }"
+    "QDialog#nanquimSheet { background: " NQ_RELEVO3_BG "; border: 1px solid " NQ_RELEVO3_BORDA "; border-radius: 14px; }"
     "QDialog#nanquimSheet QLabel { color: #eeeae0; background: transparent; }"
     "QLabel#nqSection { color: #a8a398; font-size: 14px; font-weight: 600; }"
     "QLabel#nqTitle { font-size: 24px; font-weight: 700; }"
@@ -299,12 +295,12 @@ const char *SHEET_STYLE =
     "QPushButton#nqPrimary { border: none; color: #ffffff; font-weight: 700;"
     "  background: #2f7568; }"
     "QPushButton#nqGhost { border: none; background: transparent; }"
-    "QPushButton#nqDanger { border: none; background: transparent; color: #ff8585; }"
+    "QPushButton#nqDanger { border: none; background: transparent; color: #ff6b8b; }"
     "QPushButton#nqClose { border: none; background: transparent; min-width: 44px; max-width: 44px; padding: 0; font-size: 20px; }"
-    "QPushButton.nqChip { min-height: 34px; padding: 0 14px; border-radius: 17px; font-size: 13px; }"
+    "QPushButton.nqChip { min-height: 34px; padding: 0 13px; border-radius: 17px; font-size: 14px; }"
     "QPushButton.nqChip:checked { border: none; color: #ffffff;"
     "  background: #2f7568; }"
-    "QPushButton.nqCard { min-height: 64px; border-radius: 12px; padding: 8px; }"
+    "QPushButton.nqCard { min-height: 64px; border-radius: 14px; padding: 8px; }"
     "QPushButton.nqCard[nqTall=\"true\"] { min-height: 110px; }"
     "QPushButton.nqCard:checked { background: #2a3d38; border: 2px solid #3e8e7e; }"
     "QPushButton.nqSwatch { min-height: 44px; max-height: 44px; min-width: 44px; max-width: 44px; padding: 0; border-radius: 10px; }"
@@ -313,7 +309,8 @@ const char *SHEET_STYLE =
     "  border: 1px solid #7a766d; background: #2e2d29; color: #eeeae0; font-size: 14px; }"
     "QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus, QPlainTextEdit:focus { border: 2px solid #3e8e7e; }"
     "QPlainTextEdit { padding: 8px 10px; }"
-    "QComboBox::drop-down { border: none; width: 22px; }"
+    "QComboBox::drop-down { border: none; width: 28px; }"
+    "QComboBox::down-arrow { image: nq-desce; width: 12px; height: 12px; }"
     "QComboBox QAbstractItemView { background: #2e2d29; color: #eeeae0; border: 1px solid #4a4842; selection-background-color: #2a3d38; }"
     "QCheckBox { color: #eeeae0; font-size: 14px; spacing: 12px; min-height: 36px; }"
     "QCheckBox::indicator { width: 22px; height: 22px; border-radius: 6px; border: 2px solid #7a766d; background: #2e2d29; }"
@@ -322,17 +319,39 @@ const char *SHEET_STYLE =
     "QSlider { min-height: 40px; }"
     "QSlider::groove:horizontal { height: 6px; border-radius: 3px; background: #4a4842; }"
     "QSlider::sub-page:horizontal { height: 6px; border-radius: 3px; background: #6fbfad; }"
-    "QSlider::handle:horizontal { width: 24px; height: 24px; margin: -9px 0; border-radius: 12px; background: #f4f1e8; border: 2px solid #2f7568; }"
+    "QSlider::handle:horizontal { width: 24px; height: 24px; margin: -9px 0; border-radius: 12px; background: #eeeae0; border: 2px solid #2f7568; }"
     "QScrollArea, QScrollArea > QWidget > QWidget { background: transparent; border: none; }"
     "QFrame#nqPanel { background: #2e2d29; border: 1px solid #4a4842; border-radius: 14px; }"
-    "QFrame#nqDivider { background: #4a4842; max-height: 1px; min-height: 1px; border: none; }"
-    // rolagem fina, igual à dos painéis (a regra não pega se citar o QScrollArea)
-    "QDialog#nanquimSheet QScrollBar:vertical { background: transparent; width: 14px; margin: 2px 0 2px 8px; }"
-    "QDialog#nanquimSheet QScrollBar::handle:vertical { background: #5a574f; border-radius: 3px; min-height: 30px; }"
-    "QDialog#nanquimSheet QScrollBar::add-line, QDialog#nanquimSheet QScrollBar::sub-line,"
-    "QDialog#nanquimSheet QScrollBar::add-page, QDialog#nanquimSheet QScrollBar::sub-page { background: none; border: none; width: 0; height: 0; }";
+    "QFrame#nqDivider { background: #4a4842; max-height: 1px; min-height: 1px; border: none; }";
 
-QDialog *makeSheet(KisMainWindow *mw, int width, int height = 0)
+// Janela com visor 3D: o OpenGL não combina com fundo transparente, então o canto é recortado
+class SheetCornerCutter : public QObject
+{
+public:
+    explicit SheetCornerCutter(QDialog *d) : QObject(d) { d->installEventFilter(this); }
+protected:
+    bool eventFilter(QObject *o, QEvent *e) override
+    {
+        if (e->type() == QEvent::Resize || e->type() == QEvent::Show) {
+            QWidget *w = static_cast<QWidget*>(o);
+            QPainterPath shape;
+            shape.addRoundedRect(QRectF(w->rect()), NanquimTheme::Ui::RadiusCard, NanquimTheme::Ui::RadiusCard);
+            w->setMask(QRegion(shape.toFillPolygon().toPolygon()));
+        }
+        return false;
+    }
+};
+
+void cutSheetCorners(QDialog *d)
+{
+#ifdef Q_OS_ANDROID
+    Q_UNUSED(d); // o Android não recorta janela
+#else
+    new SheetCornerCutter(d);
+#endif
+}
+
+QDialog *makeSheet(KisMainWindow *mw, int width, int height = 0, bool viewport3d = false)
 {
     QDialog *d = new QDialog(mw);
     d->setObjectName(QStringLiteral("nanquimSheet"));
@@ -341,6 +360,8 @@ QDialog *makeSheet(KisMainWindow *mw, int width, int height = 0)
     KAcceleratorManager::setNoAccel(d); // sem letra sublinhada nos nomes
 #endif
     d->setWindowFlags(Qt::Dialog | Qt::FramelessWindowHint);
+    if (viewport3d) cutSheetCorners(d);
+    else RoundWindow::on(d);
     d->setStyleSheet(NanquimTheme::recolorStyle(QLatin1String(SHEET_STYLE))
                      + NanquimTheme::panelTextureRule(QStringLiteral("QDialog#nanquimSheet")));
     d->setModal(true);
@@ -424,7 +445,7 @@ bool nqConfirm(KisMainWindow *mw, const QString &section, const QString &title, 
     row->setSpacing(10);
     QPushButton *cancel = nqButton(i18n("Cancelar"), d, "nqGhost");
     QPushButton *ok = nqButton(confirm, d, "nqPrimary");
-    ok->setStyleSheet(QStringLiteral("background: #b4534a; color: #ffffff;"));
+    ok->setStyleSheet(QStringLiteral("background: #a83d57; color: #ffffff;"));
     QObject::connect(cancel, &QPushButton::clicked, d, &QDialog::reject);
     QObject::connect(ok, &QPushButton::clicked, d, &QDialog::accept);
     row->addStretch(1);

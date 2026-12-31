@@ -180,7 +180,7 @@ public:
         const QRectF sample(card.right() - rightPad - plateW, card.center().y() - 22, plateW, 44);
         const qreal textW = qMax<qreal>(60.0, (showSample ? sample.left() : (card.right() - rightPad)) - 8 - textL);
         QFont nameFont = option.font;
-        nameFont.setPixelSize(15);
+        nameFont.setPixelSize(14);
         nameFont.setWeight(QFont::DemiBold);
         QFont subFont = option.font;
         subFont.setPixelSize(12);
@@ -198,7 +198,7 @@ public:
             // o traço sobre um pedaço de papel: desenhado pelo próprio pincel
             g->setPen(Qt::NoPen);
             g->setBrush(QColor(0xf3, 0xee, 0xe3));
-            g->drawRoundedRect(sample, 8, 8);
+            g->drawRoundedRect(sample, 6, 6);
             const QListView *listView = qobject_cast<const QListView*>(parent());
             const QImage real = strokePreview(presetForId(index.data(BrushIdRole).toInt()), sample.size(),
                                               QColor(0x1b, 0x1a, 0x18), listView ? listView->viewport() : nullptr);
@@ -258,7 +258,7 @@ public:
             QPen dash(NanquimTheme::palette().border3, 1.2, Qt::DashLine);
             g->setPen(dash);
             g->setBrush(Qt::NoBrush);
-            g->drawRoundedRect(tile.adjusted(0.5, 0.5, -0.5, -0.5), 9, 9);
+            g->drawRoundedRect(tile.adjusted(0.5, 0.5, -0.5, -0.5), 10, 10);
             QFont plus = option.font;
             plus.setPixelSize(22);
             g->setFont(plus);
@@ -274,7 +274,7 @@ public:
         const bool current = isCurrentBrush(index);
         g->setPen(QPen(current ? NanquimTheme::palette().accent : NanquimTheme::palette().line, current ? 1.4 : 1.0));
         g->setBrush(current ? NanquimTheme::palette().accentTint : NanquimTheme::palette().elevated);
-        g->drawRoundedRect(tile.adjusted(0.5, 0.5, -0.5, -0.5), 9, 9);
+        g->drawRoundedRect(tile.adjusted(0.5, 0.5, -0.5, -0.5), 10, 10);
         const qreal thumbS = qMin(tile.width() - 14, tile.height() - 30);
         paintBrushThumb(*g, QRectF(tile.center().x() - thumbS / 2, tile.top() + 6, thumbS, thumbS), index);
         QFont f = option.font;
@@ -464,13 +464,13 @@ const QString BRUSH_DOCK_ID = QStringLiteral("NanquimBrushDock");
 QPointer<NanquimOverlay> s_brushOverlay;
 
 const char *BRUSH_PANEL_STYLE =
-    "QFrame#nanquimBrushPanel { background: " NQ_RELEVO3_BG "; border: 1px solid " NQ_RELEVO3_BORDA "; border-radius: 16px; }"
+    "QFrame#nanquimBrushPanel { background: " NQ_RELEVO3_BG "; border: 1px solid " NQ_RELEVO3_BORDA "; border-radius: 14px; }"
     "QLabel#nanquimBrushTitle { color: #eeeae0; font-size: 16px; font-weight: 700; background: transparent; }"
     "QToolButton#nanquimBrushAdd { color: #eeeae0; background: transparent; border: none; border-radius: 10px;"
     "  font-size: 24px; padding: 0px 8px 3px 8px; }"
     "QToolButton#nanquimBrushAdd:pressed { background: #4a4842; }"
     "QPushButton.nanquimChip { color: #eeeae0; background: #34332e; border: 1px solid #4a4842; border-radius: 10px;"
-    "  font-size: 13px; font-weight: 600; padding: 6px 14px; min-height: 18px; }"
+    "  font-size: 14px; font-weight: 600; padding: 6px 14px; min-height: 18px; }"
     "QPushButton.nanquimChip:checked { color: #ffffff; border: none;"
     "  background: #2f7568; }"
     "QPushButton.nanquimTab { background: #34332e; border: 1px solid #4a4842; border-radius: 10px; padding: 0px; }"
@@ -569,9 +569,9 @@ void buildBrushPanel(KisMainWindow *mw)
     QPushButton *clearImported = new QPushButton(i18n("Limpar"), panel);
     clearImported->setFocusPolicy(Qt::NoFocus);
     clearImported->setStyleSheet(QStringLiteral(
-        "QPushButton { color: #e28b82; background: transparent; border: 1px solid #593533; "
+        "QPushButton { color: #ff6b8b; background: transparent; border: 1px solid #4a2933; "
         "border-radius: 10px; font-size: 12px; font-weight: 600; padding: 6px 10px; }"
-        "QPushButton:pressed { background: #593533; color: #ffffff; }"));
+        "QPushButton:pressed { background: #4a2933; color: #ffffff; }"));
     clearImported->hide();
     head->addWidget(title);
     head->addStretch(1);
@@ -626,7 +626,7 @@ void buildBrushPanel(KisMainWindow *mw)
     QLabel *empty = new QLabel(panel);
     empty->setWordWrap(true);
     empty->setAlignment(Qt::AlignCenter);
-    empty->setStyleSheet(QStringLiteral("color: #918c82; font-size: 13px; background: transparent; padding: 24px;"));
+    empty->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral("color: #a8a398; font-size: 14px; background: transparent; padding: 24px;")));
     empty->setText(i18n("Nenhum pincel importado ainda.\nToque em \"Importar pincéis\" para trazer arquivos .kpp, .bundle ou .sut, "
                         "ou em + para guardar o pincel atual."));
     empty->hide();
@@ -1014,14 +1014,12 @@ QDockWidget *buildBrushDock(KisMainWindow *mw)
     body->setObjectName(QStringLiteral("nanquimBrushColumn"));
     // mesmo fundo das outras barras. A rolagem é fina para sobrar largura para o nome do pincel
     body->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral(
-        "QWidget#nanquimBrushColumn { background: #24231f; }"
-        "QScrollBar:vertical { background: transparent; width: 6px; margin: 0; }"
-        "QScrollBar::handle:vertical { background: #5a574f; border-radius: 3px; min-height: 30px; }"
-        "QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::sub-page"
-        " { background: none; border: none; width: 0; height: 0; }")));
+        "QWidget#nanquimBrushColumn { background: #24231f; }")));
     QVBoxLayout *outer = new QVBoxLayout(body);
     outer->setContentsMargins(4, 8, 2, 8);
     QListView *list = makeBrushList(body, true);
+    list->verticalScrollBar()->setStyleSheet(NanquimTheme::scrollBarStyle()
+        + QStringLiteral("QScrollBar:vertical { width: 6px; margin: 0; }"));
     outer->addWidget(list);
     dock->setWidget(body);
     dock->setMinimumWidth(88);

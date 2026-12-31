@@ -48,6 +48,12 @@ void applyNanquimTheme(KisMainWindow *mw)
         winPal.setColor(QPalette::HighlightedText, tp.text);
         mw->setPalette(winPal);
     }
+    if (qApp) {
+        const QString bar = NanquimTheme::scrollBarStyle();
+        Q_FOREACH (QWidget *w, qApp->allWidgets()) {
+            if (w->property("nanquimScrollBar").toBool() && w->styleSheet() != bar) w->setStyleSheet(bar);
+        }
+    }
     NanquimTheme::applyAppFont();
 
     // Barra do topo (preserva safe top inset e alterna Barra fixa / Mesa flutuante)
@@ -172,8 +178,8 @@ void populateCustomizePage(QWidget *pageWidget, QVBoxLayout *pageLayout, QDialog
         }
         if (navGuard) {
             navGuard->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral(
-                "QWidget { background: #2e2d29; border-top-left-radius: 18px; border-bottom-left-radius: 18px; }"
-                "QPushButton { text-align: left; border: none; background: transparent; color: #cfcabf; font-weight: 500; border-radius: 10px; }"
+                "QWidget { background: #2e2d29; border-top-left-radius: 13px; border-bottom-left-radius: 13px; }"
+                "QPushButton { text-align: left; border: none; background: transparent; color: #cfcabf; font-weight: 600; border-radius: 10px; }"
                 "QPushButton:checked { background: #2a3d38; color: #cde9e1; }")));
         }
         for (QPushButton *b : *baseBtns) {
@@ -553,15 +559,15 @@ void showSettingsAt(KisMainWindow *mw, int initialTab)
 {
     QDialog *d = makeSheet(mw, 1000, 660);
     QHBoxLayout *root = new QHBoxLayout(d);
-    root->setContentsMargins(0, 0, 0, 0);
+    root->setContentsMargins(1, 1, 1, 1); // a borda da folha aparece em volta da coluna
     root->setSpacing(0);
 
     QWidget *nav = new QWidget(d);
     nav->setFixedWidth(250);
     nav->setAttribute(Qt::WA_StyledBackground);
     nav->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral(
-        "QWidget { background: #2e2d29; border-top-left-radius: 18px; border-bottom-left-radius: 18px; }"
-        "QPushButton { text-align: left; border: none; background: transparent; color: #cfcabf; font-weight: 500; border-radius: 10px; }"
+        "QWidget { background: #2e2d29; border-top-left-radius: 13px; border-bottom-left-radius: 13px; }"
+        "QPushButton { text-align: left; border: none; background: transparent; color: #cfcabf; font-weight: 600; border-radius: 10px; }"
         "QPushButton:checked { background: #2a3d38; color: #cde9e1; }")));
     QVBoxLayout *nl = new QVBoxLayout(nav);
     nl->setContentsMargins(14, 22, 14, 18);

@@ -6,7 +6,7 @@ Paleta do redesenho (patch 0098): grafite e papel, com verdete como único desta
 
 | Cor | Hex | Constante | Papel |
 |---|---|---|---|
-| Verdete | `#3e8e7e` | `Cor::AZUL` | Ativo, seleção, borda de foco, camada de tinta |
+| Verdete | `#3e8e7e` | `Cor::AZUL` | Ativo, seleção, borda de foco |
 | Verdete escuro | `#2f7568` | | Fundo do botão principal e da ferramenta ativa, sempre com texto branco |
 | Verdete claro | `#6fbfad` | `Cor::CIANO`, `Cor::AZUL_CLARO` | Toque, anel do item ativo, arte-final, texto e ícone ativos, barras de progresso |
 | Coral | `#ff6b8b` | `Cor::CORAL` | Borracha, erro, ação que apaga |
@@ -38,3 +38,7 @@ Superfícies lisas, sem brilho no topo. O que muda entre os níveis é a borda.
 | 3 | Pop-ups e janelas | `#2e2d29` | `#5a574f` |
 
 No código: `NQ_RELEVO2_BG`, `NQ_RELEVO2_BORDA`, `NQ_RELEVO3_BG`, `NQ_RELEVO3_BORDA`.
+
+## Faixa das camadas
+
+A faixa na ponta de cada camada segue o destaque do tema (`QPalette::Link`): inteira em vetor, texto, retícula e preenchimento, mais apagada em tinta. Só rascunho (âmbar) e grupo (cinza) têm cor fixa.

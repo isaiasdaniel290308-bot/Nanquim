@@ -81,7 +81,7 @@ public:
             "QSlider { min-height: 30px; background: transparent; }"
             "QSlider::groove:horizontal { height: 6px; border-radius: 3px; background: #4a4842; }"
             "QSlider::sub-page:horizontal { height: 6px; border-radius: 3px; background: #6fbfad; }"
-            "QSlider::handle:horizontal { width: 20px; height: 20px; margin: -7px 0; border-radius: 10px; background: #f1ede4; }"))
+            "QSlider::handle:horizontal { width: 20px; height: 20px; margin: -7px 0; border-radius: 10px; background: #eeeae0; }"))
             + NanquimTheme::panelTextureRule(me));
     }
 

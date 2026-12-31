@@ -24,7 +24,7 @@ void toggleFilmstripDrawer(KisMainWindow *mw)
             "QFrame#nanquimFilmstripDrawer { background: rgba(46, 45, 41, 0.97);"
             "  border-top: 1px solid #5a574f; border-left: 1px solid #3d3c37;"
             "  border-right: 1px solid #3d3c37; border-bottom: 1px solid #292824;"
-            "  border-radius: 16px; }"
+            "  border-radius: 14px; }"
             "QPushButton.nanquimStripPage { background: #34332e; border: 1px solid #4a4842;"
             "  border-radius: 10px; color: #eeeae0; font-size: 11px; font-weight: 600; padding: 6px 10px; }"
             "QPushButton.nanquimStripPage:checked { background: #2a3d38;"
@@ -145,7 +145,7 @@ void toggleFilmstripDrawer(KisMainWindow *mw)
             } else if (st == 2) {
                 btn->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral(
                     "QPushButton { background: #34332e; border: 1px solid rgba(94,201,140,0.45); border-radius: 10px;"
-                    " color: #b8f2d0; font-size: 11px; font-weight: 600; padding: 6px 10px; }")));
+                    " color: #5ec98c; font-size: 11px; font-weight: 600; padding: 6px 10px; }")));
             } else if (st == 1) {
                 btn->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral(
                     "QPushButton { background: #34332e; border: 1px solid rgba(111,191,173,0.42); border-radius: 10px;"

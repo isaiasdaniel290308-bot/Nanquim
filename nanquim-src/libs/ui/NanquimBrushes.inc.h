@@ -689,7 +689,7 @@ void paintBrushThumb(QPainter &g, const QRectF &r, const QModelIndex &index)
     g.setRenderHint(QPainter::Antialiasing);
     g.setRenderHint(QPainter::SmoothPixmapTransform);
     QPainterPath shape;
-    shape.addRoundedRect(r, 9, 9);
+    shape.addRoundedRect(r, 10, 10);
     g.setClipPath(shape);
     g.fillPath(shape, QColor(0xce, 0xce, 0xce));   // o cinza dos ícones do Krita
     const QImage img = brushThumb(presetForId(index.data(BrushIdRole).toInt()));

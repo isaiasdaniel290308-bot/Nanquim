@@ -90,6 +90,12 @@ public:
     {
         return QRect(cell.left() + 8, cell.top() + 8, cell.width() - 16, cell.height() - 16 - TEXT_H);
     }
+    // onde a página aparece no cartão
+    static QRect paperRect(const QRect &cell, const QIcon &icon)
+    {
+        const QPixmap pm = trimmedThumb(icon);
+        return fitPage(pm.isNull() ? QSize() : pm.size(), tileRect(cell).adjusted(12, 12, -12, -14), true);
+    }
     QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &) const override
     {
         const QListView *v = qobject_cast<const QListView*>(option.widget);
@@ -107,8 +113,9 @@ public:
         g->setPen(picked ? QPen(NanquimTheme::palette().accentLight, 2) : cont ? QPen(C_ACCENT, 2) : QPen(NanquimTheme::palette().line, 1));
         g->setBrush(picked ? NanquimTheme::palette().accentTint : NanquimTheme::palette().surface);
         g->drawRoundedRect(card, 14, 14);
-        const QRect paperArea = tile.adjusted(12, 12, -12, -8);
-        g->drawPixmap(paperArea.topLeft(), cachedPaper(index.data(Qt::DecorationRole).value<QIcon>(), paperArea.size(), 4));
+        const QIcon icon = index.data(Qt::DecorationRole).value<QIcon>();
+        const QRect paper = paperRect(option.rect, icon);
+        g->drawPixmap(paper.topLeft() - QPoint(4, 0), cachedPaper(icon, paper.size() + QSize(8, 6), 4));
 
         const QVariant stage = index.data(ROLE_STAGE);
         qreal pillY = tile.top() + 10;
@@ -136,7 +143,7 @@ public:
         QString name = index.data(Qt::DisplayRole).toString();
         if (name.endsWith(QLatin1String(".kra"), Qt::CaseInsensitive)) name.chop(4);
         QFont f = option.font;
-        f.setPixelSize(15);
+        f.setPixelSize(14);
         f.setWeight(QFont::DemiBold);
         g->setFont(f);
         g->setPen(C_TEXT);
@@ -145,7 +152,7 @@ public:
         const QString sub = recentSubtitle(index.data(Qt::ToolTipRole).toString());
         if (!sub.isEmpty()) {
             QFont sf = option.font;
-            sf.setPixelSize(13);
+            sf.setPixelSize(12);
             g->setFont(sf);
             g->setPen(NanquimTheme::palette().textMuted);
             const QRect subRect(nameRect.left(), nameRect.bottom() + 1, nameRect.width(), 18);
@@ -215,13 +222,13 @@ public:
             const QRectF pill(paper.left() + 6, paper.top() + 6, QFontMetrics(nf).horizontalAdvance(num) + 14, 22);
             g->setPen(Qt::NoPen);
             g->setBrush(nqAlpha(NanquimTheme::palette().bg, 230));
-            g->drawRoundedRect(pill, 11, 11);
+            g->drawRoundedRect(pill, 11, 11); // pílula
             g->setFont(nf);
             g->setPen(C_TEXT);
             g->drawText(pill, Qt::AlignCenter, num);
         }
         QFont f = option.font;
-        f.setPixelSize(13);
+        f.setPixelSize(12);
         f.setWeight(QFont::DemiBold);
         g->setFont(f);
         g->setPen(NanquimTheme::palette().textMuted);
@@ -315,7 +322,7 @@ void runChapterTransition(QStackedWidget *stack, QWidget *homePage, QWidget *cha
     QVariantAnimation *anim = new QVariantAnimation(overlay);
     nqTrackAnimation(anim, QStringLiteral("Capítulo abrindo/fechando"));
     anim->setDuration(opening ? NanquimTheme::Ui::MotionSlow : NanquimTheme::Ui::MotionMedium);
-    anim->setEasingCurve(opening ? QEasingCurve::OutCubic : QEasingCurve::InOutCubic);
+    anim->setEasingCurve(uiEaseOut());
     anim->setStartValue(opening ? 0.0 : 1.0);
     anim->setEndValue(opening ? 1.0 : 0.0);
     QObject::connect(anim, &QVariantAnimation::valueChanged, overlay, [overlay](const QVariant &v) { overlay->setProgress(v.toReal()); });
@@ -353,7 +360,7 @@ protected:
         const QRectF r = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -24.5);
         g.setPen(QPen(nqAlpha(NanquimTheme::palette().text, 20), 1));
         g.setBrush(isDown() ? NanquimTheme::palette().elevated : NanquimTheme::palette().surface);
-        g.drawRoundedRect(r, 24, 24);
+        g.drawRoundedRect(r, 14, 14);
 
         QFont small = font();
         small.setPixelSize(14);
@@ -463,8 +470,8 @@ private:
         nqTrackAnimation(a, QStringLiteral("Volta para a galeria"));
         a->setStartValue(0.0);
         a->setEndValue(1.0);
-        a->setDuration(fadeOnly ? 180 : 260);
-        a->setEasingCurve(QEasingCurve::OutCubic);
+        a->setDuration(fadeOnly ? NanquimTheme::Ui::MotionFast : NanquimTheme::Ui::MotionMedium);
+        a->setEasingCurve(uiEaseOut());
         QObject::connect(a, &QVariantAnimation::valueChanged, this, [this](const QVariant &v) {
             m_p = v.toReal();
             update();
@@ -506,7 +513,7 @@ void showGalleryAnimated(KisMainWindow *mw)
         if (idx.data(Qt::ToolTipRole).toString() == path) found = idx;
     }
     if (!found.isValid()) return;   // página fora da lista: troca simples, sem animação
-    const QPixmap page = found.data(Qt::DecorationRole).value<QIcon>().pixmap(QSize(420, 600));
+    const QPixmap page = trimmedThumb(found.data(Qt::DecorationRole).value<QIcon>());
     if (page.isNull()) return;
     GalleryReturnFly *fly = new GalleryReturnFly(mw, page, from);
     fly->show();
@@ -521,7 +528,7 @@ void showGalleryAnimated(KisMainWindow *mw)
             flyGuard->fadeOut();
             return;
         }
-        const QRect paper = PageTileDelegate::tileRect(gridGuard->visualRect(target)).adjusted(12, 12, -12, -8);
+        const QRect paper = PageTileDelegate::paperRect(gridGuard->visualRect(target), target.data(Qt::DecorationRole).value<QIcon>());
         if (paper.isEmpty() || !gridGuard->viewport()->rect().intersects(paper)) {
             flyGuard->fadeOut();
             return;
@@ -1141,7 +1148,7 @@ QWidget *buildGallery(KisMainWindow *mw)
             gridStack->setCurrentWidget(emptyPage);
             footer->setVisible(total == 0);
             if (total == 0) {
-                empty->setText(i18n("<b style='color:#eeeae0; font-size:17px'>Nenhuma página ainda</b><br><br>"
+                empty->setText(i18n("<b style='color:#eeeae0; font-size:16px'>Nenhuma página ainda</b><br><br>"
                                     "Toque em <b style='color:#6fbfad'>+ Nova página</b> para escolher o formato, "
                                     "ou em <b style='color:#6fbfad'>Abrir</b> para trazer um arquivo do tablet."));
             } else if (!search->text().isEmpty()) {
@@ -1352,11 +1359,6 @@ QWidget *buildGallery(KisMainWindow *mw)
                              : i18n("%1 páginas saíram da lista; os arquivos continuam no tablet", n));
     });
     QMenu *toChapterMenu = new QMenu(selToChapter);
-    toChapterMenu->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral(
-        "QMenu { background: #2e2d29; border: 1px solid #4a4842; border-radius: 12px; padding: 6px; }"
-        "QMenu::item { color: #eeeae0; padding: 12px 22px; border-radius: 8px; font-size: 14px; }"
-        "QMenu::item:selected { background: #4a4842; }"
-        "QMenu::separator { height: 1px; background: #4a4842; margin: 6px 10px; }")));
     QObject::connect(selToChapter, &QPushButton::clicked, mw, [mw, state, selectMode, selToChapter, toChapterMenu, galleryGuard]() {
         toChapterMenu->clear();
         const QStringList paths = state->selected.values();
@@ -1401,8 +1403,8 @@ QWidget *buildGallery(KisMainWindow *mw)
         }
         s_pendingChapter.clear();
         {
-            const QRect paperArea = PageTileDelegate::tileRect(grid->visualRect(index)).adjusted(12, 12, -12, -8);
             const QIcon deco = index.data(Qt::DecorationRole).value<QIcon>();
+            const QRect paperArea = PageTileDelegate::paperRect(grid->visualRect(index), deco);
             QPixmap shot = trimmedThumb(deco);
             if (shot.isNull()) shot = cachedPaper(deco, paperArea.size(), 4);
             setOpenOrigin(grid->viewport(), paperArea, shot);

@@ -87,18 +87,18 @@ void seedNanquimFavorites(KisMainWindow *mw)
 // Boas-vindas (primeira abertura) e guia rápido
 // ---------------------------------------------------------------------------
 const char *WELCOME_STYLE =
-    "QDialog#nanquimWelcome { background: #2e2d29; border: 1px solid #4a4842; border-radius: 18px; }"
+    "QDialog#nanquimWelcome { background: #2e2d29; border: 1px solid #4a4842; border-radius: 14px; }"
     "QDialog#nanquimWelcome QLabel { color: #eeeae0; background: transparent; }"
     "QLabel#nanquimWelcomeTitle { font-size: 24px; font-weight: 700; }"
-    "QLabel#nanquimWelcomeBody { font-size: 15px; color: #cfcabf; }"
-    "QLabel#nanquimWelcomeSmall { font-size: 12px; color: #918c82; }"
-    "QLabel#nanquimGuideTitle { font-size: 15px; font-weight: 600; }"
-    "QLabel#nanquimGuideText { font-size: 13px; color: #a8a398; }"
-    "QPushButton#nanquimPrimary { min-height: 46px; padding: 0 22px; border: none; border-radius: 12px;"
-    "  color: #ffffff; font-size: 15px; font-weight: 600;"
+    "QLabel#nanquimWelcomeBody { font-size: 14px; color: #cfcabf; }"
+    "QLabel#nanquimWelcomeSmall { font-size: 12px; color: #a8a398; }"
+    "QLabel#nanquimGuideTitle { font-size: 16px; font-weight: 600; }"
+    "QLabel#nanquimGuideText { font-size: 14px; color: #a8a398; }"
+    "QPushButton#nanquimPrimary { min-height: 44px; padding: 0 22px; border: none; border-radius: 10px;"
+    "  color: #ffffff; font-size: 14px; font-weight: 600;"
     "  background: #2f7568; }"
-    "QPushButton#nanquimSecondary { min-height: 46px; padding: 0 18px; border-radius: 12px;"
-    "  border: 1px solid #4a4842; background: #34332e; color: #eeeae0; font-size: 15px; }";
+    "QPushButton#nanquimSecondary { min-height: 44px; padding: 0 18px; border-radius: 10px;"
+    "  border: 1px solid #4a4842; background: #34332e; color: #eeeae0; font-size: 14px; }";
 
 QWidget *guideRow(QWidget *parent, const char *svg, const QString &title, const QString &text)
 {
@@ -110,7 +110,7 @@ QWidget *guideRow(QWidget *parent, const char *svg, const QString &title, const 
     icon->setPixmap(svgPixmap(QString::fromUtf8(svg), C_ACCENT, 26));
     icon->setFixedSize(44, 44);
     icon->setAlignment(Qt::AlignCenter);
-    icon->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral("background: #2a3d38; border-radius: 12px;")));
+    icon->setStyleSheet(NanquimTheme::recolorStyle(QStringLiteral("background: #2a3d38; border-radius: 10px;")));
     QVBoxLayout *t = new QVBoxLayout();
     t->setSpacing(2);
     QLabel *a = new QLabel(title, row);
@@ -125,12 +125,46 @@ QWidget *guideRow(QWidget *parent, const char *svg, const QString &title, const 
     return row;
 }
 
+// Canto redondo de verdade nas janelas: fora dele aparece o que está atrás, não um quadradinho
+// escuro. O fundo fica transparente, então a janela limpa o seu pedaço (no Android a memória da
+// janela não vem zerada) e, se não for menu nem dica, pinta também o próprio estilo.
+class RoundWindow : public QObject
+{
+public:
+    static void on(QWidget *w, bool paintsItself = false)
+    {
+        w->setAttribute(Qt::WA_TranslucentBackground);
+        w->installEventFilter(new RoundWindow(w, paintsItself));
+    }
+protected:
+    bool eventFilter(QObject *o, QEvent *e) override
+    {
+        if (e->type() == QEvent::Paint) {
+            QWidget *w = static_cast<QWidget*>(o);
+            QPainter p(w);
+            p.setCompositionMode(QPainter::CompositionMode_Source);
+            p.fillRect(static_cast<QPaintEvent*>(e)->rect(), Qt::transparent);
+            p.setCompositionMode(QPainter::CompositionMode_SourceOver);
+            if (!m_paintsItself) {
+                QStyleOption opt;
+                opt.initFrom(w);
+                w->style()->drawPrimitive(QStyle::PE_Widget, &opt, &p, w);
+            }
+        }
+        return false;
+    }
+private:
+    RoundWindow(QWidget *w, bool paintsItself) : QObject(w), m_paintsItself(paintsItself) {}
+    const bool m_paintsItself;
+};
+
 void showWelcome(KisMainWindow *mw, bool startAtGuide)
 {
     QDialog *dlg = new QDialog(mw);
     dlg->setObjectName(QStringLiteral("nanquimWelcome"));
     dlg->setAttribute(Qt::WA_DeleteOnClose);
     dlg->setWindowFlags(Qt::Dialog | Qt::FramelessWindowHint);
+    RoundWindow::on(dlg);
     dlg->setStyleSheet(NanquimTheme::recolorStyle(QLatin1String(WELCOME_STYLE)));
     dlg->setModal(true);
     dlg->setFixedWidth(qMin(680, mw->width() - 80));
