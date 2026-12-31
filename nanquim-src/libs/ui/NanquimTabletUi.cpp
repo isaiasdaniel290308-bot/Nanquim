@@ -18,6 +18,8 @@
 #include "NanquimTextPanel.h"
 #include "NanquimBalloon.h"
 #include "NanquimFrameTool.h"
+#include "NanquimLineTool.h"
+#include "NanquimLines.h"
 #include "NanquimTimelapseFile.h"
 
 #include <QAction>
@@ -306,6 +308,7 @@ namespace
 #include "NanquimSelectionBar.inc.h"
 #include "NanquimBalloonBar.inc.h"
 #include "NanquimFloat.inc.h"
+#include "NanquimLineBar.inc.h"
 #include "NanquimFrameBar.inc.h"
 
 
@@ -546,6 +549,10 @@ void NanquimTabletUi::install(KisMainWindow *mw)
         frame->setText(i18n("Requadro"));
         frame->setToolTip(i18n("Requadro: corta e desenha os quadros da página"));
     }
+    if (QAction *line = act(mw, NanquimLine::TOOL_ID)) {
+        line->setText(i18n("Corrigir linha"));
+        line->setToolTip(i18n("Corrigir linha: puxa, engrossa e liga as linhas de uma camada de traço"));
+    }
     if (!s_classic) {
         buildColorDock(mw);   // antes da barra: o botão de cor abre este painel
         buildTopBar(mw);
@@ -632,7 +639,10 @@ void NanquimTabletUi::install(KisMainWindow *mw)
     // a janela de pincéis existe nos dois modos (no Clássico, abre pelo "+ Pincéis" da coluna)
     buildBrushPanel(mw);
     buildTextPanel(mw);
+    buildLineBar(mw);
+    buildLineEraserBar(mw);
     buildLiveLayers(mw, {
+        lineLayerKind(),
         model3dKind(),
         scene3dKind(),
         liveKind<NanquimToneLive>(i18n("Mexer na retícula"), i18n("Mudar o padrão, a densidade, a LPI, o ângulo e a cor destes pontos")),

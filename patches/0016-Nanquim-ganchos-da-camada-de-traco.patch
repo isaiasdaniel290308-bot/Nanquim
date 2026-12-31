@@ -1,0 +1,327 @@
+From ba97ae5ce16a0985bbf391f6ec02ba96436f6a85 Mon Sep 17 00:00:00 2001
+From: Nanquim <nanquim@local>
+Date: Thu, 31 Dec 2026 05:54:19 +0000
+Subject: [PATCH] =?UTF-8?q?Nanquim:=20ganchos=20da=20camada=20de=20tra?=
+ =?UTF-8?q?=C3=A7o?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+O traço, a linha e as formas passam por NanquimLine::newStroke, que guarda cada linha quando a camada
+é de traço e segue como sempre nas outras. A grossura de cada ponto pode ser corrigida depois
+(KisPaintInformation::widthFactor). Girar, espelhar e mudar o tamanho da imagem, e mesclar duas
+camadas, levam as linhas junto (libs/image/NanquimLinesHook.h). Os dados do arquivo são montados na
+linha que salva.
+---
+ libs/image/brushengine/kis_paint_information.cc   | 14 ++++++++++++++
+ libs/image/brushengine/kis_paint_information.h    |  4 ++++
+ libs/image/kis_annotation.h                       |  4 +++-
+ libs/image/kis_layer.cc                           |  7 +++++++
+ libs/image/kis_paint_layer.cc                     |  2 ++
+ .../processing/kis_mirror_processing_visitor.cpp  |  7 +++++++
+ .../processing/kis_mirror_processing_visitor.h    |  1 +
+ .../kis_transform_processing_visitor.cpp          |  9 ++++++++-
+ .../processing/kis_transform_processing_visitor.h |  1 +
+ libs/ui/tool/kis_figure_painting_tool_helper.cpp  |  3 ++-
+ libs/ui/tool/kis_tool_freehand.cc                 |  9 +++++++++
+ plugins/paintops/libpaintop/KisStandardOptions.h  | 15 ++++++++++++++-
+ 12 files changed, 72 insertions(+), 4 deletions(-)
+
+diff --git a/libs/image/brushengine/kis_paint_information.cc b/libs/image/brushengine/kis_paint_information.cc
+index d5f8599fde..4b0160ffef 100644
+--- a/libs/image/brushengine/kis_paint_information.cc
++++ b/libs/image/brushengine/kis_paint_information.cc
+@@ -75,6 +75,7 @@ struct KisPaintInformation::Private {
+         canvasMirroredH = rhs.canvasMirroredH;
+         canvasMirroredV = rhs.canvasMirroredV;
+         tiltDirectionOffset = rhs.tiltDirectionOffset;
++        widthFactor = rhs.widthFactor;
+ 
+         if (rhs.drawingAngleOverride) {
+             drawingAngleOverride = *rhs.drawingAngleOverride;
+@@ -100,6 +101,7 @@ struct KisPaintInformation::Private {
+     bool canvasMirroredH {false};
+     bool canvasMirroredV {false};
+     qreal tiltDirectionOffset {0};    // [0.0, 360.0) degrees
++    qreal widthFactor {1};
+ 
+     boost::optional<qreal> drawingAngleOverride;
+     bool sanityIsRegistered = false;
+@@ -346,6 +348,16 @@ KisPaintInformation KisPaintInformation::fromXML(const QDomElement& e)
+                                rotation, tangentialPressure, perspective, time, speed);
+ }
+ 
++qreal KisPaintInformation::widthFactor() const
++{
++    return d->widthFactor;
++}
++
++void KisPaintInformation::setWidthFactor(qreal value)
++{
++    d->widthFactor = value;
++}
++
+ const QPointF& KisPaintInformation::pos() const
+ {
+     return d->pos;
+@@ -634,6 +646,7 @@ void KisPaintInformation::mixOtherImpl(const QPointF &p, qreal t, const KisPaint
+         qreal perspective = (1 - t) * other.perspective() + t * this->perspective();
+         qreal time = mixTime ? ((1 - t) * other.currentTime() + t * this->currentTime()) : this->currentTime();
+         qreal speed = (1 - t) * other.drawingSpeed() + t * this->drawingSpeed();
++        const qreal widthFactor = (1 - t) * other.d->widthFactor + t * this->d->widthFactor;
+ 
+         KIS_ASSERT_RECOVER_NOOP(other.isHoveringMode() == this->isHoveringMode());
+         *(this->d) = Private(p, pressure, xTilt, yTilt, rotation, tangentialPressure, perspective, time, speed, other.isHoveringMode());
+@@ -645,6 +658,7 @@ void KisPaintInformation::mixOtherImpl(const QPointF &p, qreal t, const KisPaint
+         // this->d->isHoveringMode = other.isHoveringMode();
+         this->d->levelOfDetail = other.d->levelOfDetail;
+         this->d->tiltDirectionOffset = other.d->tiltDirectionOffset;
++        this->d->widthFactor = widthFactor;
+     }
+ }
+ 
+diff --git a/libs/image/brushengine/kis_paint_information.h b/libs/image/brushengine/kis_paint_information.h
+index ee30e3acc8..3ef3c95f2d 100644
+--- a/libs/image/brushengine/kis_paint_information.h
++++ b/libs/image/brushengine/kis_paint_information.h
+@@ -119,6 +119,10 @@ public:
+     const QPointF& pos() const;
+     void setPos(const QPointF& p);
+ 
++    /// Nanquim: correção da grossura num ponto do traço, por cima do que o pincel faz
++    qreal widthFactor() const;
++    void setWidthFactor(qreal value);
++
+     /// The pressure of the value (from 0.0 to 1.0)
+     qreal pressure() const;
+ 
+diff --git a/libs/image/kis_annotation.h b/libs/image/kis_annotation.h
+index e914ae8d32..2bcb83fc47 100644
+--- a/libs/image/kis_annotation.h
++++ b/libs/image/kis_annotation.h
+@@ -87,8 +87,10 @@ public:
+     /**
+      * gets a binary blob representation of this annotation
+      * @return a binary blob representation of this annotation
++     *
++     * Nanquim: virtual, para a camada de traço montar os dados na linha que salva, e não na da tela
+      */
+-    const QByteArray & annotation() const {
++    virtual const QByteArray & annotation() const {
+         return m_annotation;
+     }
+ 
+diff --git a/libs/image/kis_layer.cc b/libs/image/kis_layer.cc
+index e7dd90fe48..4fa06a5ce8 100644
+--- a/libs/image/kis_layer.cc
++++ b/libs/image/kis_layer.cc
+@@ -7,6 +7,7 @@
+  */
+ 
+ #include "kis_layer.h"
++#include "NanquimLinesHook.h"
+ 
+ 
+ #include <klocalizedstring.h>
+@@ -469,8 +470,14 @@ void KisLayer::fillMergedLayerTemplate(KisLayerSP dstLayer, KisLayerSP prevLayer
+             gc.bitBlt(layerProjectionExtent.topLeft(), this->projection(), layerProjectionExtent);
+         }
+     }
++
++    // Nanquim: duas camadas de traço juntas continuam sendo linhas
++    if (NanquimLinesHook::merge) NanquimLinesHook::merge(dstLayer.data(), prevLayer.data(), skipPaintingThisLayer ? nullptr : this);
+ }
+ 
++std::function<bool(KisNode *, const QTransform &, const std::function<void(KisPaintDeviceSP)> &, KisUndoAdapter *)> NanquimLinesHook::transform;
++std::function<void(KisNode *, KisNode *, KisNode *)> NanquimLinesHook::merge;
++
+ void KisLayer::registerClone(KisCloneLayerWSP clone)
+ {
+     m_d->clonesList.addClone(clone);
+diff --git a/libs/image/kis_paint_layer.cc b/libs/image/kis_paint_layer.cc
+index fe2d20b5e4..9b4f8b26c2 100644
+--- a/libs/image/kis_paint_layer.cc
++++ b/libs/image/kis_paint_layer.cc
+@@ -181,6 +181,8 @@ void KisPaintLayer::copyOriginalToProjection(const KisPaintDeviceSP original,
+ 
+ QIcon KisPaintLayer::icon() const
+ {
++    // Nanquim: camada de traço, a que guarda cada linha (libs/ui/NanquimLines.cpp)
++    if (nodeProperties().boolProperty(QStringLiteral("nanquim-traco"))) return KisIconUtils::loadIcon("nanquim_line");
+     return KisIconUtils::loadIcon("paintLayer");
+ }
+ 
+diff --git a/libs/image/processing/kis_mirror_processing_visitor.cpp b/libs/image/processing/kis_mirror_processing_visitor.cpp
+index 56c388423a..2b54b9090d 100644
+--- a/libs/image/processing/kis_mirror_processing_visitor.cpp
++++ b/libs/image/processing/kis_mirror_processing_visitor.cpp
+@@ -14,6 +14,7 @@
+ 
+ #include "kis_transform_worker.h"
+ #include "lazybrush/kis_colorize_mask.h"
++#include "NanquimLinesHook.h"
+ #include "processing/kis_transform_processing_visitor.h"
+ 
+ #include "commands_new/kis_transaction_based_command.h"
+@@ -34,6 +35,7 @@ KisMirrorProcessingVisitor::KisMirrorProcessingVisitor(KisSelectionSP selection,
+     : KisMirrorProcessingVisitor(selection->selectedExactRect(), orientation)
+ {
+     m_selectionHelper.setSelection(selection);
++    m_hasSelection = true;
+ }
+ 
+ KUndo2Command *KisMirrorProcessingVisitor::createInitCommand()
+@@ -53,6 +55,11 @@ void KisMirrorProcessingVisitor::transformPaintDevice(KisPaintDeviceSP device, K
+ 
+ void KisMirrorProcessingVisitor::visitNodeWithPaintDevice(KisNode *node, KisUndoAdapter *undoAdapter)
+ {
++    // Nanquim: a camada de traço espelha as linhas, não só os pontos
++    const bool across = m_orientation == Qt::Horizontal;
++    const QTransform mirrored(across ? -1 : 1, 0, 0, across ? 1 : -1, across ? 2 * m_axis : 0, across ? 0 : 2 * m_axis);
++    if (!m_hasSelection && NanquimLinesHook::transform
++        && NanquimLinesHook::transform(node, mirrored, [this](KisPaintDeviceSP device) { mirrorDevice(device); }, undoAdapter)) return;
+     transformPaintDevice(node->paintDevice(), undoAdapter);
+ }
+ 
+diff --git a/libs/image/processing/kis_mirror_processing_visitor.h b/libs/image/processing/kis_mirror_processing_visitor.h
+index 2b83443aac..1566e66cbf 100644
+--- a/libs/image/processing/kis_mirror_processing_visitor.h
++++ b/libs/image/processing/kis_mirror_processing_visitor.h
+@@ -34,6 +34,7 @@ private:
+     void transformPaintDevice(KisPaintDeviceSP device, KisUndoAdapter *undoAdapter);
+ 
+     QRect m_bounds;
++    bool m_hasSelection {false};
+     Qt::Orientation m_orientation;
+     qreal m_axis = 0.0;
+ 
+diff --git a/libs/image/processing/kis_transform_processing_visitor.cpp b/libs/image/processing/kis_transform_processing_visitor.cpp
+index 3c9024bd5c..5a527f058e 100644
+--- a/libs/image/processing/kis_transform_processing_visitor.cpp
++++ b/libs/image/processing/kis_transform_processing_visitor.cpp
+@@ -36,6 +36,7 @@
+ #include <kis_transform_mask_params_interface.h>
+ 
+ #include "KisSimpleModifyTransformMaskCommand.h"
++#include "NanquimLinesHook.h"
+ 
+ 
+ KisTransformProcessingVisitor::
+@@ -58,6 +59,7 @@ KisTransformProcessingVisitor(qreal  xscale, qreal  yscale,
+ void KisTransformProcessingVisitor::setSelection(KisSelectionSP selection)
+ {
+     m_selectionHelper.setSelection(selection);
++    m_hasSelection = selection;
+ }
+ 
+ KUndo2Command *KisTransformProcessingVisitor::createInitCommand()
+@@ -77,7 +79,12 @@ void KisTransformProcessingVisitor::visit(KisNode *node, KisUndoAdapter *undoAda
+ 
+ void KisTransformProcessingVisitor::visit(KisPaintLayer *layer, KisUndoAdapter *undoAdapter)
+ {
+-    transformPaintDevice(layer->paintDevice(), undoAdapter, ProgressHelper(layer));
++    // Nanquim: a camada de traço leva as linhas junto
++    const KisTransformWorker tw(layer->paintDevice(), m_sx, m_sy, m_shearx, m_sheary, m_angle, m_tx, m_ty, 0, m_filter);
++    if (m_hasSelection || !NanquimLinesHook::transform
++        || !NanquimLinesHook::transform(layer, tw.transform(), [this](KisPaintDeviceSP device) { transformOneDevice(device, 0); }, undoAdapter)) {
++        transformPaintDevice(layer->paintDevice(), undoAdapter, ProgressHelper(layer));
++    }
+     transformClones(layer, undoAdapter);
+ }
+ 
+diff --git a/libs/image/processing/kis_transform_processing_visitor.h b/libs/image/processing/kis_transform_processing_visitor.h
+index 46a02be4e7..a8e3415786 100644
+--- a/libs/image/processing/kis_transform_processing_visitor.h
++++ b/libs/image/processing/kis_transform_processing_visitor.h
+@@ -58,6 +58,7 @@ private:
+     qreal m_angle;
+     QTransform m_shapesCorrection;
+     KisSelectionBasedProcessingHelper m_selectionHelper;
++    bool m_hasSelection {false};
+ };
+ 
+ #endif /* __KIS_TRANSFORM_PROCESSING_VISITOR_H */
+diff --git a/libs/ui/tool/kis_figure_painting_tool_helper.cpp b/libs/ui/tool/kis_figure_painting_tool_helper.cpp
+index 8c2cc45bf9..c4edbf05c3 100644
+--- a/libs/ui/tool/kis_figure_painting_tool_helper.cpp
++++ b/libs/ui/tool/kis_figure_painting_tool_helper.cpp
+@@ -4,6 +4,7 @@
+  *  SPDX-License-Identifier: GPL-2.0-or-later
+  */
+ 
++#include "NanquimLines.h"
+ #include "kis_figure_painting_tool_helper.h"
+ 
+ #include <KoCanvasResourceProvider.h>
+@@ -36,7 +37,7 @@ KisFigurePaintingToolHelper::KisFigurePaintingToolHelper(const KUndo2MagicString
+     KisFreehandStrokeInfo *strokeInfo = new KisFreehandStrokeInfo();
+ 
+     KisStrokeStrategy *stroke =
+-        new FreehandStrokeStrategy(m_resources, strokeInfo, name);
++        NanquimLine::newStroke(m_resources, {strokeInfo}, name, FreehandStrokeStrategy::None);
+ 
+     m_strokeId = m_strokesFacade->startStroke(stroke);
+ }
+diff --git a/libs/ui/tool/kis_tool_freehand.cc b/libs/ui/tool/kis_tool_freehand.cc
+index 9a3fe9a0a7..6257dd8650 100644
+--- a/libs/ui/tool/kis_tool_freehand.cc
++++ b/libs/ui/tool/kis_tool_freehand.cc
+@@ -42,6 +42,7 @@
+ #include "kis_config_notifier.h"
+ #include "kis_image_config.h"
+ #include "canvas/kis_canvas2.h"
++#include "NanquimLines.h"
+ #include "kis_cursor.h"
+ #include <KisViewManager.h>
+ #include <kis_painting_assistants_decoration.h>
+@@ -227,6 +228,14 @@ void KisToolFreehand::beginPrimaryAction(KoPointerEvent *event)
+ 
+     KIS_SAFE_ASSERT_RECOVER_RETURN(!m_helper->isRunning());
+ 
++    // Nanquim: numa camada de traço, um pincel que mistura a tinta de baixo não vira linha
++    const QString refusal = NanquimLine::refusal(currentNode(), currentPaintOpPreset());
++    if (!refusal.isEmpty()) {
++        static_cast<KisCanvas2*>(canvas())->viewManager()->showFloatingMessage(refusal, koIcon("object-locked"));
++        event->ignore();
++        return;
++    }
++
+     setMode(KisTool::PAINT_MODE);
+ 
+     KisCanvas2 *canvas2 = dynamic_cast<KisCanvas2 *>(canvas());
+diff --git a/plugins/paintops/libpaintop/KisStandardOptions.h b/plugins/paintops/libpaintop/KisStandardOptions.h
+index 5a5ea1e6aa..0c557604c0 100644
+--- a/plugins/paintops/libpaintop/KisStandardOptions.h
++++ b/plugins/paintops/libpaintop/KisStandardOptions.h
+@@ -7,6 +7,7 @@
+ #define KISSTANDARDOPTIONS_H
+ 
+ #include <KisCurveOption.h>
++#include <brushengine/kis_paint_information.h>
+ #include "kis_properties_configuration.h"
+ 
+ #include <KisStandardOptionData.h>
+@@ -42,7 +43,19 @@ public:
+ };
+ 
+ using KisFlowOption = KisStandardOption<KisFlowOptionData>;
+-using KisSizeOption = KisStandardOption<KisSizeOptionData>;
++
++// Nanquim: a grossura de cada ponto pode ser corrigida depois (camada de traço)
++class KisSizeOption : public KisStandardOption<KisSizeOptionData>
++{
++public:
++    using KisStandardOption<KisSizeOptionData>::KisStandardOption;
++
++    qreal apply(const KisPaintInformation & info) const
++    {
++        return KisStandardOption<KisSizeOptionData>::apply(info) * info.widthFactor();
++    }
++};
++
+ using KisRatioOption = KisStandardOption<KisRatioOptionData>;
+ using KisRateOption = KisStandardOption<KisRateOptionData>;
+ using KisSoftnessOption = KisStandardOption<KisSoftnessOptionData>;
+-- 
+2.43.0
+

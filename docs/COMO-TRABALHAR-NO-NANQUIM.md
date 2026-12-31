@@ -27,6 +27,7 @@ Guia para qualquer pessoa ou IA que for mexer no código do Nanquim nesta arquit
   7. `0010-Nanquim-camada-cinza-rapida.patch` — camada em cinza numa página colorida é convertida por uma tabela de 256 tons, em vez de passar pixel a pixel pelo LittleCMS.
   8. `0011-Nanquim-medidor-do-traco.patch` — medidor do traço em português, com a conclusão escrita.
   9. `0013-Nanquim-ganchos-do-balao.patch` — três pontos virtuais no traço do Krita, para a ferramenta Balão juntar o traço com a camada do jeito dela. Não muda nada nas outras ferramentas.
+  10. `0016-Nanquim-ganchos-da-camada-de-traco.patch` — por onde passam os traços, as formas, a grossura de cada ponto, a transformação da imagem inteira e o "Mesclar com a de baixo", para a camada de traço guardar as linhas.
 
 ## Como alterar arquivos próprios do Nanquim (`nanquim-src/`)
 
@@ -69,6 +70,20 @@ Guia para qualquer pessoa ou IA que for mexer no código do Nanquim nesta arquit
 - **Tapar fora** é uma forma branca chamada "Calha", atrás das bordas, refeita a cada mudança. Esconde a arte das camadas de baixo sem apagar nada; o que deve sair do quadro fica numa camada acima de Requadros.
 - `mouseMoveEvent` também chega durante o arrasto. O que ele muda (o destaque de quem está debaixo da caneta) precisa parar enquanto `mode()` é `PAINT_MODE`.
 - `KoToolBase` já tem `cut()`, `copy()` e `paste()`: função nossa com esses nomes, chamada de dentro da ferramenta, precisa do namespace.
+
+### Camada de traço (`NanquimLines.*`, `NanquimLineGeometry.h`, `NanquimLineTool.*`, `NanquimLineBar.inc.h`)
+
+- É uma `KisPaintLayer` comum com a propriedade `nanquim-tracos`, um estado **imutável** com todas as linhas. Duplicar a camada leva as linhas; desfazer troca um ponteiro. Em outro Krita ela abre como camada de pintura.
+- Cada linha guarda o caminho, o pincel (XML, uma vez só por pincel) e **a própria imagem** em quadradinhos de 64 px compactados. Apagar ou corrigir uma refaz só os quadradinhos dela, com as imagens das outras. Nada é pintado de novo sem precisar.
+- `NanquimLine::newStroke` é a porta de entrada de todo traço. Numa camada comum devolve o traço de sempre.
+- **Outra ferramenta mexeu na camada?** `synced()` compara a página com as linhas antes de cada mudança: o que sumiu vira borracha nas linhas, o que apareceu vira uma pintura por cima (`Patch`). Por isso nada se perde, mesmo com uma ferramenta que não conhece linhas.
+- Girar, espelhar e mudar o tamanho da imagem transformam a imagem de cada linha pelo mesmo caminho do Krita (`transformLayer`), e não pintam de novo: o que a borracha comeu continua comido.
+- `redrawn()` pinta uma linha com o pincel dela numa imagem escondida (`Workshop`). **Nunca chame na linha da tela.** O pincel precisa estar montado antes, na linha da tela, com `prepareBrush`: montar lê o banco de recursos, que não aceita outras linhas.
+- **Não use `QtConcurrent::blockingMap` aqui.** No Qt 5, uma divisão dentro de outra trava quando faltam vagas (travou de verdade, com dois núcleos). O `parallel()` de `NanquimLines.cpp` nunca espera por vaga.
+- Num cruzamento, o corte é no meio da outra linha. Numa quina (a outra acaba ali, `Crossing::corner`), vai até a borda de fora dela, senão o canto fica mordido.
+- No arquivo: anotação `nanquim-tracos`, formato `NQT1`. `attach(image)` precisa rodar quando a página abre, senão as linhas não são lidas nem salvas.
+- Testes: `testes/traco.cpp` (geometria, roda no `checar.sh`) e `testes/krita/linhas.sh` (motor de verdade, precisa da cópia local do Krita compilada; com `peso`, mede). No PC, com 2.000 linhas numa A4 de 600 pontos: 20 ms por traço, 28 ms por toque da borracha, 26 MB.
+- Ficam de fora os pincéis que misturam a tinta de baixo (`brushWorks`). A ferramenta Transformar do Krita transforma as linhas em imagem; o app avisa.
 
 ### Pressão da caneta (PC)
 

@@ -340,6 +340,8 @@ void showComicHubSheet(KisMainWindow *mw)
                               : i18n("Lata: modo quadrinho · desligado");
         };
         addSection(hl, i18n("Mangá"), {
+            {Svg::FIX_LINE, i18n("Camada de traço"), i18n("Guarda cada linha. Dá para apagar até o cruzamento, puxar, engrossar e ligar depois."), true,
+             [mwGuard]() { if (mwGuard) newLineLayer(mwGuard); }},
             {Svg::TONE, i18n("Retícula"), i18n("Pontos, linhas, grade ou ruído que acompanham o cinza."), true,
              [mwGuard]() { if (mwGuard) showScreentoneSheet(mwGuard); }},
             {Svg::SPEED, i18n("Linhas de velocidade e foco"), i18n("Entram na página num toque e continuam ajustáveis."), true,
@@ -542,6 +544,10 @@ void populateRulersMenu(KisMainWindow *mw, QMenu *menu, QWidget *anchor)
     QAction *toneAct = menu->addAction(designIcon(Svg::TONE, 18), i18n("Aplicar retícula…"));
     QObject::connect(toneAct, &QAction::triggered, mw, [mwGuard]() {
         if (mwGuard) showScreentoneSheet(mwGuard);
+    });
+    QAction *lineAct = menu->addAction(designIcon(Svg::FIX_LINE, 18), i18n("Nova camada de traço"));
+    QObject::connect(lineAct, &QAction::triggered, mw, [mwGuard]() {
+        if (mwGuard) newLineLayer(mwGuard);
     });
     QAction *speedAct = menu->addAction(designIcon(Svg::SPEED, 18), i18n("Linhas de velocidade e foco"));
     QObject::connect(speedAct, &QAction::triggered, mw, [mwGuard]() {

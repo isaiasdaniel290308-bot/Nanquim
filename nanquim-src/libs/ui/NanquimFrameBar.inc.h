@@ -19,7 +19,7 @@ void updateFrameBar(KisMainWindow *mw, bool animate)
 
 void placeContextBars(KisMainWindow *mw)
 {
-    for (const QString &id : {SELECTION_BAR_ID, BALLOON_BAR_ID, FRAME_BAR_ID}) placeContextBar(mw, id);
+    for (const QString &id : {SELECTION_BAR_ID, BALLOON_BAR_ID, FRAME_BAR_ID, LINE_BAR_ID, LINE_PICKED_BAR_ID, LINE_ERASER_BAR_ID}) placeContextBar(mw, id);
 }
 
 void updateContextBars(KisMainWindow *mw, bool animate)
@@ -27,6 +27,7 @@ void updateContextBars(KisMainWindow *mw, bool animate)
     updateSelectionBar(mw, animate);
     updateBalloonBar(mw, animate);
     updateFrameBar(mw, animate);
+    updateLineBars(mw, animate);
 }
 
 void buildFrameBar(KisMainWindow *mw)

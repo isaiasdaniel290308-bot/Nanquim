@@ -575,12 +575,12 @@ QWidget *buildLayerQuickBar(KisMainWindow *mw, QWidget *parent)
         if (QAction *a = act(mw, "add_new_paint_layer")) a->trigger();
     });
 
+    QToolButton *addLine = makeChip(i18n("+ Traço"), i18n("Nova camada de traço: cada linha continua podendo ser corrigida depois"));
+    QObject::connect(addLine, &QToolButton::clicked, mw, [mw]() { newLineLayer(mw); });
+
     // máscara de corte (Photoshop) = "Herdar alfa" do Krita: a camada só aparece onde a de baixo tem tinta
     QToolButton *clipBtn = makeChip(i18n("Máscara de corte"),
                                     i18n("Máscara de corte: a camada só aparece onde a de baixo tem tinta (liga e desliga)"));
-    clipBtn->setIcon(designIcon(Svg::MASK_CLIP, 18));
-    clipBtn->setIconSize(QSize(18, 18));
-    clipBtn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     QObject::connect(clipBtn, &QToolButton::clicked, mw, [mw]() {
         QAction *tog = act(mw, "toggle_layer_inherit_alpha");
         if (!tog) return;
@@ -781,6 +781,11 @@ QWidget *buildLayerQuickBar(KisMainWindow *mw, QWidget *parent)
             }
         });
         moreMenu->addSeparator();
+        KisNodeSP now = mw->viewManager() ? mw->viewManager()->activeNode() : KisNodeSP();
+        if (now && now->inherits("KisPaintLayer")) {
+            moreMenu->addAction(NanquimLine::isLineLayer(now) ? i18n("Virar camada comum") : i18n("Virar camada de traço"), mw,
+                                [mw]() { toggleLineLayer(mw); });
+        }
         moreMenu->addAction(i18n("Duplicar camada"), mw, [mw]() {
             if (QAction *a = act(mw, "duplicatelayer")) a->trigger();
         });
@@ -852,16 +857,16 @@ QWidget *buildLayerQuickBar(KisMainWindow *mw, QWidget *parent)
     QObject::connect(mw, &KisMainWindow::activeViewChanged, bar, attachColorizeNodeSignal);
     QTimer::singleShot(0, bar, attachColorizeNodeSignal);
 
-    // quatro colunas: a máscara de corte e o travar alfa ocupam duas, para o nome caber inteiro
-    // cada um com a largura do próprio nome: em quatro partes iguais, "Máscara" saía cortado
-    QHBoxLayout *first = new QHBoxLayout();
-    first->setSpacing(6);
-    for (QToolButton *b : {addLayer, maskBtn, adjBtn, moreBtn}) first->addWidget(b, 4 + b->text().size());
-    g->addLayout(first, 0, 0, 1, 4);
-    g->addWidget(clipBtn,  1, 0, 1, 2);
-    g->addWidget(alphaBtn, 1, 2, 1, 2);
-    g->addWidget(colorizeBtn, 2, 0, 1, 4);
-    for (int c = 0; c < 4; ++c) g->setColumnStretch(c, 1);
+    // cada um com a largura do próprio nome: em partes iguais, "Máscara" saía cortado
+    const auto row = [g](int at, const QList<QToolButton*> &chips) {
+        QHBoxLayout *line = new QHBoxLayout();
+        line->setSpacing(6);
+        for (QToolButton *b : chips) line->addWidget(b, 4 + b->text().size());
+        g->addLayout(line, at, 0);
+    };
+    row(0, {addLayer, addLine, maskBtn, moreBtn});
+    row(1, {adjBtn, clipBtn, alphaBtn});
+    g->addWidget(colorizeBtn, 2, 0);
     return bar;
 }
 

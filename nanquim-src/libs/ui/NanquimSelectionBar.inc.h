@@ -38,23 +38,19 @@ void placeContextBar(KisMainWindow *mw, const QString &barId)
     if (bar->width() > area.width() - 24) showExtras(false);
     const int x = qBound(area.left() + 12, area.center().x() - bar->width() / 2,
                          qMax(area.left() + 12, area.right() - 12 - bar->width() + 1));
-    const int y = qMax(area.top() + 12, area.bottom() - bottomInset - 14 - bar->height() + 1);
+    // a segunda barra da mesma ferramenta fica em cima da primeira
+    const int above = bar->property("nanquimAbove").toBool() ? bar->height() + 8 : 0;
+    const int y = qMax(area.top() + 12, area.bottom() - bottomInset - 14 - bar->height() + 1 - above);
     bar->move(x, y);
     if (bar->isVisible()) bar->raise();
 }
 
-// mostra a barra quando a ferramenta ativa começa com toolPrefix; name entra
-// no medidor de animações ("<name> entrando")
-void updateContextBar(KisMainWindow *mw, const QString &barId, const char *toolPrefix, const QString &name,
-                      QPointer<NanquimOverlay> &overlay, bool animate)
+// mostra ou esconde a barra; name entra no medidor de animações ("<name> entrando")
+void setContextBar(KisMainWindow *mw, const QString &barId, bool want, const QString &name,
+                   QPointer<NanquimOverlay> &overlay, bool animate)
 {
-    if (!mw || s_classic) return;
-    QFrame *bar = mw->findChild<QFrame*>(barId);
+    QFrame *bar = mw ? mw->findChild<QFrame*>(barId) : nullptr;
     if (!bar) return;
-    const bool onCanvas = mw->property("nanquimOnCanvas").toBool();
-    KoToolManager *tm = KoToolManager::instance();
-    const QString active = tm ? tm->activeToolId() : QString();
-    const bool want = onCanvas && active.startsWith(QLatin1String(toolPrefix));
     const bool cur = bar->property("nanquimSelOpen").toBool();
     if (want == cur) {
         if (want) placeContextBar(mw, barId);
@@ -133,6 +129,17 @@ void updateContextBar(KisMainWindow *mw, const QString &barId, const char *toolP
             barGuard->raise();
         }
     }, name + QStringLiteral(" entrando"));
+}
+
+// a barra de uma ferramenta: aparece quando a ativa começa com toolPrefix
+void updateContextBar(KisMainWindow *mw, const QString &barId, const char *toolPrefix, const QString &name,
+                      QPointer<NanquimOverlay> &overlay, bool animate)
+{
+    if (!mw || s_classic) return;
+    KoToolManager *tm = KoToolManager::instance();
+    const QString active = tm ? tm->activeToolId() : QString();
+    setContextBar(mw, barId, mw->property("nanquimOnCanvas").toBool() && active.startsWith(QLatin1String(toolPrefix)),
+                  name, overlay, animate);
 }
 
 void updateSelectionBar(KisMainWindow *mw, bool animate)

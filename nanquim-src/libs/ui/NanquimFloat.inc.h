@@ -230,7 +230,7 @@ public:
     {
         m_wait.setSingleShot(true);
         QPointer<KisMainWindow> guard(mw);
-        connect(&m_wait, &QTimer::timeout, this, [guard]() { syncLiveLayers(guard); });
+        connect(&m_wait, &QTimer::timeout, this, [guard]() { updateLineBars(guard, false); }); // leva syncLiveLayers junto
         mw->installEventFilter(this);
         if (mw->centralWidget()) mw->centralWidget()->installEventFilter(this);
     }

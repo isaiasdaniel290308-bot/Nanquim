@@ -1109,6 +1109,11 @@ void showLayersGuideSheet(KisMainWindow *mw)
 
     struct Item { const char *title; const char *body; };
     const Item items[] = {
+        {"Camada de traço",
+         "Guarda cada linha que você desenha, com qualquer pincel que não misture tinta. Com a borracha na mão, "
+         "escolha embaixo da página: Até o cruzamento apaga a sobra da linha até onde ela encontra outra, e Traço "
+         "inteiro apaga a linha toda. Corrigir linha puxa, engrossa, afina, suaviza e liga as linhas, e em Escolher "
+         "dá para mover, girar, aumentar e trocar a cor ou o pincel. Botão: + Traço. Pinte a cor em outra camada."},
         {"Máscara de camada",
          "Esconde partes de uma camada sem apagar nada. Na máscara, pinte de preto onde quer esconder e de "
          "branco onde quer mostrar. Errou? Pinte ao contrário e a parte volta. Botão: Máscara → Máscara de camada."},

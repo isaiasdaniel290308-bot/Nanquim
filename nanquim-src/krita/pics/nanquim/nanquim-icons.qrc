@@ -18,11 +18,13 @@
         <file>view-filter.svg</file>
         <file>visible.svg</file>
     </qresource>
-    <!-- ícones das ferramentas Balão e Requadro na caixa de ferramentas do modo Clássico -->
+    <!-- ícones das ferramentas Balão, Requadro e Corrigir linha na caixa de ferramentas do modo Clássico -->
     <qresource prefix="/">
         <file alias="light_nanquim_balloon.svg">balloon-claro.svg</file>
         <file alias="dark_nanquim_balloon.svg">balloon-escuro.svg</file>
         <file alias="light_nanquim_frames.svg">frames-claro.svg</file>
         <file alias="dark_nanquim_frames.svg">frames-escuro.svg</file>
+        <file alias="light_nanquim_line.svg">line-claro.svg</file>
+        <file alias="dark_nanquim_line.svg">line-escuro.svg</file>
     </qresource>
 </RCC>

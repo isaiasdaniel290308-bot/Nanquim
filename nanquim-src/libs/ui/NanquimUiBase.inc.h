@@ -352,6 +352,7 @@ const char *RULER = "<path d='M3 17L17 3l4 4L7 21z'/><path d='M7 13l2 2M10 10l2 
 const char *REFERENCE = "<rect x='3.5' y='4.5' width='17' height='15' rx='2'/><circle cx='9' cy='10' r='1.8'/><path d='M20.5 16l-5-5-8 8.5'/>";
 const char *INSERT_IMAGE = "<rect x='3.5' y='5.5' width='13' height='13' rx='2'/><path d='M3.5 15l4-4 5 5'/><path d='M19 3v6M16 6h6'/>";
 const char *TIMELAPSE = "<rect x='3.5' y='5.5' width='17' height='13' rx='2'/><path d='M10 9.5v5l4.5-2.5z'/>";
+const char *FIX_LINE = "<path d='M3.5 18.5C8 18.5 8 7 12.5 7c3 0 3.5 4 8 4'/><circle cx='12.5' cy='7' r='2.4' fill='currentColor'/><path d='M12.5 14v6.5M10 18l2.5 2.5L15 18'/>";
 const char *BALLOON = "<path d='M12 4c5 0 9 2.9 9 6.5S17 17 12 17c-.9 0-1.8-.1-2.6-.3L5 19.5l1.2-3.6C4.2 14.7 3 12.7 3 10.5 3 6.9 7 4 12 4z'/>";
 const char *PANELS = "<rect x='3.5' y='3.5' width='17' height='17' rx='1.5'/><path d='M3.5 10h17M12 10v10.5'/>";
 const char *MORE = "<circle cx='5' cy='12' r='1.8' fill='currentColor' stroke='none'/><circle cx='12' cy='12' r='1.8' fill='currentColor' stroke='none'/><circle cx='19' cy='12' r='1.8' fill='currentColor' stroke='none'/>";
@@ -438,6 +439,7 @@ const char *nqToolSvg(const QString &toolId)
         {QStringLiteral("KisToolSelectElliptical"), Svg::SELECT_ELLIPSE},
         {QLatin1String(NanquimBalloon::TOOL_ID), Svg::BALLOON},
         {QLatin1String(NanquimFrame::TOOL_ID), Svg::PANELS},
+        {QLatin1String(NanquimLine::TOOL_ID), Svg::FIX_LINE},
         {QStringLiteral("PanTool"), Svg::HAND},
         {QStringLiteral("ZoomTool"), Svg::ZOOM},
         {QStringLiteral("ToolReferenceImages"), Svg::REFERENCE},
@@ -502,6 +504,9 @@ void showGalleryAnimated(KisMainWindow *mw);
 QWidget *buildCommunityPage(KisMainWindow *mw, QWidget *parent);
 bool nqConfirm(KisMainWindow *mw, const QString &section, const QString &title, const QString &text, const QString &confirm);
 void showToast(KisMainWindow *mw, const QString &text);
+void newLineLayer(KisMainWindow *mw);
+void toggleLineLayer(KisMainWindow *mw);
+void updateLineBars(KisMainWindow *mw, bool animate);
 
 // ---------------------------------------------------------------------------
 // Animações
