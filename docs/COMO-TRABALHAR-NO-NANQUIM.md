@@ -77,13 +77,15 @@ Guia para qualquer pessoa ou IA que for mexer no código do Nanquim nesta arquit
 - Cada linha guarda o caminho, o pincel (XML, uma vez só por pincel) e **a própria imagem** em quadradinhos de 64 px compactados. Apagar ou corrigir uma refaz só os quadradinhos dela, com as imagens das outras. Nada é pintado de novo sem precisar.
 - `NanquimLine::newStroke` é a porta de entrada de todo traço. Numa camada comum devolve o traço de sempre.
 - **Outra ferramenta mexeu na camada?** `synced()` compara a página com as linhas antes de cada mudança: o que sumiu vira borracha nas linhas, o que apareceu vira uma pintura por cima (`Patch`). Por isso nada se perde, mesmo com uma ferramenta que não conhece linhas.
-- Girar, espelhar e mudar o tamanho da imagem transformam a imagem de cada linha pelo mesmo caminho do Krita (`transformLayer`), e não pintam de novo: o que a borracha comeu continua comido.
+- **Mudar de tamanho não borra**: `remade()` pinta a linha de novo com o caminho transformado. Como isso traria de volta o que a borracha comeu, a linha também é pintada no tamanho antigo, e a diferença para a imagem guardada vira máscara (`Bites`). `Line::seal` pula essa segunda pintura quando ninguém mexeu na linha.
+- Na imagem inteira (`transformLayer`): quarto de volta e espelho só trocam os pontos de lugar; no resto as linhas são refeitas. Pincel que sorteia ou com textura de papel vai esticado, porque pintado de novo mudaria de cara.
+- A ferramenta Transformar, numa camada de traço, abre "Corrigir linha › Escolher" com as linhas da seleção (ou todas) já escolhidas. Para distorcer ou liquidificar é preciso virar camada comum antes.
 - `redrawn()` pinta uma linha com o pincel dela numa imagem escondida (`Workshop`). **Nunca chame na linha da tela.** O pincel precisa estar montado antes, na linha da tela, com `prepareBrush`: montar lê o banco de recursos, que não aceita outras linhas.
 - **Não use `QtConcurrent::blockingMap` aqui.** No Qt 5, uma divisão dentro de outra trava quando faltam vagas (travou de verdade, com dois núcleos). O `parallel()` de `NanquimLines.cpp` nunca espera por vaga.
 - Num cruzamento, o corte é no meio da outra linha. Numa quina (a outra acaba ali, `Crossing::corner`), vai até a borda de fora dela, senão o canto fica mordido.
 - No arquivo: anotação `nanquim-tracos`, formato `NQT1`. `attach(image)` precisa rodar quando a página abre, senão as linhas não são lidas nem salvas.
-- Testes: `testes/traco.cpp` (geometria, roda no `checar.sh`) e `testes/krita/linhas.sh` (motor de verdade, precisa da cópia local do Krita compilada; com `peso`, mede). No PC, com 2.000 linhas numa A4 de 600 pontos: 20 ms por traço, 28 ms por toque da borracha, 26 MB.
-- Ficam de fora os pincéis que misturam a tinta de baixo (`brushWorks`). A ferramenta Transformar do Krita transforma as linhas em imagem; o app avisa.
+- Testes: `testes/traco.cpp` (geometria, roda no `checar.sh`) e `testes/krita/linhas.sh` (motor de verdade, precisa da cópia local do Krita compilada; com `peso`, mede). No PC, com 2.000 linhas numa A4 de 600 pontos: 20 ms por traço, 30 ms por toque da borracha, 26 MB, e 14 s para refazer a página toda em outro tamanho (em levas, dá para ver chegando).
+- Ficam de fora os pincéis que misturam a tinta de baixo (`brushWorks`).
 
 ### Pressão da caneta (PC)
 

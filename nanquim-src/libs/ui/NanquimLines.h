@@ -71,6 +71,7 @@ struct Line {
     /// Na pintura de fora (Patch), os pontos e quais deles valem.
     QHash<qint64, QByteArray> tiles;
     const KoColorSpace *pixels = nullptr; ///< nulo = só opacidade
+    quint64 seal = 0;        ///< a soma das imagens logo que ela foi pintada. Igual à de agora: ninguém apagou nada
 
     Samples samples;         ///< o caminho em pedacinhos, pronto para comparar
     QRectF box;
@@ -176,6 +177,9 @@ private:
 
 /// várias de uma vez, em paralelo. Quem não puder ser refeita volta como estava.
 KRITAUI_EXPORT QVector<LineSP> redrawnAll(const QVector<QPair<LineSP, Path>> &lines);
+/// As linhas em outro tamanho ou ângulo, **pintadas de novo** com o pincel delas: a borda continua nítida.
+/// O que a borracha já tinha comido continua comido. Quem não tem caminho (pintura de fora) é esticado.
+KRITAUI_EXPORT QVector<LineSP> remade(const QVector<LineSP> &lines, const QTransform &t);
 /// a mesma linha em outro lugar, sem pintar de novo: os pontos são os mesmos
 KRITAUI_EXPORT LineSP shifted(const Line &line, const QPoint &delta);
 

@@ -44,6 +44,7 @@
 #include <kis_layer_utils.h>
 #include <kis_node.h>
 #include <kis_paint_device.h>
+#include <kis_perspectivetransform_worker.h>
 #include <kis_paint_layer.h>
 #include <kis_painter.h>
 #include <kis_pixel_selection.h>
@@ -593,6 +594,7 @@ struct Ink {
     QBitArray flags;
     PenSP pen;
     qreal size = 0;
+    bool whole = false; ///< a tinta é toda desta linha, sem seleção nem espelho no meio
 };
 
 /// de que grupo é cada ponto da imagem, pelo caminho mais perto
@@ -677,6 +679,16 @@ int imageBytes(const Line &line)
 }
 
 /// As linhas de um traço: uma por caminho (o espelho faz duas, o pincel múltiplo faz várias).
+// a soma das imagens de uma linha, para saber depois se alguém mexeu nelas
+quint64 sealOf(const Line &line)
+{
+    quint64 sum = 1;
+    for (auto it = line.tiles.constBegin(); it != line.tiles.constEnd(); ++it) {
+        sum += quint64(qHash(it.key(), 7)) * (quint64(qHash(*it, 11)) * 2 + 1);
+    }
+    return sum ? sum : 1;
+}
+
 QVector<LineSP> linesFrom(const Raw &raw, QVector<Path> paths, const Ink &ink)
 {
     Line base;
@@ -726,6 +738,7 @@ QVector<LineSP> linesFrom(const Raw &raw, QVector<Path> paths, const Ink &ink)
             if (!parts[i].value(g).isEmpty()) line->tiles.insert(keys[i], parts[i][g]);
         }
         line->prepare();
+        if (ink.whole) line->seal = sealOf(*line);
         if (!line->tiles.isEmpty()) out << line;
     }
     return out;
@@ -1478,6 +1491,7 @@ protected:
             ink.pen = penFor(preset);
             ink.size = ink.pen ? ink.pen->size : 0;
             if (s->selection) clipPaths(&paths, raw);
+            ink.whole = !s->selection && paths.size() == 1;
             s->added = linesFrom(raw, paths, ink);
             QSharedPointer<State> next(new State(*s->before));
             next->items += s->added;
@@ -1751,6 +1765,7 @@ LineSP redrawn(const Line &from, const Path &path)
     ink.flags = from.flags;
     ink.pen = from.pen;
     ink.size = from.pen->size * 4;
+    ink.whole = true;
     const QVector<LineSP> lines = linesFrom(raw, {path}, ink);
     if (lines.isEmpty()) return LineSP();
     QSharedPointer<Line> out(new Line(*lines.first()));
@@ -1798,14 +1813,174 @@ LineSP shifted(const Line &line, const QPoint &delta)
         const QByteArray p = packed(reinterpret_cast<const quint8*>(it->constData()), bytes);
         if (!p.isEmpty()) out->tiles.insert(it.key(), p);
     }
+    out->seal = line.seal && line.seal == sealOf(line) ? sealOf(*out) : 0;
     return out;
 }
 
 // ---------------------------------------------------------------------------
-// A imagem inteira girou, espelhou ou mudou de tamanho. Cada linha leva a própria imagem junto, pelo
-// mesmo caminho dos pontos de uma camada comum: o resultado na página é o mesmo, e o que a borracha
-// comeu continua comido. Ela só é pintada de novo quando alguém a corrige.
+// Mudar de tamanho sem borrar. Esticar os pontos de uma linha amolece a borda; aqui ela é pintada de
+// novo, com o pincel e o caminho dela, no tamanho pedido. Só que pintar de novo também traria de volta
+// o que a borracha comeu: por isso a linha é pintada uma vez no tamanho antigo, e a diferença para a
+// imagem guardada vira uma máscara que acompanha a mudança.
 // ---------------------------------------------------------------------------
+QByteArray alphaOf(const Line &line, qint64 key)
+{
+    const auto it = line.tiles.constFind(key);
+    if (it == line.tiles.constEnd()) return QByteArray();
+    const QByteArray data = unpacked(*it, tileBytes(line));
+    if (!line.pixels) return data;
+    QByteArray out(AREA, '\0');
+    const int size = int(line.pixels->pixelSize());
+    for (int i = 0; i < AREA; i++) out[i] = char(line.pixels->opacityU8(reinterpret_cast<const quint8*>(data.constData()) + i * size));
+    return out;
+}
+
+class Bites
+{
+public:
+    /// `kept` é a imagem guardada; `whole`, a mesma linha pintada de novo no mesmo lugar
+    Bites(const Line &kept, const Line &whole)
+    {
+        QSet<qint64> keys;
+        for (auto it = whole.tiles.constBegin(); it != whole.tiles.constEnd(); ++it) keys.insert(it.key());
+        for (auto it = kept.tiles.constBegin(); it != kept.tiles.constEnd(); ++it) keys.insert(it.key());
+        for (qint64 key : qAsConst(keys)) {
+            const QByteArray k = alphaOf(kept, key), w = alphaOf(whole, key);
+            for (int i = 0; i < AREA; i++) {
+                const int a = k.isEmpty() ? 0 : quint8(k[i]), b = w.isEmpty() ? 0 : quint8(w[i]);
+                m_ink += b > 24;
+                m_gone += b - a > 24;
+                m_extra += a - b > 48;
+            }
+            m_kept.insert(key, k);
+            m_whole.insert(key, w);
+        }
+        if (!any() || loose()) return;
+        for (qint64 key : qAsConst(keys)) {
+            for (int dy = -1; dy <= 1; dy++) {
+                for (int dx = -1; dx <= 1; dx++) build(tileKey(tileCol(key) + dx, tileRow(key) + dy));
+            }
+        }
+        m_kept.clear();
+        m_whole.clear();
+    }
+    /// a borracha tirou alguma coisa
+    bool any() const { return m_gone > 4; }
+    /// o pincel sorteia: pintar de novo dá outro desenho, e não dá para comparar
+    bool loose() const { return m_extra * 50 > m_ink; }
+
+    /// quanto fica no ponto p (0 a 1)
+    qreal at(const QPointF &p) const
+    {
+        const qreal x = p.x() - 0.5, y = p.y() - 0.5;
+        const int x0 = int(std::floor(x)), y0 = int(std::floor(y));
+        const qreal u = x - x0, v = y - y0;
+        return ((1 - v) * ((1 - u) * value(x0, y0) + u * value(x0 + 1, y0)) + v * ((1 - u) * value(x0, y0 + 1) + u * value(x0 + 1, y0 + 1))) / 255.0;
+    }
+
+private:
+    enum { PAD = 4, WIDE = TILE + 2 * PAD };
+    static int pick(const QHash<qint64, QByteArray> &from, int x, int y)
+    {
+        const auto it = from.constFind(tileKey(x >> 6, y >> 6));
+        return it == from.constEnd() || it->isEmpty() ? 0 : quint8(it->at((y & 63) * TILE + (x & 63)));
+    }
+    int value(int x, int y) const
+    {
+        const auto it = m_mask.constFind(tileKey(x >> 6, y >> 6));
+        return it == m_mask.constEnd() ? 255 : quint8(it->at((y & 63) * TILE + (x & 63)));
+    }
+    void build(qint64 key)
+    {
+        if (m_mask.contains(key)) return;
+        const int left = tileCol(key) * TILE - PAD, top = tileRow(key) * TILE - PAD;
+        QVector<int> now(WIDE * WIDE, -1);
+        bool cut = false;
+        for (int y = 0; y < WIDE; y++) {
+            for (int x = 0; x < WIDE; x++) {
+                const int w = pick(m_whole, left + x, top + y);
+                if (w <= 24) continue; // na beirada a conta não vale nada: ela copia o vizinho, logo abaixo
+                const int k = pick(m_kept, left + x, top + y);
+                now[y * WIDE + x] = w - k <= 8 ? 255 : k * 255 / w;
+                cut |= w - k > 8;
+            }
+        }
+        if (!cut) return; // inteiro
+        for (int pass = 0; pass < PAD; pass++) {
+            const QVector<int> old = now;
+            for (int y = 0; y < WIDE; y++) {
+                for (int x = 0; x < WIDE; x++) {
+                    if (old[y * WIDE + x] >= 0) continue;
+                    int sum = 0, count = 0;
+                    for (int j = qMax(0, y - 1); j <= qMin(WIDE - 1, y + 1); j++) {
+                        for (int i = qMax(0, x - 1); i <= qMin(WIDE - 1, x + 1); i++) {
+                            if (old[j * WIDE + i] < 0) continue;
+                            sum += old[j * WIDE + i];
+                            count++;
+                        }
+                    }
+                    if (count) now[y * WIDE + x] = sum / count;
+                }
+            }
+        }
+        QByteArray out(AREA, char(0xff));
+        for (int y = 0; y < TILE; y++) {
+            for (int x = 0; x < TILE; x++) {
+                const int m = now[(y + PAD) * WIDE + x + PAD];
+                if (m >= 0) out[y * TILE + x] = char(m);
+            }
+        }
+        m_mask.insert(key, out);
+    }
+
+    QHash<qint64, QByteArray> m_kept, m_whole, m_mask;
+    qint64 m_ink = 0, m_gone = 0, m_extra = 0;
+};
+
+/// A linha pintada de novo depois da transformação, com as mordidas da borracha. `loose`: o pincel
+/// sorteia, então ela sai com outros grãos (e sem as mordidas). Nulo se não deu para pintar.
+LineSP remadeLine(const Line &from, const QTransform &t, bool *loose = nullptr)
+{
+    const LineSP next = redrawn(from, mapped(from.path, t));
+    if (!next) return LineSP();
+    if (!loose && from.seal && from.seal == sealOf(from)) return next; // ainda está como saiu do pincel
+    const LineSP whole = redrawn(from, from.path);
+    if (!whole) return LineSP();
+    const Bites bites(from, *whole);
+    if (loose) *loose = bites.loose();
+    if (!bites.any() || bites.loose()) return next;
+
+    bool ok = false;
+    const QTransform back = t.inverted(&ok);
+    if (!ok) return next;
+    QSharedPointer<Line> out(new Line(*next));
+    const int bytes = tileBytes(*next);
+    for (auto it = out->tiles.begin(); it != out->tiles.end();) {
+        const int left = tileCol(it.key()) * TILE, top = tileRow(it.key()) * TILE;
+        QByteArray data = unpacked(*it, bytes), mask(AREA, char(0xff));
+        bool touched = false;
+        for (int y = 0; y < TILE; y++) {
+            for (int x = 0; x < TILE; x++) {
+                const qreal m = bites.at(back.map(QPointF(left + x + 0.5, top + y + 0.5)));
+                if (m >= 0.999) continue;
+                mask[y * TILE + x] = char(qRound(m * 255));
+                touched = true;
+            }
+        }
+        if (touched) {
+            if (out->pixels) {
+                out->pixels->applyAlphaU8Mask(reinterpret_cast<quint8*>(data.data()), reinterpret_cast<const quint8*>(mask.constData()), AREA);
+            } else {
+                for (int i = 0; i < AREA; i++) data[i] = char(quint8(data[i]) * quint8(mask[i]) / 255);
+            }
+            *it = packed(reinterpret_cast<const quint8*>(data.constData()), bytes);
+        }
+        if (it->isEmpty()) it = out->tiles.erase(it);
+        else ++it;
+    }
+    return out;
+}
+
 QHash<qint64, QByteArray> tilesFrom(KisPaintDeviceSP pixels, KisPaintDeviceSP which, const QPoint &offset)
 {
     QHash<qint64, QByteArray> out;
@@ -1831,6 +2006,47 @@ QHash<qint64, QByteArray> tilesFrom(KisPaintDeviceSP pixels, KisPaintDeviceSP wh
     return out;
 }
 
+/// a imagem da linha esticada como uma camada comum; `pixels` transforma uma imagem que está em `offset`
+LineSP resampled(const Line &from, const QTransform &local, const QPoint &offset, const std::function<void(KisPaintDeviceSP)> &pixels)
+{
+    const KoColorSpace *alpha = KoColorSpaceRegistry::instance()->alpha8(), *cs = from.pixels ? from.pixels : alpha;
+    const int points = AREA * int(cs->pixelSize());
+    KisPaintDeviceSP image = new KisPaintDevice(cs), which = from.kind == Line::Patch ? new KisPaintDevice(alpha) : nullptr;
+    for (auto it = from.tiles.constBegin(); it != from.tiles.constEnd(); ++it) {
+        const QByteArray data = unpacked(*it, tileBytes(from));
+        const QRect rect = QRect(tileCol(it.key()) * TILE, tileRow(it.key()) * TILE, TILE, TILE).translated(offset);
+        image->writeBytes(reinterpret_cast<const quint8*>(data.constData()), rect);
+        if (which) which->writeBytes(reinterpret_cast<const quint8*>(data.constData()) + points, rect);
+    }
+    pixels(image);
+    if (which) pixels(which);
+    QSharedPointer<Line> to(new Line(from));
+    to->tiles = tilesFrom(image, which, offset);
+    to->path = mapped(from.path, local);
+    to->prepare();
+    return to;
+}
+
+QVector<LineSP> remade(const QVector<LineSP> &lines, const QTransform &t)
+{
+    QVector<LineSP> out(lines.size());
+    parallel(lines.size(), [&](int i) {
+        const Line &from = *lines[i];
+        if (from.editable()) out[i] = remadeLine(from, t);
+        if (!out[i]) {
+            out[i] = resampled(from, t, QPoint(), [&t](KisPaintDeviceSP image) {
+                KisPerspectiveTransformWorker(image, t, false, nullptr).run();
+            });
+        }
+    });
+    return out;
+}
+
+// ---------------------------------------------------------------------------
+// A imagem inteira girou, espelhou ou mudou de tamanho. Meia volta, um quarto de volta e espelho só
+// trocam os pontos de lugar, e cada linha leva a própria imagem junto. No resto, ela é pintada de novo.
+// Pincel que sorteia ou com textura de papel vai esticado: pintado de novo, mudaria de cara.
+// ---------------------------------------------------------------------------
 bool transformLayer(KisNode *layer, const QTransform &t, const std::function<void(KisPaintDeviceSP)> &pixels, KisUndoAdapter *undo)
 {
     KisNodeSP node(layer);
@@ -1839,26 +2055,19 @@ bool transformLayer(KisNode *layer, const QTransform &t, const std::function<voi
     const StateSP before = stateOf(node), now = synced(node);
     const QPoint offset(dev->x(), dev->y());
     const QTransform local = QTransform::fromTranslate(offset.x(), offset.y()) * t * QTransform::fromTranslate(-offset.x(), -offset.y());
+    const auto whole = [](qreal v) { return qAbs(v - std::round(v)) < 1e-6 && qAbs(v) < 1.5; };
+    const bool exact = whole(t.m11()) && whole(t.m12()) && whole(t.m21()) && whole(t.m22());
 
     QVector<LineSP> moved(now->items.size());
     parallel(moved.size(), [&](int i) {
         const Line &from = *now->items[i];
-        const KoColorSpace *cs = from.pixels ? from.pixels : KoColorSpaceRegistry::instance()->alpha8();
-        const int points = AREA * int(cs->pixelSize());
-        KisPaintDeviceSP image = new KisPaintDevice(cs), which = from.kind == Line::Patch ? new KisPaintDevice(KoColorSpaceRegistry::instance()->alpha8()) : nullptr;
-        for (auto it = from.tiles.constBegin(); it != from.tiles.constEnd(); ++it) {
-            const QByteArray data = unpacked(*it, tileBytes(from));
-            const QRect rect = tileRect(dev, it.key());
-            image->writeBytes(reinterpret_cast<const quint8*>(data.constData()), rect);
-            if (which) which->writeBytes(reinterpret_cast<const quint8*>(data.constData()) + points, rect);
+        if (!exact && from.editable()) {
+            const KisPaintOpPresetSP brush = presetOf(from.pen);
+            bool loose = false;
+            if (brush && !brush->settings()->getBool("Texture/Pattern/Enabled", false)) moved[i] = remadeLine(from, local, &loose);
+            if (loose) moved[i] = LineSP();
         }
-        pixels(image);
-        if (which) pixels(which);
-        QSharedPointer<Line> to(new Line(from));
-        to->tiles = tilesFrom(image, which, offset);
-        to->path = mapped(from.path, local);
-        to->prepare();
-        moved[i] = to;
+        if (!moved[i]) moved[i] = resampled(from, local, offset, pixels);
     });
     QSharedPointer<State> next(new State());
     for (const LineSP &l : qAsConst(moved)) if (!l->tiles.isEmpty()) next->items << l;
@@ -2214,6 +2423,24 @@ private:
     KisImageWSP m_image;
 };
 
+/// as páginas abertas que têm camada de traço
+QVector<KisImageWSP> &openImages()
+{
+    static QVector<KisImageWSP> s_images;
+    return s_images;
+}
+
+/// Um comando vai transformar uma imagem. Ele trabalha em outra linha, onde não dá para montar pincéis.
+void prepareImages()
+{
+    if (QThread::currentThread() != qApp->thread()) return;
+    for (const KisImageWSP &weak : qAsConst(openImages())) {
+        if (KisImageSP image = weak.toStrongRef()) {
+            KisLayerUtils::recursiveApplyNodes(KisNodeSP(image->root()), [](KisNodeSP node) { if (isLineLayer(node)) prepareBrushes(stateOf(node)); });
+        }
+    }
+}
+
 void attach(KisImageSP image)
 {
     if (!image) return;
@@ -2232,8 +2459,12 @@ void attach(KisImageSP image)
         if (!any) return;
     }
     image->addAnnotation(new Archive(image));
+    QVector<KisImageWSP> &open = openImages();
+    open.erase(std::remove_if(open.begin(), open.end(), [](const KisImageWSP &i) { return !i.isValid(); }), open.end());
+    open << KisImageWSP(image);
     Workshop::instance(); // nasce aqui, na linha da tela
     NanquimLinesHook::transform = transformLayer;
+    NanquimLinesHook::prepare = prepareImages;
     NanquimLinesHook::merge = mergeLayers;
 }
 

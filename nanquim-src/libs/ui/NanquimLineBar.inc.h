@@ -90,10 +90,14 @@ void buildLineEraserBar(KisMainWindow *mw)
     if (KoToolManager *tm = KoToolManager::instance()) {
         QObject::connect(tm, &KoToolManager::changedTool, bar, [guard, refresh, tm](KoCanvasController *) {
             refresh();
-            // a ferramenta Transformar só conhece pontos: as linhas virariam uma imagem
-            if (guard && tm->activeToolId() == QLatin1String("KisToolTransform") && guard->viewManager()
-                && hasLines(guard->viewManager()->activeNode())) {
-                showToast(guard, i18n("Para girar ou aumentar sem perder as linhas, use Corrigir linha, Escolher."));
+            // Transformar só conhece pontos e borraria as linhas. Numa camada de traço, as mesmas alças
+            // aparecem em volta das linhas, e elas são pintadas de novo no tamanho pedido.
+            if (guard && tm->activeToolId() == QLatin1String("KisToolTransform")) {
+                QTimer::singleShot(0, guard.data(), [guard, tm]() {
+                    if (!guard || tm->activeToolId() != QLatin1String("KisToolTransform") || !chooseForTransform(guard->viewManager())) return;
+                    if (QAction *tool = act(guard, TOOL_ID)) tool->trigger();
+                    showToast(guard, i18n("As linhas são refeitas no tamanho novo, sem borrar."));
+                });
             }
         });
     }

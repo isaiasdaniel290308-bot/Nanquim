@@ -29,6 +29,10 @@ KisNodeSP activeLineLayer(KisViewManager *vm);
 /// cria uma camada de traço logo acima da ativa e passa a usá-la
 bool addLineLayer(KisViewManager *vm);
 
+/// Escolhe o que a ferramenta Transformar pegaria: as linhas dentro da seleção, ou todas se não há
+/// seleção. Falso se não há linha nenhuma para escolher.
+bool chooseForTransform(KisViewManager *vm);
+
 enum ChosenAction { UseColor, UseBrush, Duplicate, Remove, ChooseAll, ChooseNone };
 /// age nas linhas escolhidas. Falso se não havia o que fazer.
 bool applyToChosen(KisViewManager *vm, ChosenAction action);

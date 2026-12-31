@@ -1,4 +1,4 @@
-From ba97ae5ce16a0985bbf391f6ec02ba96436f6a85 Mon Sep 17 00:00:00 2001
+From aa5177e5178d07f013e4e47472d6ccd063d02d24 Mon Sep 17 00:00:00 2001
 From: Nanquim <nanquim@local>
 Date: Thu, 31 Dec 2026 05:54:19 +0000
 Subject: [PATCH] =?UTF-8?q?Nanquim:=20ganchos=20da=20camada=20de=20tra?=
@@ -16,16 +16,16 @@ linha que salva.
  libs/image/brushengine/kis_paint_information.cc   | 14 ++++++++++++++
  libs/image/brushengine/kis_paint_information.h    |  4 ++++
  libs/image/kis_annotation.h                       |  4 +++-
- libs/image/kis_layer.cc                           |  7 +++++++
+ libs/image/kis_layer.cc                           |  8 ++++++++
  libs/image/kis_paint_layer.cc                     |  2 ++
  .../processing/kis_mirror_processing_visitor.cpp  |  7 +++++++
  .../processing/kis_mirror_processing_visitor.h    |  1 +
- .../kis_transform_processing_visitor.cpp          |  9 ++++++++-
+ .../kis_transform_processing_visitor.cpp          | 10 +++++++++-
  .../processing/kis_transform_processing_visitor.h |  1 +
  libs/ui/tool/kis_figure_painting_tool_helper.cpp  |  3 ++-
  libs/ui/tool/kis_tool_freehand.cc                 |  9 +++++++++
  plugins/paintops/libpaintop/KisStandardOptions.h  | 15 ++++++++++++++-
- 12 files changed, 72 insertions(+), 4 deletions(-)
+ 12 files changed, 74 insertions(+), 4 deletions(-)
 
 diff --git a/libs/image/brushengine/kis_paint_information.cc b/libs/image/brushengine/kis_paint_information.cc
 index d5f8599fde..4b0160ffef 100644
@@ -112,7 +112,7 @@ index e914ae8d32..2bcb83fc47 100644
      }
  
 diff --git a/libs/image/kis_layer.cc b/libs/image/kis_layer.cc
-index e7dd90fe48..4fa06a5ce8 100644
+index e7dd90fe48..79b447d87e 100644
 --- a/libs/image/kis_layer.cc
 +++ b/libs/image/kis_layer.cc
 @@ -7,6 +7,7 @@
@@ -123,7 +123,7 @@ index e7dd90fe48..4fa06a5ce8 100644
  
  
  #include <klocalizedstring.h>
-@@ -469,8 +470,14 @@ void KisLayer::fillMergedLayerTemplate(KisLayerSP dstLayer, KisLayerSP prevLayer
+@@ -469,8 +470,15 @@ void KisLayer::fillMergedLayerTemplate(KisLayerSP dstLayer, KisLayerSP prevLayer
              gc.bitBlt(layerProjectionExtent.topLeft(), this->projection(), layerProjectionExtent);
          }
      }
@@ -133,6 +133,7 @@ index e7dd90fe48..4fa06a5ce8 100644
  }
  
 +std::function<bool(KisNode *, const QTransform &, const std::function<void(KisPaintDeviceSP)> &, KisUndoAdapter *)> NanquimLinesHook::transform;
++std::function<void()> NanquimLinesHook::prepare;
 +std::function<void(KisNode *, KisNode *, KisNode *)> NanquimLinesHook::merge;
 +
  void KisLayer::registerClone(KisCloneLayerWSP clone)
@@ -196,7 +197,7 @@ index 2b83443aac..1566e66cbf 100644
      qreal m_axis = 0.0;
  
 diff --git a/libs/image/processing/kis_transform_processing_visitor.cpp b/libs/image/processing/kis_transform_processing_visitor.cpp
-index 3c9024bd5c..5a527f058e 100644
+index 3c9024bd5c..7857ac08c5 100644
 --- a/libs/image/processing/kis_transform_processing_visitor.cpp
 +++ b/libs/image/processing/kis_transform_processing_visitor.cpp
 @@ -36,6 +36,7 @@
@@ -207,7 +208,13 @@ index 3c9024bd5c..5a527f058e 100644
  
  
  KisTransformProcessingVisitor::
-@@ -58,6 +59,7 @@ KisTransformProcessingVisitor(qreal  xscale, qreal  yscale,
+@@ -53,11 +54,13 @@ KisTransformProcessingVisitor(qreal  xscale, qreal  yscale,
+     , m_shapesCorrection(shapesCorrection)
+     , m_selectionHelper(0, KisSelectionBasedProcessingHelper::Functor())
+ {
++    if (NanquimLinesHook::prepare) NanquimLinesHook::prepare();
+ }
+ 
  void KisTransformProcessingVisitor::setSelection(KisSelectionSP selection)
  {
      m_selectionHelper.setSelection(selection);
@@ -215,7 +222,7 @@ index 3c9024bd5c..5a527f058e 100644
  }
  
  KUndo2Command *KisTransformProcessingVisitor::createInitCommand()
-@@ -77,7 +79,12 @@ void KisTransformProcessingVisitor::visit(KisNode *node, KisUndoAdapter *undoAda
+@@ -77,7 +80,12 @@ void KisTransformProcessingVisitor::visit(KisNode *node, KisUndoAdapter *undoAda
  
  void KisTransformProcessingVisitor::visit(KisPaintLayer *layer, KisUndoAdapter *undoAdapter)
  {

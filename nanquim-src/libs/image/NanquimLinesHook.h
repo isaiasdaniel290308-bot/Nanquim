@@ -20,6 +20,8 @@ class KisUndoAdapter;
 struct KRITAIMAGE_EXPORT NanquimLinesHook {
     /// a camada, a transformação e como aplicá-la aos pontos; falso = seguir como sempre
     static std::function<bool(KisNode *, const QTransform &, const std::function<void(KisPaintDeviceSP)> &, KisUndoAdapter *)> transform;
+    /// na linha da tela, antes de um comando que transforma a imagem
+    static std::function<void()> prepare;
     /// a camada nova já tem os pontos das duas; `above` pode ser nulo
     static std::function<void(KisNode *to, KisNode *below, KisNode *above)> merge;
 };

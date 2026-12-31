@@ -32,6 +32,8 @@
 #include <kis_node_manager.h>
 #include <kis_paint_device.h>
 #include <kis_paint_layer.h>
+#include <kis_random_accessor_ng.h>
+#include <kis_selection.h>
 #include <kis_undo_adapter.h>
 
 #include "NanquimLines.h"
@@ -80,6 +82,32 @@ void editOnce(KisImageSP image, KisNodeSP node, const KUndo2MagicString &name, c
     KisStrokeId id = image->startStroke(newEdit(node, image->postExecutionUndoAdapter(), name));
     image->addJob(id, newEditStep(step));
     image->endStroke(id);
+}
+
+bool chooseForTransform(KisViewManager *vm)
+{
+    KisNodeSP node = activeLineLayer(vm);
+    if (!node) return false;
+    KisSelectionSP selection = vm->selection();
+    const bool all = !selection || selection->selectedExactRect().isEmpty();
+    KisRandomConstAccessorSP mark = all ? KisRandomConstAccessorSP() : selection->projection()->createRandomConstAccessorNG();
+    const QPointF off(node->paintDevice()->x(), node->paintDevice()->y());
+    QSet<quint64> ids;
+    for (const LineSP &l : stateOf(node)->items) {
+        if (!l->editable()) continue;
+        int inside = 0;
+        for (const Sample &s : l->samples) {
+            if (all) break;
+            const QPointF p = s.p + off;
+            mark->moveTo(qFloor(p.x()), qFloor(p.y()));
+            inside += *mark->rawDataConst() > 127;
+        }
+        if (all || inside * 2 >= l->samples.size()) ids.insert(l->id); // a maior parte dela
+    }
+    if (ids.isEmpty()) return false;
+    Options::instance()->setMode(Pick);
+    Options::instance()->choose(ids);
+    return true;
 }
 
 bool applyToChosen(KisViewManager *vm, ChosenAction action)
@@ -233,6 +261,8 @@ public:
 
     QWidget *createOptionWidget() override;
 
+    // desfazer não solta as linhas escolhidas: dá para tentar outro tamanho logo em seguida
+    void requestUndoDuringStroke() override { if (m_live) cancelLive(); }
     void requestStrokeCancellation() override
     {
         if (m_live) cancelLive();
@@ -431,7 +461,7 @@ protected:
     }
 
 private:
-    enum Grip { None, Whole, Corner0, Corner1, Corner2, Corner3, Turn };
+    enum Grip { None, Whole, Corner0, Corner1, Corner2, Corner3, Side0, Side1, Side2, Side3, Turn };
 
     KisViewManager *manager() const { return static_cast<KisCanvas2*>(canvas())->viewManager(); }
     static QPointF offset(KisNodeSP node) { return QPointF(node->paintDevice()->x(), node->paintDevice()->y()); }
@@ -694,6 +724,8 @@ private:
     {
         return i == 0 ? b.topLeft() : i == 1 ? b.topRight() : i == 2 ? b.bottomRight() : b.bottomLeft();
     }
+    static QPointF side(const QRectF &b, int i) { return (corner(b, i) + corner(b, (i + 1) % 4)) / 2; } ///< cima, direita, baixo, esquerda
+    bool hasSide(const QRectF &b, int i) const { return (i % 2 ? b.height() : b.width()) > 72 * pixelsPerViewUnit(); }
     bool turnBelow(const QRectF &box) const // em cima não cabe: a alça de girar desce
     {
         KisNodeSP node = activeLineLayer(manager());
@@ -712,8 +744,19 @@ private:
         if (m_box.isEmpty()) return None;
         const QPointF q = p - off;
         const qreal s = pixelsPerViewUnit();
-        if (length(q - turnHandle(m_box)) < 22 * s) return Turn;
-        for (int i = 0; i < 4; i++) if (length(q - corner(m_box, i)) < 22 * s) return Grip(Corner0 + i);
+        Grip best = None;
+        qreal distance = 22 * s;
+        const auto offer = [&](Grip grip, const QPointF &at) {
+            if (length(q - at) >= distance) return;
+            distance = length(q - at);
+            best = grip;
+        };
+        offer(Turn, turnHandle(m_box));
+        for (int i = 0; i < 4; i++) {
+            offer(Grip(Corner0 + i), corner(m_box, i));
+            if (hasSide(m_box, i)) offer(Grip(Side0 + i), side(m_box, i));
+        }
+        if (best != None) return best;
         const Found f = find(p);
         if (f && Options::instance()->chosen().contains(f.id)) return Whole;
         // dentro da caixa também move, a não ser que haja outra linha embaixo da caneta
@@ -740,6 +783,15 @@ private:
             t.translate(fixed.x(), fixed.y());
             t.scale(k, k);
             t.translate(-fixed.x(), -fixed.y());
+        } else if (m_grip >= Side0 && m_grip <= Side3) {
+            // no meio de um lado: estica só nessa direção
+            const int i = m_grip - Side0;
+            const bool upright = i % 2 == 0;
+            const QPointF fixed = side(m_box, (i + 2) % 4), from = side(m_box, i) - fixed;
+            const qreal k = qMax<qreal>(0.05, dot(from + d, from) / qMax<qreal>(1, dot(from, from)));
+            t.translate(fixed.x(), fixed.y());
+            t.scale(upright ? 1 : k, upright ? k : 1);
+            t.translate(-fixed.x(), -fixed.y());
         }
         return t;
     }
@@ -753,19 +805,39 @@ private:
             const QSet<quint64> ids = o->chosen();
             const bool moveOnly = m_grip == Whole;
             if (t.isIdentity()) return;
-            editOnce(image(), node, moveOnly ? kundo2_i18n("Mover linhas") : m_grip == Turn ? kundo2_i18n("Girar linhas") : kundo2_i18n("Mudar o tamanho das linhas"),
-                     [t, ids, moveOnly](const StateSP &, const StateSP &now) {
-                QHash<quint64, QVector<LineSP>> next;
-                QVector<QPair<LineSP, Path>> again;
-                for (const LineSP &l : now->items) {
-                    if (!ids.contains(l->id) || !l->editable()) continue;
-                    if (moveOnly) next.insert(l->id, {shifted(*l, QPoint(qRound(t.dx()), qRound(t.dy())))});
-                    else again << qMakePair(l, mapped(l->path, t));
-                }
-                const QVector<LineSP> fresh = redrawnAll(again);
-                for (const LineSP &l : fresh) next.insert(l->id, {l});
-                return replaced(now, next);
-            });
+            // com todas as linhas escolhidas, o que outra ferramenta pintou na camada vai junto
+            const bool all = std::all_of(state->items.constBegin(), state->items.constEnd(),
+                                         [&](const LineSP &l) { return !l->editable() || ids.contains(l->id); });
+            QVector<quint64> order;
+            for (const LineSP &l : state->items) if (l->editable() && ids.contains(l->id)) order << l->id;
+            if (!moveOnly && order.size() > 150) {
+                manager()->showFloatingMessage(i18n("Refazendo %1 linhas no tamanho novo.", order.size()), QIcon(), 4000);
+            }
+            // em levas: numa página cheia dá para ver as linhas chegando, em vez de esperar tudo parado
+            const int batch = moveOnly ? order.size() + 1 : 48;
+            prepareBrushes(state);
+            KisImageSP img = image();
+            KisStrokeId id = img->startStroke(newEdit(node, img->postExecutionUndoAdapter(), moveOnly ? kundo2_i18n("Mover linhas")
+                                                      : m_grip == Turn ? kundo2_i18n("Girar linhas") : kundo2_i18n("Mudar o tamanho das linhas")));
+            for (int from = 0; from < order.size(); from += batch) {
+                const QSet<quint64> part = [&]() {
+                    QSet<quint64> p;
+                    for (int i = from; i < qMin(order.size(), from + batch); i++) p.insert(order[i]);
+                    return p;
+                }();
+                const bool rest = all && from == 0;
+                img->addJob(id, newEditStep([t, part, rest, moveOnly](const StateSP &, const StateSP &now) {
+                    QVector<LineSP> old;
+                    for (const LineSP &l : now->items) if (l->editable() ? part.contains(l->id) : rest) old << l;
+                    QVector<LineSP> fresh;
+                    if (moveOnly) for (const LineSP &l : qAsConst(old)) fresh << shifted(*l, QPoint(qRound(t.dx()), qRound(t.dy())));
+                    else fresh = remade(old, t);
+                    QHash<quint64, QVector<LineSP>> next;
+                    for (const LineSP &l : qAsConst(fresh)) next.insert(l->id, {l});
+                    return replaced(now, next);
+                }));
+            }
+            img->endStroke(id);
             return;
         }
         if (!m_moved) {
@@ -834,7 +906,10 @@ private:
         path.moveTo(top);
         path.lineTo(turn);
         drawOutline(gc, path, 0.7);
-        for (int i = 0; i < 4; i++) drawHandle(gc, t.map(corner(box, i)) + off, false);
+        for (int i = 0; i < 4; i++) {
+            drawHandle(gc, t.map(corner(box, i)) + off, false);
+            if (hasSide(box, i)) drawHandle(gc, t.map(side(box, i)) + off, false);
+        }
         drawHandle(gc, turn, false);
     }
 

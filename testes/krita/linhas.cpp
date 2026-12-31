@@ -326,9 +326,9 @@ int main(int argc, char **argv)
         KisFilterStrategy *filter = KisFilterStrategyRegistry::instance()->value("Bicubic");
         const Change changes[] = {
             {"girar 90", [](KisImageSP i) { i->rotateImage(M_PI / 2); }, 0.001},
-            {"girar 7", [](KisImageSP i) { i->rotateImage(7 * M_PI / 180); }, 0.05},
-            {"aumentar", [&](KisImageSP i) { i->scaleImage(QSize(1350, 1050), i->xRes(), i->yRes(), filter); }, 0.05},
-            {"diminuir", [&](KisImageSP i) { i->scaleImage(QSize(450, 350), i->xRes(), i->yRes(), filter); }, 0.05},
+            {"girar 7", [](KisImageSP i) { i->rotateImage(7 * M_PI / 180); }, 0.5},
+            {"aumentar", [&](KisImageSP i) { i->scaleImage(QSize(1350, 1050), i->xRes(), i->yRes(), filter); }, 0.5},
+            {"diminuir", [&](KisImageSP i) { i->scaleImage(QSize(450, 350), i->xRes(), i->yRes(), filter); }, 1.0}, // pintadas de novo, não esticadas
             {"espelhar", [](KisImageSP i) {
                 KisProcessingApplicator a(i, i->root(), KisProcessingApplicator::RECURSIVE, KisImageSignalVector(), kundo2_noi18n("x"));
                 a.applyVisitor(new KisMirrorProcessingVisitor(i->bounds(), Qt::Horizontal));
@@ -350,6 +350,14 @@ int main(int argc, char **argv)
             const StateSP now = synced(p->lines);
             double mean = 0;
             const int w = worst(shot(p->lines, p->image), shot(p->plain, p->image), &mean);
+            const auto ink = [](const QImage &i) {
+                qint64 sum = 0;
+                for (int y = 0; y < i.height(); y++) for (int x = 0; x < i.width(); x++) sum += qAlpha(i.pixel(x, y));
+                return double(sum);
+            };
+            const double more = ink(shot(p->lines, p->image)) / ink(shot(p->plain, p->image)) - 1;
+            shot(p->lines, p->image).save(QString("/tmp/m_%1_traco.png").arg(QString(c.name).replace(' ', '_')));
+            shot(p->plain, p->image).save(QString("/tmp/m_%1_comum.png").arg(QString(c.name).replace(' ', '_')));
             int loose = 0;
             qreal off = 0;
             for (const LineSP &l : now->items) {
@@ -358,7 +366,7 @@ int main(int argc, char **argv)
                 const QPointF m = pointAt(l->path, l->path.last() / 2) + QPointF(p->lines->paintDevice()->x(), p->lines->paintDevice()->y());
                 if (p->image->bounds().contains(m.toPoint())) off = qMax<qreal>(off, 255 - qAlpha(shot(p->lines, p->image).pixel(m.toPoint())));
             }
-            std::printf("   %-18s pior %3d média %.4f | %d linhas, %d de fora | falta no caminho %.0f\n", c.name, w, mean, now->strokes(), loose, off);
+            std::printf("   %-18s pior %3d média %.4f, tinta %+.1f%% | %d linhas, %d de fora | falta no caminho %.0f\n", c.name, w, mean, more * 100, now->strokes(), loose, off);
             check(mean <= c.most, "igual à camada comum");
             check(now->strokes() >= 3 && loose == 1, "as linhas continuam linhas");
             check(off < 60, "o caminho acompanha a tinta");
@@ -372,6 +380,72 @@ int main(int argc, char **argv)
             check(p->image->size() == size && worst(shot(p->lines, p->image), first) == 0, "desfazer volta tudo");
             check(synced(p->lines)->strokes() == 3 && exact(), "com as linhas também");
         }
+    }
+    {
+        std::printf("== mudar o tamanho sem borrar\n");
+        const auto sum = [](const QImage &a, const QImage &b) { // quanto da tinta de b está errada em a
+            double wrong = 0, all = 0;
+            for (int y = 0; y < b.height(); y++) {
+                for (int x = 0; x < b.width(); x++) {
+                    wrong += qAbs(qAlpha(a.pixel(x, y)) - qAlpha(b.pixel(x, y)));
+                    all += qAlpha(b.pixel(x, y));
+                }
+            }
+            return 100 * wrong / all;
+        };
+        const auto put = [](Page &p, const QVector<LineSP> &lines) {
+            LiveEdit e(p.lines);
+            QHash<quint64, QVector<LineSP>> gone;
+            for (const LineSP &l : e.now()->items) gone.insert(l->id, {});
+            e.show(replaced(e.now(), gone, lines));
+            e.commit(nullptr, kundo2_noi18n("x"));
+            return shot(p.lines, p.image);
+        };
+        Options::instance()->setEraser(EraseNormal);
+        Page p(1000, 800, brushOf(10, ink));
+        p.stroke(p.lines, curve({40, 60}, {230, 90}, 0.3));
+        p.stroke(p.lines, curve({120, 20}, {100, 190}, 0.1));
+        const QImage first = shot(p.lines, p.image);
+        const QVector<LineSP> small_ = stateOf(p.lines)->items;
+        const QTransform big = QTransform::fromScale(4, 4);
+        prepareBrushes(stateOf(p.lines)); // o app faz isto antes de cada correção
+
+        const QImage up = put(p, remade(small_, big));
+        Page native(1000, 800, brushOf(40, ink)); // o mesmo desenho, feito já no tamanho grande
+        QVector<QPointF> a = curve({40, 60}, {230, 90}, 0.3), b = curve({120, 20}, {100, 190}, 0.1);
+        for (QPointF &q : a) q *= 4;
+        for (QPointF &q : b) q *= 4;
+        native.stroke(native.plain, a);
+        native.stroke(native.plain, b);
+        const QImage right = shot(native.plain, native.image);
+        const QImage stretched = first.copy(0, 0, 250, 200).scaled(1000, 800, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+        const double good = sum(up, right), bad = sum(stretched, right);
+        std::printf("   4 vezes maior: errado em %.2f%% da tinta; esticando seria %.2f%%\n", good, bad);
+        up.save("/tmp/maior_traco.png");
+        stretched.save("/tmp/maior_comum.png");
+        check(good < 0.5 && good < bad / 3, "igual a ter desenhado grande");
+
+        QVector<LineSP> trip = small_;
+        for (int i = 0; i < 6; i++) {
+            trip = remade(trip, big);
+            trip = remade(trip, big.inverted());
+        }
+        const double worn = sum(put(p, trip), first);
+        std::printf("   crescer e encolher 6 vezes: errado em %.2f%%\n", worn);
+        check(worn < 0.5, "ir e voltar não gasta a linha");
+
+        put(p, small_);
+        p.stroke(p.lines, curve({40, 78}, {230, 108}, 0.3), true); // raspa o lado de baixo da linha
+        p.stroke(p.lines, {{110, 140}, {112, 142}}, true);
+        const QImage bitten = shot(p.lines, p.image);
+        const QVector<LineSP> cut = synced(p.lines)->items;
+        const QVector<LineSP> large = remade(cut, big);
+        const QImage grown = put(p, large);
+        const double back = sum(put(p, remade(large, big.inverted())), bitten), full = sum(first, bitten);
+        std::printf("   com mordidas da borracha: errado em %.2f%%; sem elas seria %.2f%%\n", back, full);
+        grown.save("/tmp/maior_mordida.png");
+        bitten.copy(0, 0, 250, 200).save("/tmp/mordida.png");
+        check(back < full / 3, "o que a borracha comeu continua comido");
     }
     {
         std::printf("== mesclar duas camadas de traço\n");
@@ -487,6 +561,11 @@ int main(int argc, char **argv)
         for (int i = 0; i < 20; i++) page.stroke(page.lines, all[i * 9 + 3], true);
         std::printf("   borracha comum: %.1f ms por passada\n", t.nsecsElapsed() / 1e6 / 20);
         check(worstDifference(page.lines) == 0, "a página continua igual às linhas");
+        prepareBrushes(stateOf(page.lines));
+        const QVector<LineSP> every = stateOf(page.lines)->items;
+        t.restart();
+        remade(every, QTransform::fromScale(1.2, 1.2));
+        std::printf("   aumentar a página toda, %d linhas: %.0f ms\n", every.size(), t.nsecsElapsed() / 1e6);
         attach(page.image);
         t.restart();
         KisAnnotationSP note = page.image->annotation("nanquim-tracos")->clone();
