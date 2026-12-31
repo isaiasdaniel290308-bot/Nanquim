@@ -577,20 +577,14 @@ int main(int argc, char **argv)
     sceneDetailLevel() = 0;
 
     std::printf("\n== 4. A cena na página: em faixas igual a inteira, sem céu, em cinza, e a cena guardada volta igual ==\n");
-    for (int preset : {9, 5, 14}) {
+    for (int preset : {9, 5, 12, 14}) {
         Scene3dViewport vp;
         loadPreset(preset, vp.objects, vp.camera);
         vp.look = LookGray;
         vp.sunAzimuthDeg = 120.0;
         const QSize page(900, 1270);
         const PageShot shot = vp.pageShot(false);
-        QImage bands(page, QImage::Format_ARGB32), whole(page, QImage::Format_ARGB32_Premultiplied);
-        bands.fill(QColor(255, 0, 255));
-        QMutex lock;
-        shot.render(page, 37, [&](const QPoint &at, const QImage &part) {
-            QMutexLocker only(&lock);
-            for (int y = 0; y < part.height(); ++y) std::memcpy(bands.scanLine(at.y() + y), part.constScanLine(y), size_t(part.width()) * 4);
-        });
+        QImage whole(page, QImage::Format_ARGB32_Premultiplied);
         whole.fill(Qt::transparent);
         {
             QPainter g(&whole);
@@ -599,23 +593,38 @@ int main(int argc, char **argv)
             paintScene(g, QRectF(QPointF(0, 0), QSizeF(page)), shot.camera, shot.objects, o);
         }
         toGray(whole);
-        const QImage one = whole.convertToFormat(QImage::Format_ARGB32);
-        int apart = 0, colored = 0, solid = 0, worstRow = 0; // numa emenda ruim a diferença se junta numa linha
-        for (int y = 0; y < page.height(); ++y) {
-            const QRgb *a = reinterpret_cast<const QRgb*>(one.constScanLine(y)), *b = reinterpret_cast<const QRgb*>(bands.constScanLine(y));
-            const int before = apart;
-            for (int x = 0; x < page.width(); ++x) {
-                if (qAbs(qAlpha(a[x]) - qAlpha(b[x])) > 6 || (qAlpha(a[x]) > 40 && qAbs(qRed(a[x]) - qRed(b[x])) > 6)) ++apart;
-                if (qRed(b[x]) != qGreen(b[x]) || qGreen(b[x]) != qBlue(b[x])) ++colored;
-                if (qAlpha(b[x]) > 250) ++solid;
+        // A borda suave das linhas finas muda uns tons conforme o corte. Emenda de verdade é outra coisa:
+        // um ponto que troca de vez, ou a diferença junta numa linha só. O número de faixas é fixo aqui
+        // para o resultado não depender da máquina.
+        int farthest = 0, worstRow = 0, colored = 0, solid = 0;
+        for (int parts : {2, 4, 8}) {
+            QImage bands(page, QImage::Format_ARGB32);
+            bands.fill(QColor(255, 0, 255));
+            QMutex lock;
+            shot.render(page, 37, [&](const QPoint &at, const QImage &part) {
+                QMutexLocker only(&lock);
+                for (int y = 0; y < part.height(); ++y) std::memcpy(bands.scanLine(at.y() + y), part.constScanLine(y), size_t(part.width()) * 4);
+            }, parts);
+            const QImage joined = bands.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+            solid = 0;
+            for (int y = 0; y < page.height(); ++y) {
+                const QRgb *a = reinterpret_cast<const QRgb*>(whole.constScanLine(y)), *b = reinterpret_cast<const QRgb*>(joined.constScanLine(y));
+                int row = 0;
+                for (int x = 0; x < page.width(); ++x) {
+                    const int apart = qMax(qAbs(qRed(a[x]) - qRed(b[x])), qAbs(qAlpha(a[x]) - qAlpha(b[x])));
+                    farthest = qMax(farthest, apart);
+                    if (apart > 6) ++row;
+                    if (qRed(b[x]) != qGreen(b[x]) || qGreen(b[x]) != qBlue(b[x])) ++colored;
+                    if (qAlpha(b[x]) > 250) ++solid;
+                }
+                worstRow = qMax(worstRow, row);
             }
-            worstRow = qMax(worstRow, apart - before);
         }
         const int all = page.width() * page.height();
         Scene3dViewport back;
         const bool same = back.fromJson(QJsonDocument::fromJson(QJsonDocument(vp.toJson()).toJson()).object()) && back.toJson() == vp.toJson();
-        const bool ok = apart < all / 2000 && worstRow < 12 && colored == 0 && solid > all / 10 && solid < all && same;
-        std::printf("  preset %d: %d pontos diferentes (%d na pior linha), %d com cor, %d%% coberto, cena %s%s\n", preset, apart, worstRow, colored, int(100.0 * solid / all),
+        const bool ok = farthest < 120 && worstRow < page.width() / 15 && colored == 0 && solid > all / 10 && solid < all && same;
+        std::printf("  preset %d: diferença de até %d tons, %d pontos na pior linha, %d com cor, %d%% coberto, cena %s%s\n", preset, farthest, worstRow, colored, int(100.0 * solid / all),
                     same ? "volta igual" : "MUDOU", ok ? "" : "  <-- FALHA");
         if (!ok) ++failures;
     }

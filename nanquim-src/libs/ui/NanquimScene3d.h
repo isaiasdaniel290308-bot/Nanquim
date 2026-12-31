@@ -1946,10 +1946,11 @@ struct PageShot {
 
     // Em faixas, uma por núcleo, cada uma entregue assim que fica pronta. 'top' é onde a cena começa
     // na página: as faixas se dividem nos blocos de 64 px dela.
-    void render(const QSize &size, int top, const std::function<void(const QPoint &, const QImage &)> &deliver) const
+    void render(const QSize &size, int top, const std::function<void(const QPoint &, const QImage &)> &deliver,
+                int parts = QThread::idealThreadCount()) const
     {
         const int block = 64;
-        const int tall = qMax(block, (size.height() / qMax(1, QThread::idealThreadCount()) + block - 1) / block * block);
+        const int tall = qMax(block, (size.height() / qMax(1, parts) + block - 1) / block * block);
         QVector<QPair<int, int>> bands; // começo e fim
         for (int y = 0; y < size.height();) {
             const int end = qMin(size.height(), y + tall - (((top + y) % block) + block) % block);
