@@ -648,7 +648,8 @@ protected:
         if (e->type() == QEvent::Polish && (w->inherits("QMenu") || w->inherits("QTipLabel"))) {
             if (w->testAttribute(Qt::WA_WState_Created) || w->property("nanquimRound").toBool()) return false;
             w->setProperty("nanquimRound", true);
-            w->setWindowFlag(Qt::NoDropShadowWindowHint); // a sombra do Windows é quadrada
+            // no Windows a sombra é quadrada, e só janela sem moldura pode ter canto transparente
+            w->setWindowFlags(w->windowFlags() | Qt::NoDropShadowWindowHint | Qt::FramelessWindowHint);
             RoundWindow::on(w, true);
             if (w->inherits("QMenu")) {
                 w->setProperty("nanquimMenuGen", NanquimTheme::state().generation);
@@ -976,6 +977,7 @@ void showAbout(KisMainWindow *mw)
     QLabel *art = new QLabel(d);
     art->setFixedSize(artW, artH);
     QPixmap src(QStringLiteral(":/splash/hd.jpg"));
+    if (src.isNull()) src.load(QStringLiteral(":/splash/0.png")); // no computador a abertura vem neste nome
     QPixmap canvas(artW, artH);
     canvas.fill(Qt::transparent);
     {
