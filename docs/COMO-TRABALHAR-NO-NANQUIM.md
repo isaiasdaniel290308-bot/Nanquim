@@ -22,7 +22,7 @@ Guia para qualquer pessoa ou IA que for mexer no código do Nanquim nesta arquit
   2. `0002-Nanquim-desempenho-abertura-e-liquidificar.patch` — otimizações de abertura, memória, PNG e liquidificar multithread.
   3. `0003-Nanquim-ganchos-interface-tablet.patch` — ganchos no Krita para carregar a UI do Nanquim, tema, fontes, ícones e importação.
   4. `0004-Nanquim-identidade-e-abertura-android.patch` — nome, ícone, splash nativa, intents de importação e `versionCode` monotônico.
-  5. `0008-Nanquim-pc-estavel.patch` — ícone dos Recentes sem abrir PSD/TIFF inteiro e salvamento automático que se espaça em páginas enormes. (O 0005 a 0007 cuidam de salvar, pincéis de efeito e abertura com faixa. Patch novo que vale no PC precisa entrar também na lista de `windows.yml`.)
+  5. `0008-Nanquim-pc-estavel.patch` — ícone dos Recentes sem abrir PSD/TIFF inteiro e salvamento automático que se espaça em páginas enormes e que continua ligado ao arquivo original quando é recuperado. (O 0005 a 0007 cuidam de salvar, pincéis de efeito e abertura com faixa. Patch novo que vale no PC precisa entrar também na lista de `windows.yml`.)
   6. `0009-Nanquim-fontes-na-hora.patch` — fonte adicionada com o app aberto aparece sem reiniciar.
   7. `0010-Nanquim-camada-cinza-rapida.patch` — camada em cinza numa página colorida é convertida por uma tabela de 256 tons, em vez de passar pixel a pixel pelo LittleCMS.
   8. `0011-Nanquim-medidor-do-traco.patch` — medidor do traço em português, com a conclusão escrita.
@@ -118,6 +118,8 @@ Guia para qualquer pessoa ou IA que for mexer no código do Nanquim nesta arquit
 - Numa página de 6071 x 8598, um traço custa de 1 a 5 ms fora da interface. A página inteira só é lida no primeiro passo de cada sessão (uns 170 ms, também fora da interface).
 - Quem lê a projeção é o `NanquimTimelapseCopyJob`, pelo agendador da imagem. Ler de outra thread fecha o app.
 - `sigImageUpdated` marca o que mudou na tela, mas só `sigImageModified` faz gravar: sem isso, tocar uma animação entraria no vídeo.
+- **Cópia automática recuperada** (`KisDocument.cpp`, patch 0008): cada cópia anota no grupo `NanquimAutoSave` do `kritarc` de que arquivo ela é. Aberta pelo aviso, na abertura do app ou direto da lista, ela salva no original (`nanquimSaveOverOrigin`, lido em `saveDocument`, patch 0003) e continua a mesma gravação. Se o original sumiu, não é `.kra` ou é mais novo, o app pergunta onde salvar, como antes.
+- **Juntar versões** (`NanquimJoinVersions.inc.h`): para as cópias que já viraram outro arquivo. Grava por cima do original sem trocar o arquivo (no Android o endereço precisa continuar o mesmo), confere, emenda as gravações com `NanquimTimelapse::join()` e só então apaga a cópia.
 - **De quem é a gravação:** o `.kra` leva o número dela na anotação `nanquim-timelapse`. `resolve()` cuida de arquivo renomeado, copiado, "Salvar como" e de outro aparelho. No desenho aberto a anotação guarda só o número; `NanquimTimelapseNote::clone()` põe a gravação inteira na cópia que o Krita faz para salvar, sem patch.
 - Passando de 40 MB, `condense()` tira os passos desfeitos e depois um sim, um não. Ele não troca o arquivo com alguém lendo (`readers()`), porque o Windows não deixa.
 - O quadro do vídeo é montado em `compose()`, igual na prévia e no arquivo salvo. No PC ele vai para o `ffmpeg` do pacote (no Windows, `libopenh264`); no Android, para o `NanquimTimelapse.java`.

@@ -715,6 +715,9 @@ QWidget *buildGallery(KisMainWindow *mw)
     sbarl->addWidget(selectInfo, 1);
     QPushButton *selToChapter = galleryButton(i18n("Pôr no capítulo…"), nullptr, selectBar);
     QPushButton *selRemove = galleryButton(i18n("Tirar da lista"), nullptr, selectBar);
+    QPushButton *selJoin = galleryButton(i18n("Juntar versões…"), nullptr, selectBar);
+    selJoin->setToolTip(i18n("Marque o original e a cópia recuperada: viram um arquivo só, com o time-lapse dos dois"));
+    sbarl->addWidget(selJoin);
     sbarl->addWidget(selToChapter);
     sbarl->addWidget(selRemove);
     selectBar->hide();
@@ -1181,6 +1184,7 @@ QWidget *buildGallery(KisMainWindow *mw)
                                    : (n == 1 ? i18n("1 página marcada") : i18n("%1 páginas marcadas", n)));
         selToChapter->setEnabled(n > 0);
         selRemove->setEnabled(n > 0);
+        selJoin->setEnabled(n == 2);
         selectMode->setText(selecting ? i18n("Concluir") : i18n("Selecionar"));
         grid->setProperty("nanquimSelectMode", selecting);
         grid->viewport()->update();
@@ -1357,6 +1361,9 @@ QWidget *buildGallery(KisMainWindow *mw)
         selectMode->setChecked(false);
         showToast(mw, n == 1 ? i18n("1 página saiu da lista; o arquivo continua no tablet")
                              : i18n("%1 páginas saíram da lista; os arquivos continuam no tablet", n));
+    });
+    QObject::connect(selJoin, &QPushButton::clicked, mw, [mw, state, selectMode]() {
+        showJoinVersionsSheet(mw, state->selected.values(), [selectMode]() { selectMode->setChecked(false); });
     });
     QMenu *toChapterMenu = new QMenu(selToChapter);
     QObject::connect(selToChapter, &QPushButton::clicked, mw, [mw, state, selectMode, selToChapter, toChapterMenu, galleryGuard]() {

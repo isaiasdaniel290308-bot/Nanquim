@@ -1,4 +1,4 @@
-From 5fbcc80c7c2a3e961f47fc2e54a35f778b847147 Mon Sep 17 00:00:00 2001
+From b011a1069e3b96265b1cf0f54ac4524291a8df22 Mon Sep 17 00:00:00 2001
 From: Nanquim <ci@nanquim.invalid>
 Date: Tue, 22 Dec 2026 21:59:24 +0000
 Subject: [PATCH] =?UTF-8?q?Nanquim:=20PC=20est=C3=A1vel=20(miniatura=20sem?=
@@ -9,12 +9,12 @@ Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
 
 ---
- libs/ui/KisDocument.cpp              | 11 +++++++++++
- libs/ui/utils/KisFileIconCreator.cpp | 15 +++++++++++++++
- 2 files changed, 26 insertions(+)
+ libs/ui/KisDocument.cpp              | 86 ++++++++++++++++++++++++++++
+ libs/ui/utils/KisFileIconCreator.cpp | 15 +++++
+ 2 files changed, 101 insertions(+)
 
 diff --git a/libs/ui/KisDocument.cpp b/libs/ui/KisDocument.cpp
-index 4569317..137e6f4 100644
+index 4569317..53c8bfc 100644
 --- a/libs/ui/KisDocument.cpp
 +++ b/libs/ui/KisDocument.cpp
 @@ -69,6 +69,7 @@
@@ -33,15 +33,83 @@ index 4569317..137e6f4 100644
      bool modifiedAfterAutosave = false;
      bool isAutosaving = false;
      bool disregardAutosaveFailure = false;
-@@ -1537,6 +1539,7 @@ void KisDocument::slotAutoSaveImpl(std::unique_ptr<KisDocument> &&optionalCloned
+@@ -551,6 +553,51 @@ void KisDocument::Private::copyFromImpl(const Private &rhs, KisDocument *q, KisD
+ 
+ }
+ 
++// Nanquim: cada cópia automática anota de que arquivo ela é. Sem isso, aberta de novo, ela virava
++// outro arquivo: nem sempre dá para saber pelo nome (no Android o arquivo não tem pasta).
++namespace {
++KConfigGroup autoSaveOrigins()
++{
++    return KSharedConfig::openConfig()->group("NanquimAutoSave");
++}
++void rememberAutoSaveOrigin(const QString &autoSaveFile, const QString &origin)
++{
++    const QString name = QFileInfo(autoSaveFile).fileName();
++    KConfigGroup cfg = autoSaveOrigins();
++    if (cfg.readEntry(name, QString()) == origin) return;
++    if (origin.isEmpty()) cfg.deleteEntry(name);
++    else cfg.writeEntry(name, origin);
++    cfg.sync();
++}
++bool isAutoSaveName(const QString &path)
++{
++    return QFileInfo(path).fileName().endsWith(QLatin1String("-autosave.kra"));
++}
++QString autoSaveOrigin(const QString &autoSaveFile)
++{
++    const QFileInfo info(autoSaveFile);
++    const QString noted = autoSaveOrigins().readEntry(info.fileName(), QString());
++    if (!noted.isEmpty()) return noted;
++    QString name = info.fileName();
++    name.chop(int(qstrlen("-autosave.kra")));
++    if (name.startsWith(QLatin1Char('.'))) name.remove(0, 1);
++    const QString beside = info.absolutePath() + QLatin1Char('/') + name;
++    return !name.isEmpty() && QFileInfo(beside).isFile() ? beside : QString();
++}
++// dá para salvar direto no original? Ele precisa existir, ser .kra e não ser mais novo que a cópia
++bool canSaveOverOrigin(const QString &origin, const QString &autoSaveFile, bool asked)
++{
++    if (origin.isEmpty() || !QFile::exists(origin)) return false;
++    if (KisMimeDatabase::mimeTypeForFile(origin, false) != QLatin1String(KIS_MIME_TYPE)) return false;
++#ifndef Q_OS_ANDROID
++    if (!QFileInfo(origin).isWritable()) return false;
++#endif
++    if (asked) return true; // a pessoa viu as duas e escolheu a cópia
++    const QDateTime ours = QFileInfo(autoSaveFile).lastModified(), theirs = QFileInfo(origin).lastModified();
++    return !ours.isValid() || !theirs.isValid() || ours >= theirs;
++}
++}
++
+ class KisDocument::Private::StrippedSafeSavingLocker {
+ public:
+     StrippedSafeSavingLocker(QMutex *savingMutex, KisImageSP image)
+@@ -1088,6 +1135,14 @@ void KisDocument::slotCompleteSavingDocument(const KritaUtils::ExportFileJob &jo
+             d->updateDocumentMetadataOnSaving(job.filePath, job.mimeType);
+ 
+             removeAutoSaveFiles(existingAutoSaveBaseName, wasRecovered);
++
++            // Nanquim: o que foi recuperado já está salvo; a cópia não precisa voltar a aparecer
++            const QString opened = property("nanquimAutoSaveOpened").toString();
++            if (wasRecovered && !opened.isEmpty() && opened != job.filePath) {
++                QFile::remove(opened);
++                rememberAutoSaveOrigin(opened, QString());
++            }
++            setProperty("nanquimAutoSaveOpened", QVariant());
+         }
+ 
+         Q_EMIT completed();
+@@ -1537,6 +1592,8 @@ void KisDocument::slotAutoSaveImpl(std::unique_ptr<KisDocument> &&optionalCloned
      Q_EMIT statusBarMessage(i18n("Autosaving... %1", autoSaveFileName), successMessageTimeout);
  
      KisUsageLogger::log(QString("Autosaving: %1").arg(autoSaveFileName));
 +    d->autoSaveClock.start();   // Nanquim: ver slotCompleteAutoSaving()
++    rememberAutoSaveOrigin(autoSaveFileName, localFilePath());
  
      const bool hadClonedDocument = bool(optionalClonedDocument);
      KritaUtils::BackgroudSavingStartResult result = KritaUtils::BackgroudSavingStartResult::Failure;
-@@ -1698,6 +1701,14 @@ void KisDocument::slotCompleteAutoSaving(const KritaUtils::ExportFileJob &job, K
+@@ -1698,6 +1755,14 @@ void KisDocument::slotCompleteAutoSaving(const KritaUtils::ExportFileJob &job, K
          KisConfig cfg(true);
          d->autoSaveDelay = cfg.autoSaveInterval();
  
@@ -56,6 +124,43 @@ index 4569317..137e6f4 100644
          if (!d->modifiedWhileSaving) {
              d->autoSaveTimer->stop(); // until the next change
              d->autoSaveFailureCount = 0;
+@@ -1997,8 +2062,28 @@ bool KisDocument::openPath(const QString &_path, OpenFlags flags)
+         }
+     }
+ 
++    // Nanquim: liga a cópia automática ao original, venha ela do aviso ao abrir o original, da
++    // recuperação na abertura do app ou tocada direto na lista
++    bool overOrigin = false;
++    if (autosaveOpened) {
++        const QString noted = autoSaveOrigins().readEntry(QFileInfo(path).fileName(), QString());
++        overOrigin = (noted.isEmpty() || noted == original) && canSaveOverOrigin(original, path, true);
++    } else if (!fileBatchMode() && isAutoSaveName(path)) {
++        const QString origin = autoSaveOrigin(path);
++        if (canSaveOverOrigin(origin, path, false)) {
++            original = origin;
++            overOrigin = autosaveOpened = true;
++        }
++    }
++
++    setProperty("nanquimAutoSaveOrigin", original); // a janela aparece antes do setPath() abaixo
++
+     bool ret = openPathInternal(path);
+ 
++    if (ret && (autosaveOpened || flags & RecoveryFile)) {
++        setProperty("nanquimAutoSaveOpened", path);
++        setProperty("nanquimSaveOverOrigin", overOrigin);
++    }
+     if (autosaveOpened || flags & RecoveryFile) {
+         setReadWrite(true); // enable save button
+         setModified(true);
+@@ -2112,6 +2197,7 @@ void KisDocument::autoSaveOnPause()
+ 
+     const QString autoSaveFileName = generateAutoSaveFileName(localFilePath());
+ 
++    rememberAutoSaveOrigin(autoSaveFileName, localFilePath()); // Nanquim
+     bool started = exportDocumentSync(autoSaveFileName, nativeFormatMimeType());
+ 
+     if (started)
 diff --git a/libs/ui/utils/KisFileIconCreator.cpp b/libs/ui/utils/KisFileIconCreator.cpp
 index 13d56e5..7fa5f90 100644
 --- a/libs/ui/utils/KisFileIconCreator.cpp

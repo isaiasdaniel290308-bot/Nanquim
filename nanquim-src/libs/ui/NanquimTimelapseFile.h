@@ -515,6 +515,39 @@ inline bool condense(const QString &path, const std::atomic<bool> &stop)
     return true;
 }
 
+/// Duas gravações do mesmo desenho viram uma: tudo de `after`, e antes dela o que `before` gravou
+/// até ela começar. O primeiro passo de uma gravação é sempre a página inteira, então a emenda fecha.
+inline bool join(const QString &before, const QString &after, const QString &to)
+{
+    QFile a(before), b(after), out(to);
+    QMutexLocker lock(&fileMutex());
+    qint64 endA = 0, endB = 0;
+    QVector<Frame> fa, fb;
+    if (!before.isEmpty() && a.open(QIODevice::ReadOnly)) fa = scan(a, &endA);
+    if (!after.isEmpty() && b.open(QIODevice::ReadOnly)) fb = scan(b, &endB);
+    if (fa.isEmpty() && fb.isEmpty()) return false;
+    if (!fb.isEmpty()) {
+        endA = fileHeader().size();
+        for (const Frame &f : fa) {
+            if (f.time >= fb.first().time) break;
+            endA = f.at + f.listBytes() + f.bytes;
+        }
+    }
+    if (!out.open(QIODevice::WriteOnly) || out.write(fileHeader()) != fileHeader().size()) return false;
+    const auto copy = [&out](QFile &in, qint64 end) {
+        qint64 left = end - fileHeader().size();
+        if (left <= 0) return true;
+        if (!in.seek(fileHeader().size())) return false;
+        while (left > 0) {
+            const QByteArray part = in.read(qMin<qint64>(left, 1 << 20));
+            if (part.isEmpty() || out.write(part) != part.size()) return false;
+            left -= part.size();
+        }
+        return true;
+    };
+    return (fa.isEmpty() || copy(a, endA)) && (fb.isEmpty() || copy(b, endB)) && out.flush();
+}
+
 /// Passa a gravação antiga (um JPEG por quadro numa pasta) para o formato novo.
 inline bool convertOld(const QStringList &jpegs, const QString &path, const std::atomic<bool> &stop)
 {

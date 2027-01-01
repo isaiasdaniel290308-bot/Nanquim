@@ -247,6 +247,11 @@
 #include <QDialogButtonBox>
 #include <QRadioButton>
 #include "KisRecentDocumentsModelWrapper.h"
+#include "KisAutoSaveRecoveryDialog.h"
+#include <KisBackup.h>
+#include <KoStore.h>
+#include <QDomDocument>
+#include <QTemporaryDir>
 #include <KisKineticScroller.h>
 #include <KoColorSpaceRegistry.h>
 #include "kis_config.h"
@@ -333,6 +338,8 @@ namespace
 
 #include "NanquimNewPageExport.inc.h"
 #include "NanquimTimelapseSheet.inc.h"
+// juntar o original e a cópia recuperada
+#include "NanquimJoinVersions.inc.h"
 
 #include "NanquimSettings.inc.h"
 

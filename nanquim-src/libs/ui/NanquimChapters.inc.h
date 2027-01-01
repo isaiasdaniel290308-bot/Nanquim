@@ -80,6 +80,21 @@ public:
         c.writeEntry("pages", pages);
         changed();
     }
+    // duas versões da mesma página viraram um arquivo só: ele fica no lugar que uma das duas tinha
+    void joinPages(const QString &gone, const QString &kept)
+    {
+        Q_FOREACH (const Chapter &c, chapters()) {
+            if (!c.pages.contains(gone)) continue;
+            KConfigGroup g = KSharedConfig::openConfig()->group(QStringLiteral("NanquimChapter-") + c.id);
+            QStringList pages = c.pages;
+            if (pages.contains(kept)) pages.removeAll(gone);
+            else pages[pages.indexOf(gone)] = kept;
+            const int stage = qMax(status(c.id, gone), status(c.id, kept));
+            g.writeEntry("pages", pages);
+            setStatus(c.id, gone, 0);
+            setStatus(c.id, kept, stage);
+        }
+    }
     // etapa da página: 0 rascunho, 1 arte-final, 2 pronta
     int status(const QString &id, const QString &path) const
     {
@@ -562,6 +577,7 @@ QToolButton *makeMoreButton(KisMainWindow *mw, QWidget *parent)
 
 void showWelcome(KisMainWindow *mw, bool startAtGuide);
 void showChapterSheet(KisMainWindow *mw, const QString &chapterId, std::function<void(const QString &)> done);
+void showJoinVersionsSheet(KisMainWindow *mw, const QStringList &paths, std::function<void()> done);
 
 
 // formato das páginas novas de um capítulo (o "+ Nova página" de dentro dele)

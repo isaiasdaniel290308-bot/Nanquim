@@ -283,7 +283,9 @@ private:
     // Qual é a gravação deste desenho. Só trabalha de verdade ao abrir e quando o arquivo muda de nome.
     QString resolve(KisDocument *doc, KisImageSP image)
     {
-        const QString path = doc->path();
+        QString path = doc->path();
+        // cópia automática recuperada: a gravação é a do desenho de onde ela saiu
+        if (path.endsWith(QLatin1String("-autosave.kra"))) path = doc->property("nanquimAutoSaveOrigin").toString();
         QString id = doc->property("nanquimTimelapseId").toString();
         if (!id.isEmpty() && doc->property("nanquimTimelapsePath").toString() == path) return id;
 

@@ -180,6 +180,29 @@ int main(int argc, char **argv)
         CHECK(qAbs((Y + 1.8556 * U) * 255 - 30) < 5);
     }
 
+    // o original e a cópia recuperada viram uma gravação só
+    {
+        const QString one = dir.filePath("um.nqtl"), two = dir.filePath("dois.nqtl"), both = dir.filePath("junto.nqtl");
+        QImage p(800, 600, QImage::Format_ARGB32);
+        const auto fill = [&p](int v) { p.fill(QColor(v, v, v)); };
+        QVector<QImage> shots;
+        { Writer w(one); for (int i = 0; i < 6; i++) { fill(250 - i * 20); CHECK(w.capture(p.size(), QByteArray(), from(p), quint32(100 + i * 10))); shots << w.canvas().copy(); } }
+        QVector<QImage> later;
+        { Writer w(two); for (int i = 0; i < 4; i++) { fill(100 - i * 20); CHECK(w.capture(p.size(), QByteArray(), from(p), quint32(135 + i * 10))); later << w.canvas().copy(); } }
+        CHECK(join(one, two, both));
+        {
+            Reader r;
+            CHECK(r.open(both));
+            CHECK(r.frames().size() == 8);   // 4 do original até 130 s, e os 4 da cópia
+            for (int i = 0; i < 4 && r.frames().size() == 8; i++) CHECK(worst(r.page(i), shots[i]) < 6 && worst(r.page(4 + i), later[i]) < 6);
+        }
+        const auto steps = [&both]() { QFile f(both); return f.open(QIODevice::ReadOnly) ? scan(f).size() : -1; };
+        CHECK(join(one, one, both) && steps() == 6);        // a cópia já trazia tudo: nada repete
+        CHECK(join(one, QString(), both) && steps() == 6);
+        CHECK(join(QString(), two, both) && steps() == 4);
+        CHECK(!join(QString(), dir.filePath("nada"), both));
+    }
+
     printf(s_bad ? "   %d falhas\n" : "   tudo certo\n", s_bad);
     return s_bad ? 1 : 0;
 }

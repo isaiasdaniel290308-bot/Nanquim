@@ -1,4 +1,4 @@
-From 875f87d914892bd3ca3f9c3db735a9515fca5deb Mon Sep 17 00:00:00 2001
+From 01e17d4e89601804c0683dd58d64c00700ca0355 Mon Sep 17 00:00:00 2001
 From: Nanquim <nanquim@local>
 Date: Fri, 27 Nov 2026 22:17:32 +0000
 Subject: [PATCH] Nanquim: ganchos da interface de tablet, tema, fontes e
@@ -10,7 +10,7 @@ Conecta NanquimTabletUi, NanquimSutImport, fontes Satoshi/Montserrat, tema escur
  krita/data/themes/CMakeLists.txt             |   1 +
  libs/ui/CMakeLists.txt                       |   6 +
  libs/ui/KisApplication.cpp                   | 122 ++++++++++++++++++-
- libs/ui/KisMainWindow.cpp                    |  46 ++++++-
+ libs/ui/KisMainWindow.cpp                    |  51 +++++++-
  libs/ui/KisUiFont.cpp                        |   5 +
  libs/ui/KisViewManager.cpp                   |  28 +++++
  libs/ui/input/KisPopupWidgetAction.cpp       |   5 +
@@ -18,10 +18,10 @@ Conecta NanquimTabletUi, NanquimSutImport, fontes Satoshi/Montserrat, tema escur
  libs/widgetutils/KoFileDialog.cpp            |  22 ++++
  libs/widgetutils/kis_icon_utils.cpp          |  14 +++
  plugins/dockers/layerdocker/NodeDelegate.cpp |  48 ++++++++
- 12 files changed, 297 insertions(+), 5 deletions(-)
+ 12 files changed, 300 insertions(+), 7 deletions(-)
 
 diff --git a/krita/CMakeLists.txt b/krita/CMakeLists.txt
-index e47ec92751..07fa8404d5 100644
+index e47ec92..07fa840 100644
 --- a/krita/CMakeLists.txt
 +++ b/krita/CMakeLists.txt
 @@ -179,6 +179,7 @@ set(krita_QRCS
@@ -33,7 +33,7 @@ index e47ec92751..07fa8404d5 100644
      ${CMAKE_SOURCE_DIR}/libs/widgets/kritawidgets.qrc
      ${CMAKE_SOURCE_DIR}/pics/icons.qrc
 diff --git a/krita/data/themes/CMakeLists.txt b/krita/data/themes/CMakeLists.txt
-index b0c8184967..07248d11d6 100644
+index b0c8184..07248d1 100644
 --- a/krita/data/themes/CMakeLists.txt
 +++ b/krita/data/themes/CMakeLists.txt
 @@ -16,6 +16,7 @@ KritaBright.colors
@@ -45,7 +45,7 @@ index b0c8184967..07248d11d6 100644
  )
  
 diff --git a/libs/ui/CMakeLists.txt b/libs/ui/CMakeLists.txt
-index 767bc9bd5c..af71cb8d8e 100644
+index 767bc9b..af71cb8 100644
 --- a/libs/ui/CMakeLists.txt
 +++ b/libs/ui/CMakeLists.txt
 @@ -433,6 +433,12 @@ set(kritaui_LIB_SRCS
@@ -62,7 +62,7 @@ index 767bc9bd5c..af71cb8d8e 100644
      KisPart.cpp
      KisTemplate.cpp
 diff --git a/libs/ui/KisApplication.cpp b/libs/ui/KisApplication.cpp
-index 2550218330..a14544acbb 100644
+index 2550218..a14544a 100644
 --- a/libs/ui/KisApplication.cpp
 +++ b/libs/ui/KisApplication.cpp
 @@ -5,6 +5,12 @@
@@ -258,7 +258,7 @@ index 2550218330..a14544acbb 100644
      d->mainWindow->openDocument(url, flags);
  }
 diff --git a/libs/ui/KisMainWindow.cpp b/libs/ui/KisMainWindow.cpp
-index 60ad820e36..cfbcdf2947 100644
+index 60ad820..25c6363 100644
 --- a/libs/ui/KisMainWindow.cpp
 +++ b/libs/ui/KisMainWindow.cpp
 @@ -158,6 +158,21 @@
@@ -391,7 +391,26 @@ index 60ad820e36..cfbcdf2947 100644
  }
  
  KisMainWindow::~KisMainWindow()
-@@ -1787,6 +1824,11 @@ void KisMainWindow::setMainWindowLayoutForCurrentMainWidget(int widgetIndex, boo
+@@ -1216,7 +1253,7 @@ bool KisMainWindow::openDocumentInternal(const QString &path, OpenFlags flags)
+     KisPart::instance()->addDocument(newdoc);
+ 
+     // Try to determine whether this was an unnamed autosave
+-    if (flags & RecoveryFile &&
++    if (flags & RecoveryFile && newdoc->path().isEmpty() &&
+             (   path.startsWith(QDir::tempPath())
+                 || path.startsWith(QDir::homePath())
+                 ) &&
+@@ -1427,7 +1464,8 @@ bool KisMainWindow::saveDocument(KisDocument *document, bool saveas, bool isExpo
+         saveas = true;
+     }
+ 
+-    if (document->isRecovered()) {
++    // Nanquim: a cópia automática que sabe de que arquivo é salva nele, sem criar outro
++    if (document->isRecovered() && !document->property("nanquimSaveOverOrigin").toBool()) {
+         saveas = true;
+     }
+ 
+@@ -1787,6 +1825,11 @@ void KisMainWindow::setMainWindowLayoutForCurrentMainWidget(int widgetIndex, boo
              action->setEnabled(widgetIndex);
          }
      }
@@ -404,7 +423,7 @@ index 60ad820e36..cfbcdf2947 100644
  
  void KisMainWindow::adjustLayoutForWelcomePage()
 diff --git a/libs/ui/KisUiFont.cpp b/libs/ui/KisUiFont.cpp
-index b866d9dd94..0279d48efa 100644
+index b866d9d..0279d48 100644
 --- a/libs/ui/KisUiFont.cpp
 +++ b/libs/ui/KisUiFont.cpp
 @@ -13,6 +13,7 @@
@@ -427,7 +446,7 @@ index b866d9dd94..0279d48efa 100644
  #ifdef Q_OS_WIN
      // XXX: Forces Qt to use full hinting for UI text, otherwise the default
 diff --git a/libs/ui/KisViewManager.cpp b/libs/ui/KisViewManager.cpp
-index d8ad99a352..81151a476f 100644
+index d8ad99a..81151a4 100644
 --- a/libs/ui/KisViewManager.cpp
 +++ b/libs/ui/KisViewManager.cpp
 @@ -14,6 +14,7 @@
@@ -533,7 +552,7 @@ index d8ad99a352..81151a476f 100644
      else {
          if (!d->canvasStateInNormalMode.isEmpty()) {
 diff --git a/libs/ui/input/KisPopupWidgetAction.cpp b/libs/ui/input/KisPopupWidgetAction.cpp
-index 29b6644ab1..39f803b330 100644
+index 29b6644..39f803b 100644
 --- a/libs/ui/input/KisPopupWidgetAction.cpp
 +++ b/libs/ui/input/KisPopupWidgetAction.cpp
 @@ -19,6 +19,7 @@
@@ -556,7 +575,7 @@ index 29b6644ab1..39f803b330 100644
  
              /// the popup widget in not modal, so we shouldn't
 diff --git a/libs/widgetutils/KisRecentFilesManager.cpp b/libs/widgetutils/KisRecentFilesManager.cpp
-index 18e5e3dac4..2d48be7f5a 100644
+index 18e5e3d..2d48be7 100644
 --- a/libs/widgetutils/KisRecentFilesManager.cpp
 +++ b/libs/widgetutils/KisRecentFilesManager.cpp
 @@ -21,7 +21,11 @@ class KisRecentFilesManager::Private
@@ -572,7 +591,7 @@ index 18e5e3dac4..2d48be7f5a 100644
  
  private:
 diff --git a/libs/widgetutils/KoFileDialog.cpp b/libs/widgetutils/KoFileDialog.cpp
-index d4ad079071..4793e4bd29 100644
+index d4ad079..4793e4b 100644
 --- a/libs/widgetutils/KoFileDialog.cpp
 +++ b/libs/widgetutils/KoFileDialog.cpp
 @@ -258,8 +258,27 @@ void KoFileDialog::createFileDialog()
@@ -614,7 +633,7 @@ index d4ad079071..4793e4bd29 100644
  
      createFileDialog();
 diff --git a/libs/widgetutils/kis_icon_utils.cpp b/libs/widgetutils/kis_icon_utils.cpp
-index 7ec6cc47a0..7ae39ca992 100644
+index 7ec6cc4..7ae39ca 100644
 --- a/libs/widgetutils/kis_icon_utils.cpp
 +++ b/libs/widgetutils/kis_icon_utils.cpp
 @@ -33,6 +33,20 @@ QIcon loadIcon(const QString &name)
@@ -639,7 +658,7 @@ index 7ec6cc47a0..7ae39ca992 100644
      const char * const prefix = useDarkIcons() ? "dark_" : "light_";
  
 diff --git a/plugins/dockers/layerdocker/NodeDelegate.cpp b/plugins/dockers/layerdocker/NodeDelegate.cpp
-index 99b0251943..524ad5290c 100644
+index 99b0251..524ad52 100644
 --- a/plugins/dockers/layerdocker/NodeDelegate.cpp
 +++ b/plugins/dockers/layerdocker/NodeDelegate.cpp
 @@ -37,6 +37,41 @@
